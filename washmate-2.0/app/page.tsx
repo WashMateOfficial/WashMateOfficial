@@ -11,8 +11,7 @@ const services = [
 export default function Home() {
   const [selected, setSelected] = useState("wash-fold");
   const [zip, setZip] = useState("");
-  const [role, setRole] = useState<"customer" | "provider">("customer");
-  const selectedService = useMemo(() => services.find((service) => service.id === selected)!, [selected]);
+    const selectedService = useMemo(() => services.find((service) => service.id === selected)!, [selected]);
 
   return (
     <main>
@@ -44,7 +43,7 @@ export default function Home() {
           <div><span className="mini-label">LET’S GET STARTED</span><h2>What can we take off your list?</h2></div>
           <div className="booking-controls">
             <label className="zip-field"><span>YOUR ZIP CODE</span><input inputMode="numeric" maxLength={5} placeholder="Enter ZIP" value={zip} onChange={(event) => setZip(event.target.value.replace(/\D/g, ""))} /></label>
-            <a className="button button-light" href="#services" onClick={() => setRole("customer")}>Find my service <span>→</span></a>
+            <a className="button button-light" href="#services">Find my service <span>→</span></a>
           </div>
           <p className="booking-note">{zip.length === 5 ? "Thanks — service coverage will be confirmed before booking." : "We’ll confirm service availability for your neighborhood before you book."}</p>
         </div>
