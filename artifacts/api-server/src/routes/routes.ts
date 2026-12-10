@@ -8,7 +8,6 @@ import { profileUpdateSchema, SENSITIVE_FIELD_MASK, type WasherProfile } from "@
 import {
   registerDeviceToken,
   unregisterDeviceToken,
-  notifyClearedWashersOfNewOrder,
   notifyOrderStatusChange,
 } from "../push";
 import { extractPickupArea } from "../lib/address-privacy";
@@ -284,7 +283,7 @@ export async function registerRoutes(
         ...input, customerId: userId, flatFee, pickupFee: 0, soiledFee, totalFee,
         pickupAddress: user.address, paymentStatus: "unpaid",
       });
-      const baseUrl = appHost.replace(/\\/$/, "");
+      const baseUrl = appHost.replace(/\/$/, "");
       const session = await stripe.checkout.sessions.create({
         mode: "payment",
         payment_method_types: ["card"],
