@@ -13,9 +13,25 @@ A clean, independently maintained rebuild of WashMate.
 
 ## Product direction
 
-WashMate is a two-sided laundry marketplace serving customers and laundry service providers, with an administrative control surface.
+WashMate is a two-sided laundry marketplace: customers place orders, independent laundry providers fulfill them, and WashMate earns configured service fees and/or commissions.
 
 Initial intended market: Greater Kansas City, Missouri and Kansas. Exact launch ZIP codes must be confirmed before accepting orders.
+
+## Run locally
+
+Requirements: Node.js 20 or later and npm.
+
+```bash
+cd washmate-2.0
+npm install
+npm run dev
+```
+
+Open http://localhost:3000.
+
+## Current status
+
+The initial responsive Next.js application shell and customer-facing concept page are in place. Service cards can be selected and the ZIP field accepts input, but there is no live ZIP lookup, authentication, database, order submission, provider portal, admin portal, or payment integration yet. Do not treat the displayed historical starting price as an approved price.
 
 ## Initial MVP scope
 
@@ -27,19 +43,12 @@ Initial intended market: Greater Kansas City, Missouri and Kansas. Exact launch 
 6. Secure checkout and payment status handling.
 7. Operational notifications and basic audit trail.
 
-## Not in scope for the first milestone
-
-- Live payment processing.
-- Production deployment or DNS changes.
-- Changes to the existing WashMate production website.
-- Importing unverified legacy customer or payment data.
-
 ## Project documents
 
 - [Product plan](PRODUCT_PLAN.md)
 - [Architecture decisions](ARCHITECTURE.md)
 - [Build milestones](MILESTONES.md)
 
-## Status
+## Safety boundary
 
-Foundation branch created. Product and technical decisions are being documented before implementation.
+No live payments, production deployment, DNS changes, production environment changes, or edits to the legacy production app are part of this build step.
