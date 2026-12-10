@@ -20,6 +20,10 @@ export const orders = pgTable("orders", {
   pickupFee: integer("pickup_fee").notNull().default(0),
   soiledFee: integer("soiled_fee").notNull().default(0),
   totalFee: integer("total_fee").notNull(),
+  // Separate payment state from fulfillment. Existing rows remain paid.
+  paymentStatus: text("payment_status", { enum: ['unpaid', 'paid', 'failed'] }).notNull().default('paid'),
+  stripeCheckoutSessionId: text("stripe_checkout_session_id").unique(),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
   pickupAddress: text("pickup_address"),
   recurringInterval: text("recurring_interval", { enum: ['none', 'weekly', 'biweekly', 'monthly'] }).notNull().default('none'),
   // Payout tracking — set when this completed order is rolled into a payout
@@ -150,7 +154,11 @@ export const washerBgCheckEvents = pgTable("washer_bg_check_events", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const insertOrderSchema = createInsertSchema(orders).omit({ id: true, createdAt: true, status: true, washerId: true, customerId: true, totalFee: true, flatFee: true, pickupFee: true, soiledFee: true, pickupAddress: true });
+export const insertOrderSchema = createInsertSchema(orders).omit({
+  id: true, createdAt: true, status: true, washerId: true, customerId: true,
+  totalFee: true, flatFee: true, pickupFee: true, soiledFee: true, pickupAddress: true,
+  paymentStatus: true, stripeCheckoutSessionId: true, stripePaymentIntentId: true,
+});
 // Stripe-controlled fields are server-managed (set only via the FC complete
 // endpoint after verifying the Stripe session) and must never be writable
 // from client input.

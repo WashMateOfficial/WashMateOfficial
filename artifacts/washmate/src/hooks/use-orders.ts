@@ -60,13 +60,14 @@ export function useCreateOrder() {
       }
       return api.orders.create.responses[201].parse(await res.json());
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       trackEvent('pickup_requested');
       queryClient.invalidateQueries({ queryKey: [api.orders.list.path] });
       toast({
-        title: "Order Created!",
-        description: "Your laundry pickup has been scheduled.",
+        title: "Secure checkout opened",
+        description: "Complete payment on Stripe to release your order for washer fulfillment.",
       });
+      window.location.assign(result.checkoutUrl);
     },
     onError: (error) => {
       toast({
