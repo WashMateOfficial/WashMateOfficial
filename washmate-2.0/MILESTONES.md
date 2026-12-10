@@ -4,13 +4,13 @@
 - [x] Create isolated development branch.
 - [x] Document product direction and safety boundaries.
 - [ ] Confirm owner decisions and MVP scope.
-- [ ] Select portable technology stack.
-- [ ] Add repository setup and contribution instructions.
+- [x] Select portable technology stack (Next.js 15, React 19, TypeScript).
+- [x] Add initial setup instructions and environment template.
 
 ## Milestone 1 — Application skeleton
-- [ ] Create application shell and navigation.
+- [x] Create application shell and navigation.
 - [ ] Add customer, provider, and admin route boundaries.
-- [ ] Add environment configuration template with placeholders only.
+- [x] Add environment configuration template with placeholders only.
 - [ ] Add linting, formatting, type checks, and CI.
 
 ## Milestone 2 — Core platform
