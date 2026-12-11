@@ -1,0 +1,40 @@
+name: WashMate mobile validation
+
+on:
+  push:
+    branches:
+      - washmate-2.0-foundation
+    paths:
+      - "washmate-2.0/mobile/**"
+      - ".github/workflows/washmate-mobile-check.yml"
+  pull_request:
+    paths:
+      - "washmate-2.0/mobile/**"
+      - ".github/workflows/washmate-mobile-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Install, typecheck, and Expo doctor
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: washmate-2.0/mobile
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: washmate-2.0/mobile/package.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Expo dependency and configuration check
+        run: npx expo-doctor
