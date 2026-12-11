@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "scheme": "washmate",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.washmate.customer",
