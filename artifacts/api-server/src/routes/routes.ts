@@ -27,7 +27,8 @@ import {
   renderAdverseActionNotice,
   renderPreAdverseNotice,
 } from "../lib/fcraNotices";
-import { getUncachableStripeClient, getStripePublishableKey, getSandboxStripeClient } from "../stripeClient";
+import { getUncachableStripeClient, getStripePublishableKey } from "../stripeClient";
+import { createSquareOrderCheckoutLink } from "../squareClient";
 import {
   executePayout,
   ensureConnectAccount,
@@ -278,33 +279,21 @@ export async function registerRoutes(
           : undefined);
       if (!appHost) return res.status(503).json({ message: "Order Checkout return URL is not configured." });
 
-      const stripe = await getSandboxStripeClient();
       const order = await storage.createOrder({
         ...input, customerId: userId, flatFee, pickupFee: 0, soiledFee, totalFee,
         pickupAddress: user.address, paymentStatus: "unpaid",
       });
       const baseUrl = appHost.replace(/\/$/, "");
-      const session = await stripe.checkout.sessions.create({
-        mode: "payment",
-        payment_method_types: ["card"],
-        line_items: [{
-          quantity: 1,
-          price_data: {
-            currency: "usd",
-            unit_amount: totalFee * 100,
-            product_data: { name: `WashMate laundry pickup — Order #${order.id}` },
-          },
-        }],
-        client_reference_id: String(order.id),
-        metadata: { washmateOrderId: String(order.id), washmateCustomerId: userId },
-        payment_intent_data: { metadata: { washmateOrderId: String(order.id), washmateCustomerId: userId } },
-        success_url: `${baseUrl}/customer?order_checkout_return=1&order_id=${order.id}`,
-        cancel_url: `${baseUrl}/customer?order_checkout_cancel=1&order_id=${order.id}`,
+      const checkout = await createSquareOrderCheckoutLink({
+        orderId: order.id,
+        totalCents: totalFee * 100,
+        redirectUrl: `${baseUrl}/customer?order_checkout_return=1&order_id=${order.id}`,
       });
-      if (!session.url) throw new Error("Stripe did not return a Checkout URL");
-      const attached = await storage.attachOrderCheckoutSession(order.id, userId, session.id);
-      if (!attached) throw new Error("Could not attach Checkout Session to order");
-      return res.status(201).json({ order: sanitizeOrder(attached), checkoutUrl: session.url });
+      // The existing unique checkout-session column stores the Square order ID
+      // for new Square-paid orders; legacy Stripe rows remain readable.
+      const attached = await storage.attachOrderCheckoutSession(order.id, userId, checkout.squareOrderId);
+      if (!attached) throw new Error("Could not attach Square order to WashMate order");
+      return res.status(201).json({ order: sanitizeOrder(attached), checkoutUrl: checkout.checkoutUrl });
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
