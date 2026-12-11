@@ -93,7 +93,7 @@ export async function createSquareCustomerUnlockLink(input: {
       idempotency_key: `washmate-customer-unlock-v1:${input.userId}`,
       order: {
         location_id: locationId,
-        reference_id: `customer-unlock:${input.userId}`,
+        reference_id: `unlock:${input.userId}`,
         line_items: [{
           name: "WashMate one-time customer account unlock",
           quantity: "1",
