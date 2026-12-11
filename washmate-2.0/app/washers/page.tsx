@@ -1,0 +1,103 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+
+const requirements = [
+  { name: "washerDryer", title: "Washer and dryer access", detail: "Do you have reliable access to a washer and dryer you can use for customer orders?" },
+  { name: "vehicle", title: "Reliable transportation", detail: "Do you have a vehicle suitable for picking up and returning laundry?" },
+  { name: "mobileDevice", title: "Mobile device", detail: "Do you have a smartphone or other mobile device with internet access?" },
+  { name: "soap", title: "Laundry soap and supplies", detail: "Can you provide laundry detergent/soap and basic laundry supplies?" },
+];
+
+const availabilityOptions = [
+  "Weekday mornings", "Weekday afternoons", "Weekday evenings",
+  "Weekends", "Flexible / varies",
+];
+
+export default function WasherApplicationPage() {
+  const [submitted, setSubmitted] = useState(false);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitted(true);
+  }
+
+  return (
+    <main className="washer-page">
+      <nav className="nav wrap">
+        <a className="brand" href="/" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></a>
+        <a className="booking-back" href="/">← Back to home</a>
+      </nav>
+
+      <section className="booking-page-intro wrap">
+        <span className="eyebrow"><span className="eyebrow-dot" /> JOIN THE WASHMATE NETWORK</span>
+        <h1>Make laundry work<br /><em>work for you.</em></h1>
+        <p>Tell us about yourself, your service area, and the equipment you can bring to the job. We’re looking for dependable local laundry partners.</p>
+        <div className="booking-progress"><span className="progress-active" /><span /><span /><small>WASHER PROVIDER INTEREST</small></div>
+      </section>
+
+      <section className="booking-form-wrap washer-form-wrap wrap">
+        <form className="customer-form" onSubmit={handleSubmit}>
+          <section className="form-section">
+            <div className="form-section-heading"><span>01</span><div><h2>Your information</h2><p>How can our provider team reach you?</p></div></div>
+            <div className="form-grid">
+              <label className="form-field"><span>FIRST NAME *</span><input name="firstName" autoComplete="given-name" placeholder="First name" required /></label>
+              <label className="form-field"><span>LAST NAME *</span><input name="lastName" autoComplete="family-name" placeholder="Last name" required /></label>
+              <label className="form-field"><span>EMAIL ADDRESS *</span><input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label>
+              <label className="form-field"><span>PHONE NUMBER *</span><input name="phone" type="tel" autoComplete="tel" placeholder="(555) 555-0123" required /></label>
+            </div>
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-heading"><span>02</span><div><h2>Your service area</h2><p>Where would you be available to serve WashMate customers?</p></div></div>
+            <div className="form-grid">
+              <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" required /></label>
+              <label className="form-field"><span>STATE *</span><input name="state" autoComplete="address-level1" placeholder="State" required /></label>
+              <label className="form-field"><span>ZIP CODE *</span><input name="zip" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} placeholder="5-digit ZIP code" required /></label>
+              <label className="form-field"><span>AVAILABILITY *</span><select name="availability" defaultValue="" required><option value="" disabled>Select availability</option>{availabilityOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
+            </div>
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-heading"><span>03</span><div><h2>Equipment and essentials</h2><p>Let us know what you already have available. Answer each item honestly.</p></div></div>
+            <div className="washer-requirements">
+              {requirements.map((item) => <fieldset className="washer-requirement" key={item.name}>
+                <legend>{item.title} *</legend>
+                <p>{item.detail}</p>
+                <div className="washer-radio-row">
+                  <label><input type="radio" name={item.name} value="yes" required /> Yes</label>
+                  <label><input type="radio" name={item.name} value="no" /> No</label>
+                  <label><input type="radio" name={item.name} value="plan-to-obtain" /> Can obtain</label>
+                </div>
+              </fieldset>)}
+            </div>
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-heading"><span>04</span><div><h2>Experience and screening</h2><p>A little more about how you work.</p></div></div>
+            <label className="form-field"><span>LAUNDRY EXPERIENCE</span><textarea name="experience" rows={4} placeholder="Tell us about your laundry experience, equipment capacity, or anything else that would help us get to know you." /></label>
+            <label className="washer-consent">
+              <input type="checkbox" name="backgroundCheckAgreement" required />
+              <span><strong>Background-check requirement *</strong><small>I agree to complete a soft background check if required as part of WashMate provider onboarding. I understand this interest form does not run a background check or serve as formal screening authorization. WashMate will provide any required disclosures and separate authorization before screening.</small></span>
+            </label>
+          </section>
+
+          <div className="form-submit-row"><p><span>🔒</span> This is an application preview. Your information is not transmitted or saved yet.</p><button className="button button-dark form-submit" type="submit">Review my information <span>→</span></button></div>
+        </form>
+
+        <aside className="booking-summary washer-summary">
+          <span className="mini-label">BECOME A WASHMATE PRO</span>
+          <h3>Good work.<br />Fresh opportunities.</h3>
+          <p>Share the equipment and availability you have. Our provider process can then confirm service requirements and next steps.</p>
+          <div className="washer-summary-points"><span>✳ Washer & dryer access</span><span>✳ Reliable transportation</span><span>✳ Mobile device</span><span>✳ Laundry supplies</span></div>
+          <div className="summary-foot">Submitting interest does not guarantee acceptance or a work assignment.</div>
+          <div className="summary-art">✳</div>
+        </aside>
+      </section>
+
+      {submitted && <div className="review-overlay" role="dialog" aria-modal="true" aria-labelledby="washer-review-title">
+        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">APPLICATION PREVIEW</span><h2 id="washer-review-title">Thanks for your interest.</h2><p>Your required fields and screening-agreement checkbox are complete in this preview.</p><p className="review-disclaimer">Nothing has been sent to WashMate, no background check has been initiated, and no provider account has been created. Secure application submission, provider review, and any formal screening process still need to be connected.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit information</button></div>
+      </div>}
+    </main>
+  );
+}
