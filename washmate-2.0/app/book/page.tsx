@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import MapLinks from "../components/MapLinks";
+import MapPinPicker from "../components/MapPinPicker";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 
 const serviceOptions = [
@@ -36,6 +37,8 @@ export default function BookingPage() {
   const [addressLoading, setAddressLoading] = useState(false);
   const [addressMessage, setAddressMessage] = useState("");
   const [addressMenuOpen, setAddressMenuOpen] = useState(false);
+  const [pickupCoordinates, setPickupCoordinates] = useState<{ lat: number; lon: number } | null>(null);
+  const [pinAddressLabel, setPinAddressLabel] = useState("");
 
   useEffect(() => {
     trackAnalyticsEvent("booking_started", { platform: "web" });
@@ -114,6 +117,8 @@ export default function BookingPage() {
     setField("state", p.state || "");
     setField("zip", p.postcode || "");
     setAddressSuggestions([]);
+    const coordinates = feature.geometry?.coordinates;
+    if (coordinates?.length === 2) setPickupCoordinates({ lat: coordinates[1], lon: coordinates[0] });
     setAddressMessage("Address suggestion selected. Please check the apartment/unit and confirm every detail.");
     setAddressMenuOpen(false);
     const parts = [p.housenumber, p.street, p.city || p.district || p.locality, p.state, p.postcode].filter(Boolean);
@@ -181,6 +186,8 @@ export default function BookingPage() {
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
             <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Suggestions are powered by OpenStreetMap data through Photon. They help match nearby addresses but are not USPS-certified. If your address is not listed, you can enter it manually.</p><MapLinks address={pickupAddress} label="MAP PREVIEW" helper="Check that the pickup address is complete and opens at the correct location. Your washer will use the confirmed pickup address for navigation once order dispatch is connected." />
+            {pickupAddress.trim().length >= 8 && <MapPinPicker address={pickupAddress} initialPosition={pickupCoordinates} onPinChange={(position, formattedAddress) => { setPickupCoordinates(position); if (formattedAddress) setPinAddressLabel(formattedAddress); }} />}
+            {pinAddressLabel && <p style={{ marginTop: 8, color: "#53675a", fontSize: 12 }}>Nearest mapped address: {pinAddressLabel}</p>}
           </section>
 
           {step === 2 && <section className="form-section">
