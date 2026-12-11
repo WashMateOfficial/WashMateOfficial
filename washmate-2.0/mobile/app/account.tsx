@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
+import { usePostHog } from "posthog-react-native";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
 type Profile = { full_name: string | null; role: string | null };
 
 export default function AccountScreen() {
   const router = useRouter();
+  const posthog = usePostHog();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -36,21 +38,27 @@ export default function AccountScreen() {
       if (user) await loadProfile(user.id);
       if (mounted) setLoading(false);
     });
-    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
       const user = session?.user;
       setUserEmail(user?.email ?? null);
       if (user) {
+        posthog.identify(user.id);
+        if (event === "SIGNED_IN") posthog.capture("auth_signed_in", { method: "email" });
         void loadProfile(user.id);
       } else {
         setProfile(null);
+        if (event === "SIGNED_OUT") {
+          posthog.capture("auth_signed_out", { method: "email" });
+          posthog.reset();
+        }
       }
     });
     return () => {
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [posthog]);
 
   async function submit() {
     if (!supabase) return;
@@ -70,9 +78,12 @@ export default function AccountScreen() {
           },
         });
         if (authError) throw authError;
+        posthog.capture("customer_signup_submitted", { method: "email" });
         if (data.session) {
+          posthog.capture("customer_signup_completed", { method: "email" });
           setMessage("Your WashMate account is ready.");
         } else {
+          posthog.capture("customer_signup_confirmation_required", { method: "email" });
           setMessage("Account request received. Check your email and open the confirmation link on this device to finish setup.");
         }
       } else {
