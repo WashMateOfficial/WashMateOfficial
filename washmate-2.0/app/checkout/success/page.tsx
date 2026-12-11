@@ -10,7 +10,7 @@ export default function CheckoutSuccessPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const sessionId = new URLSearchParams(window.location.search).get("session_id");
+    const sessionId = new URLSearchParams(window.location.search).get("order_id");
     if (!sessionId) { setResult({ error: "We could not find your checkout session." }); setLoading(false); return; }
     let active = true;
     const verify = async () => {
@@ -18,7 +18,7 @@ export default function CheckoutSuccessPage() {
       let lastError = "";
       for (let attempt = 0; attempt < 8 && active; attempt += 1) {
         try {
-          const response = await fetch(`/api/checkout/status?session_id=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
+          const response = await fetch(`/api/checkout/status?order_id=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Payment status is unavailable.");
           lastResult = data as PaymentResult;
@@ -43,9 +43,9 @@ export default function CheckoutSuccessPage() {
         <div style={{ background: "#fff", borderRadius: 24, padding: "clamp(28px, 6vw, 52px)", boxShadow: "0 18px 60px rgba(27,45,37,.08)" }}>
           <span className="mini-label">SECURE CHECKOUT</span>
           <h1 style={{ margin: "16px 0", fontSize: "clamp(34px, 6vw, 54px)" }}>{loading ? "Checking your payment…" : paid ? "Payment received." : "Checkout update"}</h1>
-          {loading ? <p>We’re verifying your payment with Stripe. Please keep this page open for a moment.</p> :
-            paid ? <><p>Stripe confirms your payment. WashMate is recording the payment and preparing your order confirmation.</p>{result?.orderNumber && <p><strong>Order reference: #{result.orderNumber}</strong></p>}<p style={{ color: "#68766d", fontSize: 13, lineHeight: 1.6 }}>Your order is confirmed only after WashMate’s payment record is updated. If your account does not show the order shortly, contact washmate56@gmail.com and include the order reference.</p></> :
-            <p>{result?.error || (result?.paymentStatus === "paid" ? "Stripe has received your payment. WashMate is still recording the order. Please refresh this page in a moment; do not pay again." : "We have not received a confirmed payment status. If you cancelled checkout, no order is confirmed. You can return to booking and try again.")}</p>}
+          {loading ? <p>We’re verifying your payment with Square. Please keep this page open for a moment.</p> :
+            paid ? <><p>Square confirms your payment. WashMate is recording the payment and preparing your order confirmation.</p>{result?.orderNumber && <p><strong>Order reference: #{result.orderNumber}</strong></p>}<p style={{ color: "#68766d", fontSize: 13, lineHeight: 1.6 }}>Your order is confirmed only after WashMate’s payment record is updated. If your account does not show the order shortly, contact washmate56@gmail.com and include the order reference.</p></> :
+            <p>{result?.error || (result?.paymentStatus === "paid" ? "Square has received your payment. WashMate is still recording the order. Please refresh this page in a moment; do not pay again." : "We have not received a confirmed payment status. If you cancelled checkout, no order is confirmed. You can return to booking and try again.")}</p>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 26 }}><Link className="button button-dark" href="/account">Go to my account <span>→</span></Link><Link className="button button-light" href="/book">Return to booking</Link></div>
         </div>
       </section>
