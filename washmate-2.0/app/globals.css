@@ -90,3 +90,6 @@
 .washer-summary-points span{font-size:10px;font-weight:600}
 .washer-summary .summary-art{margin-top:16px}
 @media(max-width:760px){.washer-form-wrap{padding-bottom:55px}.washer-radio-row{gap:14px}.washer-requirement{padding:13px}}
+
+.booking-controls .button:disabled{opacity:.45;cursor:not-allowed}
+.booking-controls .button{border:0;cursor:pointer}
