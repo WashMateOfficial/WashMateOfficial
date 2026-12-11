@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "../../lib/supabase/server";
+
+export default async function AccountPage() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/auth");
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("full_name, role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  return (
+    <main className="booking-page">
+      <nav className="nav wrap">
+        <Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link>
+        <form action="/auth/signout" method="post"><button className="booking-back" type="submit">Sign out</button></form>
+      </nav>
+      <section className="booking-page-intro wrap">
+        <span className="eyebrow"><span className="eyebrow-dot" /> YOUR WASHMATE ACCOUNT</span>
+        <h1>Hello{profile?.full_name ? `, ${profile.full_name.split(" ")[0]}` : ""}.<br /><em>Welcome in.</em></h1>
+        <p>Your account is connected. We’ll add your saved addresses, order history, and provider tools as those workflows are completed.</p>
+      </section>
+      <section className="wrap" style={{ maxWidth: 760, paddingBottom: 100 }}>
+        <div className="customer-form" style={{ background: "#fff", borderRadius: 24, padding: "clamp(24px, 5vw, 48px)" }}>
+          <span className="mini-label">ACCOUNT STATUS</span>
+          <h2 style={{ marginTop: 12 }}>You’re signed in.</h2>
+          <p style={{ color: "#69756d" }}>{user.email}</p>
+          <p style={{ marginTop: 16 }}>Account type: <strong>{profile?.role ?? "customer"}</strong></p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 28 }}>
+            <Link className="button button-dark" href="/book">Start a booking <span>→</span></Link>
+            <Link className="button button-light" href="/washers">Provider information <span>→</span></Link>
+          </div>
+          <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Booking submission is not enabled yet. This page confirms account authentication only.</p>
+        </div>
+      </section>
+    </main>
+  );
+}
