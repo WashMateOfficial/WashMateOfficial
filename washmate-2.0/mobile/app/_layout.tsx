@@ -1,23 +1,28 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { PostHogProvider, usePostHog } from "posthog-react-native";
+import { PostHogProvider } from "posthog-react-native";
 import { posthog } from "../lib/posthog";
 
 function ScreenAnalytics() {
-  const posthogClient = usePostHog();
   const pathname = usePathname();
+  const previousPathname = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (pathname) posthogClient.capture("screen_viewed", { screen_name: pathname });
-  }, [pathname, posthogClient]);
+    if (previousPathname.current !== pathname && pathname) {
+      posthog?.screen(pathname, {
+        previous_screen: previousPathname.current ?? null,
+      });
+      previousPathname.current = pathname;
+    }
+  }, [pathname]);
 
   return null;
 }
 
 export default function RootLayout() {
-  return (
-    <PostHogProvider client={posthog} autocapture={{ captureScreens: false, captureTouches: false }}>
+  const appTree = (
+    <>
       <StatusBar style="dark" />
       <ScreenAnalytics />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#F7F8FA" } }}>
@@ -26,6 +31,12 @@ export default function RootLayout() {
         <Stack.Screen name="orders" options={{ headerShown: true, title: "Your orders" }} />
         <Stack.Screen name="account" options={{ headerShown: true, title: "Your account" }} />
       </Stack>
-    </PostHogProvider>
+    </>
   );
+
+  return posthog ? (
+    <PostHogProvider client={posthog} autocapture={{ captureScreens: false, captureTouches: false }}>
+      {appTree}
+    </PostHogProvider>
+  ) : appTree;
 }
