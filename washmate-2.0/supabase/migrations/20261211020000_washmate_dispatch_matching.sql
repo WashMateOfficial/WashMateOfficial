@@ -285,13 +285,6 @@ begin
     raise exception 'Could not claim every selected order; please refresh dispatch';
   end if;
 
-  insert into public.order_events(order_id, actor_id, event_type, from_status, to_status, message, metadata)
-  select o.id, v_provider_id, 'pickup_scheduled', 'placed', 'pickup_scheduled',
-         'Washer claimed this order and set a one-hour pickup window',
-         jsonb_build_object('pickup_batch_id', v_batch_id, 'pickup_window_start', p_window_start,
-                            'pickup_window_end', p_window_start + interval '1 hour')
-  from public.orders o where o.id = any(p_order_ids);
-
   return v_batch_id;
 end;
 $$;
@@ -352,3 +345,13 @@ begin
   end if;
 end;
 $$;
+
+
+create policy "Assigned providers can mark their pickup orders picked up"
+  on public.orders for update to authenticated
+  using (
+    provider_id = (select auth.uid()) and status = 'pickup_scheduled'
+  )
+  with check (
+    provider_id = (select auth.uid()) and status in ('pickup_scheduled','picked_up')
+  );
