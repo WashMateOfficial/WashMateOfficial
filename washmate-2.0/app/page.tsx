@@ -17,7 +17,7 @@ export default function Home() {
     <main>
       <nav className="nav wrap">
         <a className="brand" href="#" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></a>
-        <div className="nav-links"><a href="#how">How it works</a><a href="#services">Services</a><a href="#providers">For providers</a></div>
+        <div className="nav-links"><a href="#how">How it works</a><a href="#services">Services</a><a href="#providers">For providers</a><a href="/auth">Sign in</a></div>
         <a className="nav-cta" href="/book">Get started <span>↗</span></a>
       </nav>
 
