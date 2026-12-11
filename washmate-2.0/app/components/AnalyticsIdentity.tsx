@@ -12,6 +12,12 @@ export default function AnalyticsIdentity() {
       !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
     ) return;
 
+    if (window.location.search.includes("signed_out=1")) {
+      posthog.capture("auth_signed_out", { method: "email" });
+      posthog.reset();
+      window.history.replaceState({}, "", "/auth");
+    }
+
     const supabase = createClient();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
