@@ -21,7 +21,7 @@ const METRO_SERVICE_COUNTIES: Record<string, string[]> = {
   MO: ["Bates", "Caldwell", "Cass", "Clay", "Clinton", "Jackson", "Lafayette", "Platte", "Ray"],
   KS: ["Johnson", "Leavenworth", "Linn", "Miami", "Wyandotte"],
 };
-const normalizeCounty = (value: string) => value.replace(/\\s+county$/i, "").trim().toLowerCase();
+const normalizeCounty = (value: string) => value.replace(/\s+county$/i, "").trim().toLowerCase();
 
 const BAG_ESTIMATES = [
   { value: "light", label: "Lightly filled", range: "10–12 lb", pounds: 11, detail: "Loose everyday clothes" },
