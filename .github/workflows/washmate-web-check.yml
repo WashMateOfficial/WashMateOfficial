@@ -1,0 +1,51 @@
+name: WashMate web validation
+
+on:
+  push:
+    branches:
+      - washmate-2.0-foundation
+    paths:
+      - "washmate-2.0/app/**"
+      - "washmate-2.0/lib/**"
+      - "washmate-2.0/instrumentation-client.ts"
+      - "washmate-2.0/package.json"
+      - "washmate-2.0/tsconfig.json"
+      - ".github/workflows/washmate-web-check.yml"
+  pull_request:
+    paths:
+      - "washmate-2.0/app/**"
+      - "washmate-2.0/lib/**"
+      - "washmate-2.0/instrumentation-client.ts"
+      - "washmate-2.0/package.json"
+      - "washmate-2.0/tsconfig.json"
+      - ".github/workflows/washmate-web-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Install and build web app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: washmate-2.0
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: build-validation-placeholder
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: ""
+      NEXT_PUBLIC_POSTHOG_HOST: https://us.i.posthog.com
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: washmate-2.0/package.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build Next.js app
+        run: npm run build
