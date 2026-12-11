@@ -109,3 +109,6 @@
 .washer-navigation-copy p{font-size:10px;line-height:1.7;color:var(--muted);margin:0}
 .washer-navigation-preview .map-destination{margin:0;background:#fff}
 @media(max-width:760px){.washer-navigation-preview{grid-template-columns:1fr;gap:8px;padding:20px}.map-destination{padding:14px}}
+
+.map-address{font-size:11px!important;color:var(--ink)!important;overflow-wrap:anywhere}
+.map-address strong{font-weight:700}
