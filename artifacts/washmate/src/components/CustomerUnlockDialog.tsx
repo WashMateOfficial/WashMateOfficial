@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { trackEvent } from '@/lib/analytics';
-import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { loadStripe } from '@stripe/stripe-js';
 import { Check, CreditCard, LoaderCircle, LockKeyhole, X } from 'lucide-react';
 import {
   confirmCustomerUnlock,
@@ -16,139 +14,6 @@ interface CustomerUnlockDialogProps {
   refreshStatus: () => Promise<boolean>;
 }
 
-interface PaymentFormProps {
-  amount: string;
-  onCancel: () => void;
-  onUnlocked: () => void;
-  refreshStatus: () => Promise<boolean>;
-}
-
-function PaymentForm({ amount, onCancel, onUnlocked, refreshStatus }: PaymentFormProps) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [isPending, setIsPending] = useState(false);
-  const confirmationTracked = useRef(false);
-
-  const finishConfirmation = async () => {
-    const result = await confirmCustomerUnlock();
-    if (!result.unlocked) throw new Error('Payment could not be verified.');
-    const unlocked = await refreshStatus();
-    if (!unlocked) throw new Error('Payment is still being verified. Please check again.');
-    if (!confirmationTracked.current) {
-      confirmationTracked.current = true;
-      trackEvent('unlock_payment_confirmed', { amount_cents: 299, currency: 'usd' });
-    }
-    onUnlocked();
-  };
-
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!stripe || !elements || isSubmitting) return;
-
-    setIsSubmitting(true);
-    setIsPending(false);
-    setMessage(null);
-
-    try {
-      const returnUrl = new URL(window.location.href);
-      returnUrl.searchParams.set('customer_unlock_return', '1');
-
-      const result = await stripe.confirmPayment({
-        elements,
-        confirmParams: { return_url: returnUrl.toString() },
-        redirect: 'if_required',
-      });
-
-      if (result.error) {
-        setMessage(result.error.message || 'Payment was not completed. Please try again.');
-        return;
-      }
-
-      const paymentStatus = result.paymentIntent?.status;
-      if (paymentStatus === 'processing') {
-        setIsPending(true);
-        setMessage('Your payment is processing. You can check again without being charged twice.');
-        return;
-      }
-      if (paymentStatus !== 'succeeded') {
-        setMessage('Payment was not completed. You can safely try again.');
-        return;
-      }
-
-      await finishConfirmation();
-    } catch (error) {
-      setIsPending(true);
-      setMessage(error instanceof Error ? error.message : 'Could not verify payment. Please try again.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleCheckAgain = async () => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
-    setMessage(null);
-    try {
-      await finishConfirmation();
-    } catch (error) {
-      setIsPending(true);
-      setMessage(error instanceof Error ? error.message : 'Payment is still being verified.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      <div className="rounded-xl border border-border bg-background p-3">
-        <PaymentElement options={{ layout: 'tabs' }} />
-      </div>
-      {message && (
-        <div
-          className={`rounded-xl border p-3 text-sm ${isPending ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200' : 'border-destructive/30 bg-destructive/10 text-destructive'}`}
-          role="status"
-          data-testid="status-unlock-payment"
-        >
-          {message}
-        </div>
-      )}
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={isSubmitting}
-          className="px-5 py-3 rounded-xl font-semibold text-muted-foreground hover:bg-secondary transition-colors disabled:opacity-50"
-          data-testid="button-cancel-unlock-payment"
-        >
-          Cancel
-        </button>
-        {isPending ? (
-          <button
-            type="button"
-            onClick={handleCheckAgain}
-            disabled={isSubmitting}
-            className="px-6 py-3 rounded-xl font-bold bg-primary text-primary-foreground disabled:opacity-50"
-            data-testid="button-check-unlock-payment"
-          >
-            {isSubmitting ? 'Checking…' : 'Check payment status'}
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!stripe || !elements || isSubmitting}
-            className="px-6 py-3 rounded-xl font-bold bg-primary text-primary-foreground shadow-lg shadow-primary/25 disabled:opacity-50"
-            data-testid="button-submit-unlock-payment"
-          >
-            {isSubmitting ? 'Processing…' : `Pay ${amount} securely`}
-          </button>
-        )}
-      </div>
-    </form>
-  );
-}
-
 export function CustomerUnlockDialog({
   status,
   onCancel,
@@ -156,22 +21,46 @@ export function CustomerUnlockDialog({
   refreshStatus,
 }: CustomerUnlockDialogProps) {
   const startPayment = useStartCustomerUnlockPayment();
-  const [paymentConfig, setPaymentConfig] = useState<{ clientSecret: string; publishableKey: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const stripePromise = useMemo(
-    () => paymentConfig ? loadStripe(paymentConfig.publishableKey) : null,
-    [paymentConfig?.publishableKey],
+  const [isChecking, setIsChecking] = useState(false);
+  const [isPending, setIsPending] = useState(
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('customer_unlock_return'),
   );
-
-  useEffect(() => {
-    if (!status.unlocked) return;
-    onUnlocked();
-  }, [status.unlocked, onUnlocked]);
 
   const amount = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: status.currency.toUpperCase(),
   }).format(status.amountCents / 100);
+
+  const handleCheckAgain = async () => {
+    if (isChecking) return;
+    setIsChecking(true);
+    setMessage(null);
+    try {
+      const result = await confirmCustomerUnlock();
+      if (!result.unlocked) throw new Error('Payment is not confirmed yet.');
+      const unlocked = await refreshStatus();
+      if (!unlocked) throw new Error('Payment is still being verified. Please check again shortly.');
+      trackEvent('unlock_payment_confirmed', { amount_cents: 299, currency: 'usd', provider: 'square' });
+      onUnlocked();
+    } catch (error) {
+      setIsPending(true);
+      setMessage(error instanceof Error ? error.message : 'Payment is still being verified. Please check again.');
+    } finally {
+      setIsChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    if (status.unlocked) onUnlocked();
+  }, [status.unlocked, onUnlocked]);
+
+  useEffect(() => {
+    if (!isPending) return;
+    void handleCheckAgain();
+    // Run once when the customer returns from Square checkout.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleContinue = () => {
     if (startPayment.isPending) return;
@@ -182,7 +71,10 @@ export function CustomerUnlockDialog({
           onUnlocked();
           return;
         }
-        if ('clientSecret' in result) setPaymentConfig(result);
+        if ('checkoutUrl' in result) {
+          trackEvent('unlock_checkout_started', { amount_cents: 299, currency: 'usd', provider: 'square' });
+          window.location.assign(result.checkoutUrl);
+        }
       },
       onError: (error) => setMessage(error.message),
     });
@@ -209,13 +101,7 @@ export function CustomerUnlockDialog({
               <p className="text-sm text-muted-foreground mt-1">A one-time customer account unlock.</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label="Close payment"
-            className="p-2 rounded-lg text-muted-foreground hover:bg-secondary"
-            data-testid="button-close-unlock"
-          >
+          <button type="button" onClick={onCancel} aria-label="Close payment" className="p-2 rounded-lg text-muted-foreground hover:bg-secondary">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -227,45 +113,44 @@ export function CustomerUnlockDialog({
                 <div className="font-bold text-foreground">WashMate customer unlock</div>
                 <div className="text-sm text-muted-foreground">Pay once, then request pickups anytime.</div>
               </div>
-              <div className="text-2xl font-display font-bold text-foreground" data-testid="text-unlock-price">
-                {amount}
-              </div>
+              <div className="text-2xl font-display font-bold text-foreground" data-testid="text-unlock-price">{amount}</div>
             </div>
           </div>
 
           <ul className="space-y-2 mb-6 text-sm text-foreground">
             <li className="flex gap-2"><Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" /> One-time charge — no monthly subscription</li>
             <li className="flex gap-2"><Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" /> Laundry and order fees are separate and shown before each order</li>
-            <li className="flex gap-2"><CreditCard className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" /> Secure payment powered by Stripe</li>
+            <li className="flex gap-2"><CreditCard className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" /> Secure checkout powered by Square</li>
           </ul>
 
           {message && (
-            <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive" role="alert" data-testid="status-unlock-start-error">
+            <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="status" data-testid="status-unlock-payment">
               {message}
             </div>
           )}
 
-          {paymentConfig && stripePromise ? (
-            <Elements
-              stripe={stripePromise}
-              options={{
-                clientSecret: paymentConfig.clientSecret,
-                appearance: { theme: 'stripe', variables: { borderRadius: '12px' } },
-              }}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={startPayment.isPending || isChecking}
+              className="px-5 py-3 rounded-xl font-semibold text-muted-foreground hover:bg-secondary disabled:opacity-50"
+              data-testid="button-cancel-unlock"
             >
-              <PaymentForm amount={amount} onCancel={onCancel} onUnlocked={onUnlocked} refreshStatus={refreshStatus} />
-            </Elements>
-          ) : (
-            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              Not now
+            </button>
+            {isPending ? (
               <button
                 type="button"
-                onClick={onCancel}
-                disabled={startPayment.isPending}
-                className="px-5 py-3 rounded-xl font-semibold text-muted-foreground hover:bg-secondary disabled:opacity-50"
-                data-testid="button-cancel-unlock"
+                onClick={handleCheckAgain}
+                disabled={isChecking}
+                className="px-6 py-3 rounded-xl font-bold bg-primary text-primary-foreground disabled:opacity-50 flex items-center justify-center gap-2"
+                data-testid="button-check-unlock-payment"
               >
-                Not now
+                {isChecking && <LoaderCircle className="w-4 h-4 animate-spin" />}
+                {isChecking ? 'Checking…' : 'Check payment status'}
               </button>
+            ) : (
               <button
                 type="button"
                 onClick={handleContinue}
@@ -276,8 +161,8 @@ export function CustomerUnlockDialog({
                 {startPayment.isPending && <LoaderCircle className="w-4 h-4 animate-spin" />}
                 {startPayment.isPending ? 'Preparing payment…' : `Continue — ${amount} once`}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </div>
