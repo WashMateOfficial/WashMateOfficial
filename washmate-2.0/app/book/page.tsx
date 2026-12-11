@@ -92,7 +92,7 @@ export default function BookingPage() {
               <span>WHAT KIND OF LAUNDRY DO YOU HAVE? *</span>
               <div className="service-choice-grid">
                 {serviceOptions.map((option) => <label className={service === option.value ? "choice-card choice-selected" : "choice-card"} key={option.value}>
-                  <input type="radio" name="service" value={option.value} checked={service === option.value} onChange={() => setService(option.value)} />
+                  <input type="radio" name="service" value={option.value} checked={service === option.value} onChange={() => { setService(option.value); if (option.value === "bedding" || option.value === "bulky") setIncludesBedding(true); }} />
                   <span className="choice-radio" />
                   <span className="choice-label">{option.label}</span>
                 </label>)}
@@ -123,7 +123,7 @@ export default function BookingPage() {
           <span className="mini-label">YOUR REQUEST SO FAR</span>
           <h3>A little more room<br />in your day.</h3>
           <div className="summary-line"><span>Service</span><strong>{selectedService}</strong></div>
-          <div className="summary-line"><span>Load size</span><strong>{selectedSize}</strong></div>
+          <div className="summary-line"><span>Load size</span><strong>{selectedSize}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
           <div className="summary-foot">Pricing and pickup availability will be confirmed before any booking is finalized.</div>
           <div className="summary-art">✳</div>
         </aside>
