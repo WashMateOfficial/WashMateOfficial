@@ -1,5 +1,7 @@
 "use client";
 
+
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 import MapLinks from "../components/MapLinks";
 
@@ -27,8 +29,8 @@ export default function WasherApplicationPage() {
   return (
     <main className="washer-page">
       <nav className="nav wrap">
-        <a className="brand" href="/" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></a>
-        <a className="booking-back" href="/">← Back to home</a>
+        <Link className="brand" href="/" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></Link>
+        <Link className="booking-back" href="/">← Back to home</Link>
       </nav>
 
       <section className="booking-page-intro wrap">
