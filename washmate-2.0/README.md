@@ -52,3 +52,7 @@ The initial responsive Next.js application shell and customer-facing concept pag
 ## Safety boundary
 
 No live payments, production deployment, DNS changes, production environment changes, or edits to the legacy production app are part of this build step.
+
+## Analytics setup
+
+WashMate's website and Expo app include privacy-conscious PostHog instrumentation. Configure the same PostHog project token and host in the web and mobile environment variables to connect anonymous visits with authenticated Supabase user IDs. See the mobile README for the event list and privacy exclusions. Tracking is disabled until a project token is configured; session replay and autocapture are off.
