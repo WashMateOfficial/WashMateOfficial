@@ -31,6 +31,11 @@ export default function BookingPage() {
   const [submitted, setSubmitted] = useState(false);
   const [step, setStep] = useState(1);
   const [pickupAddress, setPickupAddress] = useState("");
+  const [addressSearch, setAddressSearch] = useState("");
+  const [addressSuggestions, setAddressSuggestions] = useState<any[]>([]);
+  const [addressLoading, setAddressLoading] = useState(false);
+  const [addressMessage, setAddressMessage] = useState("");
+  const [addressMenuOpen, setAddressMenuOpen] = useState(false);
 
   useEffect(() => {
     trackAnalyticsEvent("booking_started", { platform: "web" });
@@ -43,6 +48,78 @@ export default function BookingPage() {
       if (field) field.value = zip;
     }
   }, []);
+
+  useEffect(() => {
+    const query = addressSearch.trim();
+    if (query.length < 5) {
+      setAddressSuggestions([]);
+      setAddressMessage("");
+      setAddressLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setAddressLoading(true);
+      setAddressMessage("");
+      try {
+        const params = new URLSearchParams({ q: query, countrycode: "us", layer: "house", limit: "5", lang: "en" });
+        const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, { signal: controller.signal, headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error("Address suggestions are temporarily unavailable.");
+        const data = await response.json();
+        const matches = (data.features ?? []).filter((feature: any) => {
+          const p = feature.properties ?? {};
+          return p.countrycode === "US" && (p.housenumber || p.street);
+        });
+        setAddressSuggestions(matches);
+        setAddressMessage(matches.length ? "" : "No close match found. You can still enter your address manually.");
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setAddressSuggestions([]);
+          setAddressMessage("Address suggestions are temporarily unavailable. You can enter your address manually.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setAddressLoading(false);
+      }
+    }, 450);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [addressSearch]);
+
+  function refreshAddressSearch() {
+    const form = document.querySelector<HTMLFormElement>(".customer-form");
+    if (!form) return;
+    const data = new FormData(form);
+    const parts = ["address", "city", "state", "zip"].map((key) => String(data.get(key) ?? "").trim()).filter(Boolean);
+    setAddressSearch(parts.join(", "));
+    const full = ["address", "unit", "city", "state", "zip"].map((key) => String(data.get(key) ?? "").trim()).filter(Boolean);
+    setPickupAddress(full.join(", "));
+    setAddressMenuOpen(true);
+  }
+
+  function chooseAddress(feature: any) {
+    const p = feature.properties ?? {};
+    const form = document.querySelector<HTMLFormElement>(".customer-form");
+    if (!form) return;
+    const setField = (name: string, value: string) => {
+      const field = form.elements.namedItem(name) as HTMLInputElement | null;
+      if (field) {
+        field.value = value;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    };
+    setField("address", [p.housenumber, p.street].filter(Boolean).join(" "));
+    setField("city", p.city || p.district || p.locality || "");
+    setField("state", p.state || "");
+    setField("zip", p.postcode || "");
+    setAddressSuggestions([]);
+    setAddressMessage("Address suggestion selected. Please check the apartment/unit and confirm every detail.");
+    setAddressMenuOpen(false);
+    const parts = [p.housenumber, p.street, p.city || p.district || p.locality, p.state, p.postcode].filter(Boolean);
+    setPickupAddress(parts.join(", "));
+    setAddressSearch(parts.join(", "));
+  }
 
   const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);
 
@@ -96,14 +173,14 @@ export default function BookingPage() {
           <section className="form-section">
             <div className="form-section-heading"><span>02</span><div><h2>Pickup address</h2><p>Where should we plan to pick up your laundry?</p></div></div>
             <div className="form-grid">
-              <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="street-address" placeholder="Street address" required /></label>
+              <label className="form-field full-field" style={{ position: "relative" }}><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Start typing your street address" required onChange={refreshAddressSearch} onFocus={() => setAddressMenuOpen(true)} />{addressMenuOpen && (addressLoading || addressSuggestions.length > 0 || addressMessage) && <div role="listbox" aria-label="Address suggestions" style={{ position: "absolute", zIndex: 20, top: "100%", left: 0, right: 0, background: "#fff", border: "1px solid #d7e3d8", borderRadius: 10, boxShadow: "0 10px 30px rgba(20,40,25,.12)", overflow: "hidden" }}>{addressLoading && <div style={{ padding: 12, fontSize: 13, color: "#69756d" }}>Finding matching addresses…</div>}{addressSuggestions.map((feature, index) => { const p = feature.properties ?? {}; const primary = [p.housenumber, p.street].filter(Boolean).join(" "); const secondary = [p.city || p.district || p.locality, p.state, p.postcode].filter(Boolean).join(", "); return <button key={feature.properties?.osm_id ?? index} type="button" role="option" onClick={() => chooseAddress(feature)} style={{ display: "block", width: "100%", textAlign: "left", padding: 12, border: 0, borderBottom: "1px solid #edf1ed", background: "#fff", cursor: "pointer", color: "#243b30" }}><strong style={{ display: "block", fontSize: 14 }}>{primary || p.name}</strong><small style={{ color: "#69756d" }}>{secondary}</small></button>; })}{addressMessage && <div style={{ padding: 12, fontSize: 12, color: "#69756d" }}>{addressMessage}</div>}</div>}</label>
               <label className="form-field"><span>APARTMENT / UNIT</span><input name="unit" placeholder="Apt, suite, unit (optional)" /></label>
-              <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" required /></label>
-              <label className="form-field"><span>STATE *</span><input name="state" autoComplete="address-level1" placeholder="State" required /></label>
-              <label className="form-field"><span>ZIP CODE *</span><input id="zip" name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} placeholder="5-digit ZIP code" required /></label>
+              <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" required onChange={refreshAddressSearch} /></label>
+              <label className="form-field"><span>STATE *</span><input name="state" autoComplete="address-level1" placeholder="State" required onChange={refreshAddressSearch} /></label>
+              <label className="form-field"><span>ZIP CODE *</span><input id="zip" name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} placeholder="5-digit ZIP code" required onChange={refreshAddressSearch} /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
-            <MapLinks address={pickupAddress} label="MAP PREVIEW" helper="Check that the pickup address is complete and opens at the correct location. Your washer will use the confirmed pickup address for navigation once order dispatch is connected." />
+            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Suggestions are powered by OpenStreetMap data through Photon. They help match nearby addresses but are not USPS-certified. If your address is not listed, you can enter it manually.</p><MapLinks address={pickupAddress} label="MAP PREVIEW" helper="Check that the pickup address is complete and opens at the correct location. Your washer will use the confirmed pickup address for navigation once order dispatch is connected." />
           </section>
 
           {step === 2 && <section className="form-section">
