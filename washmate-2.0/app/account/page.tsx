@@ -42,8 +42,8 @@ export default async function AccountPage() {
           <p style={{ marginTop: 16 }}>Account type: <strong>{profile?.role ?? "customer"}</strong></p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 28 }}>
             <Link className="button button-dark" href="/book">Start a booking <span>→</span></Link>
-            <Link className="button button-light" href="/washers">Provider information <span>→</span></Link>
-            {profile?.role === "provider" && <Link className="button button-light" href="/washer/dispatch">Open washer dispatch <span>→</span></Link>}
+            <Link className="button button-light" href="/washers">Provider information <span>→</span></Link><Link className="button button-light" href="/laundromat/partner">Laundromat partnerships <span>→</span></Link>
+            {profile?.role === "provider" && <><Link className="button button-light" href="/washer/dispatch">Open washer dispatch <span>→</span></Link><Link className="button button-light" href="/washer/equipment">Manage washer capacity <span>→</span></Link></>}
           </div>
           <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Customer booking submission and payment are still being connected. Washer dispatch is available only to approved provider accounts.</p>
           {pickupOrders?.length ? <section className="account-order-windows"><span className="mini-label">YOUR ORDERS</span><h2>Pickup and order status</h2>{pickupOrders.map((order) => <article className="account-order-window" key={order.id}><div><strong>WashMate #{order.order_number}</strong><small>{String(order.status).replaceAll("_", " ")}</small></div>{order.pickup_window_start && <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}</article>)}</section> : null}
