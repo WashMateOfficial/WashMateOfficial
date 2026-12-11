@@ -14,6 +14,12 @@ const serviceOptions = [
   { value: "special", label: "Special care / delicate items" },
 ];
 
+const BAG_ESTIMATES = [
+  { value: "light", label: "Lightly filled", range: "10–12 lb", pounds: 11, detail: "Loose everyday clothes" },
+  { value: "typical", label: "Typical full bag", range: "12–15 lb", pounds: 13.5, detail: "A normal mixed clothing load" },
+  { value: "heavy", label: "Full / heavier bag", range: "15–16 lb", pounds: 15.5, detail: "More jeans, towels, or dense items" },
+];
+
 const loadSizes = [
   { value: "small", label: "Small", detail: "A few items or a light bag", priceCents: 2500 },
   { value: "medium", label: "Medium", detail: "About one regular laundry basket", priceCents: 3500 },
@@ -24,6 +30,8 @@ const loadSizes = [
 export default function BookingPage() {
   const [service, setService] = useState("wash-fold");
   const [loadSize, setLoadSize] = useState("medium");
+  const [bagCount, setBagCount] = useState("1");
+  const [bagFill, setBagFill] = useState("typical");
   const [includesBedding, setIncludesBedding] = useState(false);
   const [includesComforter, setIncludesComforter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -48,11 +56,14 @@ export default function BookingPage() {
   }, [service]);
   const selectedLoad = useMemo(() => loadSizes.find((item) => item.value === loadSize) ?? loadSizes[1], [loadSize]);
   const selectedSize = selectedLoad.label;
-  const estimatedPrice = selectedLoad.priceCents === null ? "Custom quote" : `${(selectedLoad.priceCents / 100).toFixed(2)}`;
+  const selectedBagEstimate = BAG_ESTIMATES.find((item) => item.value === bagFill) ?? BAG_ESTIMATES[1];
+  const estimatedPounds = Math.max(0, Number(bagCount) || 0) * selectedBagEstimate.pounds;
+  const laundryEstimate = Math.max(25, estimatedPounds * 1.89);
+  const estimatedPrice = service === "wash-fold" || service === "mixed" ? `${laundryEstimate.toFixed(2)}` : "Custom quote";
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    trackAnalyticsEvent("booking_review_opened", { service_type: service, load_size: loadSize, includes_bedding: includesBedding, includes_comforter: includesComforter });
+    trackAnalyticsEvent("booking_review_opened", { service_type: service, load_size: loadSize, estimated_bag_count: Number(bagCount), estimated_weight_lbs: estimatedPounds, bag_fill: bagFill, estimated_laundry_price: laundryEstimate, includes_bedding: includesBedding, includes_comforter: includesComforter });
     setSubmitted(true);
   }
 
@@ -107,6 +118,29 @@ export default function BookingPage() {
                 </label>)}
               </div>
             </div>
+            <div className="form-field" style={{ marginTop: 22, padding: 18, border: "1px solid #dfe8df", borderRadius: 14, background: "#fbfcf8" }}>
+              <span>PICTURE GUIDE · HOW MANY 13-GALLON BAGS?</span>
+              <p style={{ margin: "7px 0 14px", color: "#66756c", fontSize: 13, lineHeight: 1.5 }}>Choose the closest fill level. These are visual estimates for dry laundry—not a guaranteed scale weight.</p>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 10 }}>
+                {BAG_ESTIMATES.map((estimate, index) => <label key={estimate.value} style={{ display: "grid", gap: 8, padding: 12, border: bagFill === estimate.value ? "2px solid #39765b" : "1px solid #dce5dc", borderRadius: 12, background: bagFill === estimate.value ? "#f0f7f0" : "white", cursor: "pointer" }}>
+                  <input type="radio" name="bagFill" value={estimate.value} checked={bagFill === estimate.value} onChange={() => setBagFill(estimate.value)} />
+                  <svg viewBox="0 0 100 104" role="img" aria-label={estimate.label + " laundry bag illustration"} style={{ width: "100%", height: 82 }}>
+                    <path d={index === 0 ? "M27 20 L73 20 L68 91 Q50 97 32 91 Z" : index === 1 ? "M24 15 L76 15 L70 93 Q50 99 30 93 Z" : "M21 10 L79 10 L72 94 Q50 101 28 94 Z"} fill="#dce9df" stroke="#47735a" strokeWidth="3" strokeLinejoin="round"/>
+                    <path d={index === 0 ? "M29 49 Q50 43 71 49 L68 89 Q50 95 32 89 Z" : index === 1 ? "M26 33 Q50 27 74 33 L70 91 Q50 97 30 91 Z" : "M23 19 Q50 13 77 19 L72 92 Q50 99 28 92 Z"} fill="#8db69a" opacity=".9"/>
+                    <path d="M35 20 Q50 28 65 20" fill="none" stroke="#47735a" strokeWidth="3" strokeLinecap="round"/>
+                    <path d="M38 8 Q50 16 62 8" fill="none" stroke="#47735a" strokeWidth="3" strokeLinecap="round"/>
+                  </svg>
+                  <strong style={{ fontSize: 13, color: "#243b30" }}>{estimate.label}</strong>
+                  <strong style={{ color: "#39765b", fontSize: 17 }}>{estimate.range}</strong>
+                  <small style={{ color: "#748178", lineHeight: 1.35 }}>{estimate.detail}</small>
+                </label>)}
+              </div>
+              <label className="form-field" style={{ marginTop: 16, maxWidth: 220 }}><span>NUMBER OF BAGS</span><input type="number" min="1" max="20" step="1" value={bagCount} onChange={(event) => setBagCount(event.target.value)} required /></label>
+              <div style={{ marginTop: 14, padding: 14, borderRadius: 10, background: "#eaf2eb", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <span style={{ color: "#3f5948", fontSize: 13 }}>Estimated dry laundry weight</span><strong style={{ color: "#244c35", fontSize: 18 }}>{estimatedPounds.toFixed(1)} lb</strong>
+              </div>
+              <small style={{ display: "block", marginTop: 9, color: "#748178", lineHeight: 1.5 }}>Research-based rule of thumb: a full 13-gallon bag commonly falls around 10–15 lb; fuller/heavier examples may reach about 15–16 lb. Actual weight varies by fabric and packing. We confirm the scale weight before final pricing.</small>
+            </div>
             <div className="form-field load-size-field">
               <span>APPROXIMATE LOAD SIZE *</span>
               <div className="load-size-grid">
@@ -132,14 +166,14 @@ export default function BookingPage() {
           <span className="mini-label">YOUR REQUEST SO FAR</span>
           <h3>A little more room<br />in your day.</h3>
           <div className="summary-line"><span>Service</span><strong>{selectedService}</strong></div>
-          <div className="summary-line"><span>Load size</span><strong>{selectedSize}</strong></div><div className="summary-line"><span>Temporary test estimate</span><strong>{estimatedPrice}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
-          <div className="summary-foot">Temporary testing prices only: Small $25, Medium $35, Large $45. Extra-large loads require a custom quote. No payment is collected and this is not a confirmed booking.</div>
+          <div className="summary-line"><span>Estimated bags</span><strong>{bagCount} × 13-gallon</strong></div><div className="summary-line"><span>Estimated dry weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div className="summary-line"><span>Estimated laundry price</span><strong>{estimatedPrice}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
+          <div className="summary-foot">Estimate uses $1.89/lb with a $25 minimum for standard wash & fold. Delivery is separate and not yet calculated here. Bedding, bulky, and special-care services require a custom quote. No payment is collected and this is not a confirmed booking.</div>
           <div className="summary-art">✳</div>
         </aside>
       </section>
 
       {submitted && <div className="review-overlay" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated load size</span><strong>{selectedSize}</strong></div><div><span>Temporary test estimate</span><strong>{estimatedPrice}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is not a submitted order. The displayed price is temporary testing pricing only. No payment is collected, no provider is assigned, and no pickup is scheduled.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div>
+        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated bag count</span><strong>{bagCount} × 13-gallon</strong></div><div><span>Estimated weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div><span>Estimated laundry price</span><strong>{estimatedPrice}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is not a submitted order. Weight and price are estimates only; actual weight must be confirmed before final pricing. Delivery is separate. No payment is collected, no provider is assigned, and no pickup is scheduled.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div>
       </div>}
     </main>
   );
