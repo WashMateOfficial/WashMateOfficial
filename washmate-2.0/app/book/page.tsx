@@ -1,8 +1,5 @@
 "use client";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
