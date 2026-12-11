@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase/client";
-import { trackAnalyticsEvent } from "../lib/analytics";
+import { trackAnalyticsEvent } from "../../lib/analytics";
 
 export default function AuthPage() {
   const router = useRouter();
