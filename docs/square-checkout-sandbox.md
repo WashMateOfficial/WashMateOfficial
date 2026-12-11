@@ -1,6 +1,6 @@
-# WashMate Square order checkout — Sandbox setup
+# WashMate Square checkout — Sandbox setup
 
-This integration replaces Stripe Checkout for customer laundry orders only. Stripe remains in use for existing customer-unlock and washer payout flows until those separate systems are deliberately migrated.
+This integration uses Square hosted checkout for both customer laundry orders and the one-time $2.99 customer account-unlock fee. Washer bank verification and washer payouts remain separate Stripe-dependent features.
 
 ## Render environment variables
 
@@ -20,8 +20,8 @@ Copy that subscription's signature key into `SQUARE_WEBHOOK_SIGNATURE_KEY`. The 
 
 ## Payment verification
 
-The browser redirect never marks an order paid. The signed webhook retrieves the payment and Square order from Square, verifies the WashMate order reference, location, USD currency, and exact amount, and only then marks the local order paid. Duplicate events are safe because the database update only transitions unpaid orders.
+The browser redirect never marks a payment complete. The signed webhook retrieves the payment and Square order from Square, verifies the WashMate reference, location, USD currency, and exact amount, and only then records payment. Laundry orders are released to cleared washers only after the verified payment is completed. The one-time customer unlock is recorded only when its current saved Square order is verified as paid.
 
 ## Release rules
 
-Start with Sandbox credentials and Sandbox webhook events. Do not enable live payments until test checkout, webhook delivery, order recording, and washer visibility have all been verified. Stripe credentials remain necessary for the existing customer unlock and washer payout flows.
+Start with Sandbox credentials and Sandbox webhook events. Verify both the $2.99 unlock and a laundry order, webhook delivery, payment recording, and washer visibility before enabling live payments. Do not switch to production credentials until Sandbox tests pass. Stripe credentials may still be needed for washer bank verification and payouts; this migration does not replace those features.
