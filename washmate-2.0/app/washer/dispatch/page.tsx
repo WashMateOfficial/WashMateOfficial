@@ -129,7 +129,7 @@ export default function WasherDispatchPage() {
     <main className="booking-page dispatch-page">
       <nav className="nav wrap">
         <Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link>
-        <Link className="booking-back" href="/account">← My account</Link>
+        <div className="dispatch-nav-links"><Link className="booking-back" href="/washer/equipment">My equipment</Link><Link className="booking-back" href="/account">My account</Link></div>
       </nav>
       <section className="booking-page-intro wrap">
         <span className="eyebrow"><span className="eyebrow-dot" /> WASHER DISPATCH</span>
