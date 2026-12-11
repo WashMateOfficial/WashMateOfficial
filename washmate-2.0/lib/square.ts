@@ -19,14 +19,13 @@ export function squareConfig() {
 
 export async function squareRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const config = squareConfig();
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${config.accessToken}`);
+  headers.set("Square-Version", SQUARE_API_VERSION);
+  headers.set("Content-Type", "application/json");
   const response = await fetch(`${config.baseUrl}${path}`, {
     ...init,
-    headers: {
-      Authorization: `Bearer ${config.accessToken}`,
-      "Square-Version": SQUARE_API_VERSION,
-      "Content-Type": "application/json",
-      ...init.headers,
-    },
+    headers,
     cache: "no-store",
   });
   const data = await response.json().catch(() => ({}));
