@@ -10,6 +10,7 @@ on:
       - "washmate-2.0/instrumentation-client.ts"
       - "washmate-2.0/package.json"
       - "washmate-2.0/tsconfig.json"
+      - "washmate-2.0/README.md"
       - ".github/workflows/washmate-web-check.yml"
   pull_request:
     paths:
