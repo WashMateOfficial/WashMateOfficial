@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase/client";
-import posthog from "posthog-js";
+import { trackAnalyticsEvent } from "../lib/analytics";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -39,13 +39,13 @@ export default function AuthPage() {
           },
         });
         if (authError) throw authError;
-        posthog.capture("customer_signup_submitted", { method: "email" });
+        trackAnalyticsEvent("customer_signup_submitted", { method: "email" });
         if (data.session) {
-          posthog.capture("customer_signup_completed", { method: "email" });
+          trackAnalyticsEvent("customer_signup_completed", { method: "email" });
           router.push("/account");
           router.refresh();
         } else {
-          posthog.capture("customer_signup_confirmation_required", { method: "email" });
+          trackAnalyticsEvent("customer_signup_confirmation_required", { method: "email" });
           setMessage("Your account request was received. Check your email for the confirmation link, then return here to sign in.");
         }
       } else {
