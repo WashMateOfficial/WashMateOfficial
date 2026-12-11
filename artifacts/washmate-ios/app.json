@@ -24,7 +24,9 @@
       "bundleIdentifier": "net.washloop.washmate",
       "appleTeamId": "8UX8M7HK2Z"
     },
-    "android": {},
+    "android": {
+      "package": "net.washloop.washmate"
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
@@ -47,6 +49,7 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "owner": "WashMateOfficial"
   }
 }
