@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import Stripe from "stripe";
+import { createClient } from "@/lib/supabase/server";
+
+export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  try {
+    const secretKey = process.env.STRIPE_SECRET_KEY;
+    if (!secretKey || !secretKey.startsWith("sk_test_")) return NextResponse.json({ error: "Payment status is not configured." }, { status: 503 });
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return NextResponse.json({ error: "Please sign in to view this payment." }, { status: 401 });
+    const sessionId = new URL(request.url).searchParams.get("session_id");
+    if (!sessionId || !sessionId.startsWith("cs_test_")) return NextResponse.json({ error: "Invalid checkout session." }, { status: 400 });
+    const stripe = new Stripe(secretKey);
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (session.metadata?.customer_id !== user.id) return NextResponse.json({ error: "This checkout session does not belong to your account." }, { status: 403 });
+    return NextResponse.json({
+      paymentStatus: session.payment_status,
+      orderNumber: session.metadata?.order_number ?? null,
+      orderId: session.metadata?.order_id ?? null,
+    });
+  } catch (error) {
+    console.error("WashMate checkout status lookup failed", error);
+    return NextResponse.json({ error: "We could not retrieve your payment status." }, { status: 500 });
+  }
+}
