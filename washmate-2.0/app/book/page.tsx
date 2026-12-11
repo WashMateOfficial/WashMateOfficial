@@ -138,7 +138,9 @@ export default function BookingPage() {
     setAddressSearch(parts.join(", "));
   }
 
-  const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);\n  const countyInMetro = Boolean(pickupCounty && pickupStateCode && (METRO_SERVICE_COUNTIES[pickupStateCode] ?? []).some((county) => normalizeCounty(county) === normalizeCounty(pickupCounty)));\n  const countyOutsideMetro = Boolean(pickupCounty && pickupStateCode && !countyInMetro);
+  const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);
+  const countyInMetro = Boolean(pickupCounty && pickupStateCode && (METRO_SERVICE_COUNTIES[pickupStateCode] ?? []).some((county) => normalizeCounty(county) === normalizeCounty(pickupCounty)));
+  const countyOutsideMetro = Boolean(pickupCounty && pickupStateCode && !countyInMetro);
 
   useEffect(() => {
     trackAnalyticsEvent("booking_service_selected", { service_type: service });
