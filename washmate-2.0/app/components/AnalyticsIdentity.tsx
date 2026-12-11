@@ -7,11 +7,12 @@ import { createClient } from "../../lib/supabase/client";
 export default function AnalyticsIdentity() {
   useEffect(() => {
     const projectToken = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
-    if (!projectToken) return;
+    const apiHost = process.env.NEXT_PUBLIC_POSTHOG_HOST;
+    if (!projectToken || !apiHost) return;
 
     // Initialize once before sending identity or authentication events.
     posthog.init(projectToken, {
-      api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+      api_host: apiHost,
       autocapture: false,
       capture_pageview: false,
       capture_pageleave: true,
