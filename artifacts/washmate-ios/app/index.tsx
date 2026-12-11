@@ -45,7 +45,7 @@ export default function HomeScreen() {
   const injectedJavaScriptBeforeContentLoaded = useMemo(() => {
     const tokenJson = JSON.stringify(pushToken ?? null);
     return `
-      window.__WASHMATE_NATIVE__ = { platform: 'ios', pushToken: ${tokenJson} };
+      window.__WASHMATE_NATIVE__ = { platform: ${JSON.stringify(Platform.OS)}, pushToken: ${tokenJson} };
       window.__WASHMATE_PUSH_TOKEN__ = ${tokenJson};
       window.dispatchEvent(new Event('washmate:native-ready'));
       true;
@@ -58,7 +58,7 @@ export default function HomeScreen() {
     if (!pushToken || !webViewRef.current) return;
     const js = `
       window.__WASHMATE_NATIVE__ = Object.assign(window.__WASHMATE_NATIVE__ || {}, {
-        platform: 'ios',
+        platform: ${JSON.stringify(Platform.OS)},
         pushToken: ${JSON.stringify(pushToken)},
       });
       window.__WASHMATE_PUSH_TOKEN__ = ${JSON.stringify(pushToken)};
