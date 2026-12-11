@@ -7,11 +7,14 @@
 - **UI:** React 19 and project-owned CSS (no UI framework lock-in).
 - **Runtime:** Node.js 20 or later.
 - **Source control:** GitHub; all new work stays on `washmate-2.0-foundation`.
-- **Hosting, authentication, database, and payment provider:** Not selected yet. These require a separate evaluation and verified account access before integration.
+- **Preview hosting:** Render Node.js web service, defined in the repository-root `render.yaml` Blueprint.
+- **Preview service:** `washmate-2-0-preview`, built from the `washmate-2.0` subdirectory on `washmate-2.0-foundation`.
+- **Production hosting/domain:** No cutover selected or authorized. Keep the existing production site and DNS unchanged.
+- **Authentication, database, and payment provider:** Not selected yet. These require a separate evaluation and verified account access before integration.
 
 ## Why this starting point
 
-The application shell is a conventional, portable Next.js project that can be run locally and deployed to multiple supported hosts. It does not depend on Replit, a production database, or any payment credentials.
+The application shell is a conventional, portable Next.js project that can be run locally and deployed to multiple supported hosts. It does not depend on Replit, a production database, or any payment credentials. Render is being used first for an isolated preview deployment, not as an automatic replacement for the current production site.
 
 ## Required architecture qualities
 
@@ -34,12 +37,14 @@ The first UI is a frontend prototype only. The ZIP field and service cards are d
 | Source control | GitHub connected |
 | Development workspace | Local Node.js / any compatible workspace; Replit not required |
 | Frontend framework | Next.js 15 + React 19 + TypeScript |
-| Production hosting | Undecided; existing production must remain untouched |
+| Preview hosting | Render Blueprint added; preview service creation/deploy still pending |
+| Production hosting | Existing production remains untouched; cutover not authorized |
 | Authentication | Undecided |
 | Database | Undecided |
 | Payments | Undecided pending verified business account |
-| Deployment | Undecided; no production changes authorized |
+| Domain | `laundrylinkup.app` selected as intended domain; registrar/DNS access and ownership transfer status still to be verified |
+| Deployment | Preview only; no production DNS or service changes authorized |
 
 ## Safety boundary
 
-The existing WashMate production site, Vercel project, production environment variables, and legacy application must remain unchanged until a replacement is tested and a separate deployment plan is approved.
+The existing WashMate production site, Vercel project, production environment variables, legacy application, and current DNS records must remain unchanged until the replacement is tested and a separate deployment plan is approved. The domain authorization code is sensitive and must not be committed or shared in chat. An EPP transfer code is for registrar transfer; it is not a substitute for DNS access.
