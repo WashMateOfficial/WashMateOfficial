@@ -56,7 +56,9 @@ export async function POST(request: Request) {
         const expectedBase = payment.amount_cents - (payment.tax_cents ?? 0);
         const actualTotal = session.amount_total ?? 0;
         const actualTax = session.total_details?.amount_tax ?? 0;
-        if (session.metadata?.order_id !== payment.order_id ||
+        if (session.mode !== "payment" ||
+            session.metadata?.order_id !== payment.order_id ||
+            session.metadata?.payment_id !== payment.id ||
             session.metadata?.customer_id !== payment.customer_id ||
             actualTotal !== expectedBase + actualTax ||
             session.currency?.toLowerCase() !== "usd") {
