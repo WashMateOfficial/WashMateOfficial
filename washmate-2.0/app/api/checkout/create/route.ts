@@ -47,7 +47,7 @@ export async function POST(request: Request) {
       zip: String(body.pickup?.zip ?? "").trim().slice(0, 10),
       county: "",
     };
-    if (!pickup.address || !pickup.city || !pickup.state || !/^\\d{5}$/.test(pickup.zip)) return jsonError("Please complete the pickup address.");
+    if (!pickup.address || !pickup.city || !pickup.state || !/^\d{5}$/.test(pickup.zip)) return jsonError("Please complete the pickup address.");
     if (!["MO", "KS"].includes(pickup.stateCode)) return jsonError("Please enter Missouri (MO) or Kansas (KS) as your state.");
 
     const fullAddress = [pickup.address, pickup.unit, pickup.city, pickup.state, pickup.zip, "USA"].filter(Boolean).join(", ");
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     const allowed = pickup.stateCode === "MO"
       ? ["bates","caldwell","cass","clay","clinton","jackson","lafayette","platte","ray"]
       : ["johnson","leavenworth","linn","miami","wyandotte"];
-    const normalizedCounty = pickup.county.toLowerCase().replace(/\\s+county$/i, "").trim();
+    const normalizedCounty = pickup.county.toLowerCase().replace(/\s+county$/i, "").trim();
     if (!allowed.includes(normalizedCounty)) return jsonError(`${pickup.county}, ${pickup.stateCode} is outside WashMate’s current Kansas City service area.`);
 
     const [lon, lat] = match.geometry?.coordinates ?? [];
