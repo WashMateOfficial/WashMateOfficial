@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { usePostHog } from "posthog-react-native";
+import { posthog } from "../lib/posthog";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
 type Profile = { full_name: string | null; role: string | null };
 
 export default function AccountScreen() {
   const router = useRouter();
-  const posthog = usePostHog();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -43,14 +42,14 @@ export default function AccountScreen() {
       const user = session?.user;
       setUserEmail(user?.email ?? null);
       if (user) {
-        posthog.identify(user.id);
-        if (event === "SIGNED_IN") posthog.capture("auth_signed_in", { method: "email" });
+        posthog?.identify(user.id);
+        if (event === "SIGNED_IN") posthog?.capture("auth_signed_in", { method: "email" });
         void loadProfile(user.id);
       } else {
         setProfile(null);
         if (event === "SIGNED_OUT") {
           posthog.capture("auth_signed_out", { method: "email" });
-          posthog.reset();
+          posthog?.reset();
         }
       }
     });
@@ -58,7 +57,7 @@ export default function AccountScreen() {
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, [posthog]);
+  }, []);
 
   async function submit() {
     if (!supabase) return;
