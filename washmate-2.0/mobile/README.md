@@ -47,6 +47,8 @@ The current Apple Developer membership is believed to be an Individual account. 
 
 ## Analytics
 
+- Google Analytics for the native iOS app requires the existing WashMate Firebase project to be confirmed and its native app configuration files (`GoogleService-Info.plist` and Android `google-services.json`, if Android is enabled). Do not create a second Firebase project or guess configuration values. Once confirmed, add Firebase Analytics through the Expo native build configuration; it will not run in Expo Go without a compatible native build.
+
 - Website and mobile app share one PostHog project so anonymous activity can be associated with the same Supabase user ID after sign-in.
 - Tracked events include screen/page views, signup steps, sign-in/sign-out, booking start, service selection, and opening the booking review.
 - Analytics events never include email, phone, name, street address, ZIP code, password, access token, pickup notes, or payment details.
