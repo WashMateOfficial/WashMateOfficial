@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import MapLinks from "../components/MapLinks";
-import { trackAnalyticsEvent } from "../lib/analytics";
+import { trackAnalyticsEvent } from "../../lib/analytics";
 
 const serviceOptions = [
   { value: "wash-fold", label: "Everyday wash & fold" },
