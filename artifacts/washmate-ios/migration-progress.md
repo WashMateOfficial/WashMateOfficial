@@ -32,11 +32,16 @@
 
 ### P0 — Confirm the mobile app's source-of-truth configuration
 
-- [ ] Inspect `artifacts/washmate-ios/lib/` and identify the exact source of `WASHMATE_URL`, the host allowlist, and origin whitelist.
+- [x] Inspect `artifacts/washmate-ios/lib/webview-routing.js`: `WASHMATE_URL` is resolved from `EXPO_PUBLIC_WASHMATE_URL` and safely defaults to `https://washloop.net`; the allowlist and origin whitelist derive from that resolved origin.
 - [ ] Compare the configured WebView host with the current deployment metadata and public health endpoint.
-- [ ] Confirm that `EXPO_PUBLIC_WASHMATE_URL` is consumed by the app and that release builds cannot silently fall back to an obsolete Replit hostname.
-- [ ] Confirm the correct Android application ID with the project owner before adding it to `app.json`.
+- [x] Confirm that `EXPO_PUBLIC_WASHMATE_URL` is consumed by the app. Its resolver rejects non-HTTPS or non-origin values; the fallback is `https://washloop.net`.
+- [ ] Confirm the correct Android application ID and iOS bundle identifier with the project owner before adding them to `app.json` (neither identifier is currently declared).
 - [ ] Confirm whether an existing EAS project is already owned by the Primary or WashMateOfficial Expo account. Do not create or link a new project until the intended account/project is unambiguous.
+
+### Initial code correction completed on this branch
+
+- Updated both native-to-web bridge payloads in `app/index.tsx` to send `Platform.OS` instead of the hard-coded string `ios`. This prevents Android sessions from identifying themselves to the web app as iOS. The existing import already included `Platform`; no dependency or backend change was needed.
+- This change has not yet been typechecked or exercised on a device. Keep it pending verification.
 
 ### P1 — Make Android configuration explicit
 
