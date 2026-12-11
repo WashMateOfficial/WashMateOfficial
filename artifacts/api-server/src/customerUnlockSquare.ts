@@ -21,7 +21,6 @@ export class CustomerUnlockSquareService {
       const checkout = await createSquareCustomerUnlockLink({
         userId,
         redirectUrl,
-        existingOrderId: initial.customerUnlockPaymentIntentId ?? undefined,
       });
       if (initial.customerUnlockPaymentIntentId !== checkout.squareOrderId) {
         await update({ customerUnlockPaymentIntentId: checkout.squareOrderId });
