@@ -82,7 +82,6 @@ export async function createSquareOrderCheckoutLink(input: {
 export async function createSquareCustomerUnlockLink(input: {
   userId: string;
   redirectUrl: string;
-  existingOrderId?: string;
 }): Promise<{ squareOrderId: string; checkoutUrl: string }> {
   if (!input.userId.trim()) throw new Error("Invalid customer unlock user.");
   const { locationId } = squareConfig();
@@ -109,9 +108,6 @@ export async function createSquareCustomerUnlockLink(input: {
   const checkoutUrl = response.payment_link?.url;
   if (!squareOrderId || !checkoutUrl) {
     throw new Error("Square did not return a customer unlock payment link.");
-  }
-  if (input.existingOrderId && input.existingOrderId !== squareOrderId) {
-    throw new Error("Square returned a different customer unlock order than the saved checkout.");
   }
   return { squareOrderId, checkoutUrl };
 }
