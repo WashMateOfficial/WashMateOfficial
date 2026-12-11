@@ -153,6 +153,7 @@ export async function registerRoutes(
   app.post('/api/customer-unlock/payment', isAuthenticated, async (req: any, res) => {
     try {
       const appHost = process.env["WASHMATE_APP_URL"]
+        ?? process.env["NEXT_PUBLIC_SITE_URL"]
         ?? (process.env["REPLIT_DOMAINS"]?.split(",")[0]?.trim()
           ? `https://${process.env["REPLIT_DOMAINS"]!.split(",")[0].trim()}`
           : undefined);
@@ -276,6 +277,7 @@ export async function registerRoutes(
       const totalFee = flatFee + (input.extraFolding ? 10 : 0) + soiledFee;
 
       const appHost = process.env["WASHMATE_APP_URL"]
+        ?? process.env["NEXT_PUBLIC_SITE_URL"]
         ?? (process.env["REPLIT_DOMAINS"]?.split(",")[0]?.trim()
           ? `https://${process.env["REPLIT_DOMAINS"]!.split(",")[0].trim()}`
           : undefined);
