@@ -9,17 +9,19 @@
 - **Source control:** GitHub; all new work stays on `washmate-2.0-foundation`.
 - **Preview hosting:** Render Node.js web service, defined in the repository-root `render.yaml` Blueprint.
 - **Preview service:** `washmate-2-0-preview`, built from the `washmate-2.0` subdirectory on `washmate-2.0-foundation`.
+- **Backend decision:** Supabase selected for PostgreSQL database and authentication; project connection and credential setup still pending.
 - **Production hosting/domain:** No cutover selected or authorized. Keep the existing production site and DNS unchanged.
-- **Authentication, database, and payment provider:** Not selected yet. These require a separate evaluation and verified account access before integration.
+- **Payments:** Not selected pending verified business account access.
 
-## Why this starting point
+## Why this architecture
 
-The application shell is a conventional, portable Next.js project that can be run locally and deployed to multiple supported hosts. It does not depend on Replit, a production database, or any payment credentials. Render is being used first for an isolated preview deployment, not as an automatic replacement for the current production site.
+The application shell is a conventional, portable Next.js project. Render hosts the isolated preview; Supabase supplies the database and authentication. This keeps the frontend portable and avoids dependence on Replit. The preview is not an automatic replacement for the current production site.
 
 ## Required architecture qualities
 
 - Clear separation between customer, provider, and admin permissions.
 - Server-authoritative pricing and order state.
+- Row-level security for customer and provider data.
 - Secure payment integration with test-mode support.
 - Database migrations and automated backups.
 - Automated tests and continuous integration.
@@ -28,19 +30,19 @@ The application shell is a conventional, portable Next.js project that can be ru
 
 ## Current implementation boundary
 
-The first UI is a frontend prototype only. The ZIP field and service cards are demonstration interactions; they do not yet check live service coverage, create accounts, submit orders, or charge payments. Those capabilities will be added only with a selected backend and verified configuration.
+The UI is still a frontend prototype. A first Supabase migration has been committed under `supabase/migrations`; it defines profiles, washer applications, orders, order events, and training records with row-level security. It has not yet been applied to a connected Supabase project. Signup, sessions, order writes, provider review/dispatch, and training enforcement are not live.
 
-## Decisions still open
+## Decisions and status
 
 | Decision | Status |
 |---|---|
 | Source control | GitHub connected |
 | Development workspace | Local Node.js / any compatible workspace; Replit not required |
 | Frontend framework | Next.js 15 + React 19 + TypeScript |
-| Preview hosting | Render Blueprint added; preview service creation/deploy still pending |
-| Production hosting | Existing production remains untouched; cutover not authorized |
-| Authentication | Undecided |
-| Database | Undecided |
+| Preview hosting | Render service configured; latest branch commit still awaiting verified deployment |
+| Backend | Supabase selected; connector/project setup pending |
+| Authentication | Supabase Auth selected; implementation pending |
+| Database | Supabase Postgres selected; initial migration committed, not applied |
 | Payments | Undecided pending verified business account |
 | Domain | `laundrylinkup.app` selected as intended domain; registrar/DNS access and ownership transfer status still to be verified |
 | Deployment | Preview only; no production DNS or service changes authorized |
