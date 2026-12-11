@@ -112,3 +112,43 @@
 
 .map-address{font-size:11px!important;color:var(--ink)!important;overflow-wrap:anywhere}
 .map-address strong{font-weight:700}
+
+
+/* Washer dispatch and live customer notifications */
+.dispatch-content{display:grid;grid-template-columns:1fr;gap:18px;padding-bottom:90px;max-width:900px}
+.dispatch-panel{background:#fff;border:1px solid var(--line);border-radius:8px;padding:28px}
+.dispatch-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.dispatch-panel-heading h2{font-size:23px;letter-spacing:-.7px;margin:8px 0 0}
+.dispatch-count{background:#eaf0e8;color:var(--green);padding:8px 11px;border-radius:30px;font-size:10px;font-weight:700;white-space:nowrap}
+.dispatch-help,.dispatch-footnote{font-size:10px;line-height:1.7;color:var(--muted);margin:15px 0 18px}
+.dispatch-group{border-top:1px solid var(--line);padding-top:15px;margin-top:18px}
+.dispatch-group h3{font-size:12px;margin:0 0 10px}
+.dispatch-order{display:flex;align-items:center;gap:12px;padding:13px 10px;border:1px solid transparent;border-radius:5px;cursor:pointer}
+.dispatch-order-selected{background:#f4f8f3;border-color:#b9cbbc}
+.dispatch-order input{accent-color:var(--green);width:16px;height:16px}
+.dispatch-order-main{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.dispatch-order-main strong,.dispatch-claimed-order strong{font-size:11px}
+.dispatch-order-main small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.dispatch-distance{font-size:10px;font-weight:700;white-space:nowrap;color:var(--green)}
+.dispatch-claim-row{display:grid;grid-template-columns:1fr 1fr;align-items:end;gap:15px;margin-top:24px}
+.dispatch-claim-row .form-field input{border:1px solid var(--line);padding:12px;border-radius:4px;background:#fffefa;color:var(--ink);font-size:12px}
+.dispatch-window-note{font-size:10px;color:var(--muted);padding-bottom:13px}
+.dispatch-claim-button{border:0;cursor:pointer;margin-top:16px}
+.dispatch-claim-button:disabled{opacity:.45;cursor:not-allowed}
+.dispatch-empty{font-size:11px;line-height:1.7;color:var(--muted);padding:18px 0}
+.dispatch-empty h2{font-size:20px;color:var(--ink)}
+.dispatch-claimed-order{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.dispatch-claimed-order p{font-size:10px;color:var(--muted);margin:6px 0}
+.dispatch-claimed-order small{font-size:10px;color:var(--green)}
+.dispatch-claimed-order .button{border:0;cursor:pointer;white-space:nowrap}
+.dispatch-claimed-order .button:disabled{opacity:.5}
+.dispatch-notice{max-width:900px;background:#f4f8f3;border:1px solid #d5e0d5;padding:13px 16px;border-radius:5px;font-size:11px;line-height:1.6;color:var(--ink)}
+.account-notifications{border-top:1px solid var(--line);margin-top:28px;padding-top:22px}
+.account-notifications h2{font-size:17px;margin:8px 0 12px}
+.account-notification{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.account-notification-unread{background:#f8faf6;padding-left:10px;padding-right:10px}
+.account-notification strong{font-size:11px}
+.account-notification p{font-size:10px;color:var(--muted);margin:5px 0}
+.account-notification small{font-size:9px;color:var(--muted)}
+.account-notification button{border:0;background:none;color:var(--green);font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap}
+@media(max-width:760px){.dispatch-panel{padding:21px 16px}.dispatch-claim-row{grid-template-columns:1fr;gap:5px}.dispatch-window-note{padding:0}.dispatch-claimed-order{align-items:flex-start;flex-direction:column}.dispatch-claimed-order .button{width:100%}.dispatch-panel-heading h2{font-size:19px}}
