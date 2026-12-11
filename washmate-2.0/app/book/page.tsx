@@ -14,10 +14,10 @@ const serviceOptions = [
 ];
 
 const loadSizes = [
-  { value: "small", label: "Small", detail: "A few items or a light bag" },
-  { value: "medium", label: "Medium", detail: "About one regular laundry basket" },
-  { value: "large", label: "Large", detail: "A full hamper or two" },
-  { value: "extra-large", label: "Extra large", detail: "Multiple bags or oversized items" },
+  { value: "small", label: "Small", detail: "A few items or a light bag", priceCents: 2500 },
+  { value: "medium", label: "Medium", detail: "About one regular laundry basket", priceCents: 3500 },
+  { value: "large", label: "Large", detail: "A full hamper or two", priceCents: 4500 },
+  { value: "extra-large", label: "Extra large", detail: "Multiple bags or oversized items", priceCents: null },
 ];
 
 export default function BookingPage() {
@@ -40,7 +40,9 @@ export default function BookingPage() {
   }, []);
 
   const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);
-  const selectedSize = useMemo(() => loadSizes.find((item) => item.value === loadSize)?.label ?? "Medium", [loadSize]);
+  const selectedLoad = useMemo(() => loadSizes.find((item) => item.value === loadSize) ?? loadSizes[1], [loadSize]);
+  const selectedSize = selectedLoad.label;
+  const estimatedPrice = selectedLoad.priceCents === null ? "Custom quote" : `${(selectedLoad.priceCents / 100).toFixed(2)}`;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,14 +125,14 @@ export default function BookingPage() {
           <span className="mini-label">YOUR REQUEST SO FAR</span>
           <h3>A little more room<br />in your day.</h3>
           <div className="summary-line"><span>Service</span><strong>{selectedService}</strong></div>
-          <div className="summary-line"><span>Load size</span><strong>{selectedSize}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
-          <div className="summary-foot">Pricing and pickup availability will be confirmed before any booking is finalized.</div>
+          <div className="summary-line"><span>Load size</span><strong>{selectedSize}</strong></div><div className="summary-line"><span>Temporary test estimate</span><strong>{estimatedPrice}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
+          <div className="summary-foot">Temporary testing prices only: Small $25, Medium $35, Large $45. Extra-large loads require a custom quote. No payment is collected and this is not a confirmed booking.</div>
           <div className="summary-art">✳</div>
         </aside>
       </section>
 
       {submitted && <div className="review-overlay" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated load size</span><strong>{selectedSize}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is not a submitted order. These load requirements are part of the preview. They will be saved to the order and used for washer-capacity matching when customer order submission is connected.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div>
+        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated load size</span><strong>{selectedSize}</strong></div><div><span>Temporary test estimate</span><strong>{estimatedPrice}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is not a submitted order. The displayed price is temporary testing pricing only. No payment is collected, no provider is assigned, and no pickup is scheduled.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div>
       </div>}
     </main>
   );
