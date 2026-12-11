@@ -11,7 +11,7 @@ export interface CustomerUnlockStatus {
 
 export type CustomerUnlockPayment =
   | { unlocked: true }
-  | { clientSecret: string; publishableKey: string };
+  | { checkoutUrl: string };
 
 async function readError(response: Response, fallback: string) {
   const body = await response.json().catch(() => null) as { message?: string; error?: string } | null;
@@ -50,8 +50,8 @@ export function useStartCustomerUnlockPayment() {
       return response.json();
     },
     onSuccess: (result) => {
-      if ('clientSecret' in result) {
-        trackEvent('unlock_checkout_started', { amount_cents: 299, currency: 'usd' });
+      if ('checkoutUrl' in result) {
+        trackEvent('unlock_checkout_started', { amount_cents: 299, currency: 'usd', provider: 'square' });
       }
       if ('unlocked' in result && result.unlocked) {
         queryClient.invalidateQueries({ queryKey: CUSTOMER_UNLOCK_QUERY_KEY });
