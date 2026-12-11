@@ -20,16 +20,10 @@ const BAG_ESTIMATES = [
   { value: "heavy", label: "Full / heavier bag", range: "15–16 lb", pounds: 15.5, detail: "More jeans, towels, or dense items" },
 ];
 
-const loadSizes = [
-  { value: "small", label: "Small", detail: "A few items or a light bag", priceCents: 2500 },
-  { value: "medium", label: "Medium", detail: "About one regular laundry basket", priceCents: 3500 },
-  { value: "large", label: "Large", detail: "A full hamper or two", priceCents: 4500 },
-  { value: "extra-large", label: "Extra large", detail: "Multiple bags or oversized items", priceCents: null },
-];
+
 
 export default function BookingPage() {
   const [service, setService] = useState("wash-fold");
-  const [loadSize, setLoadSize] = useState("medium");
   const [bagCount, setBagCount] = useState("1");
   const [bagFill, setBagFill] = useState("typical");
   const [includesBedding, setIncludesBedding] = useState(false);
@@ -54,8 +48,6 @@ export default function BookingPage() {
   useEffect(() => {
     trackAnalyticsEvent("booking_service_selected", { service_type: service });
   }, [service]);
-  const selectedLoad = useMemo(() => loadSizes.find((item) => item.value === loadSize) ?? loadSizes[1], [loadSize]);
-  const selectedSize = selectedLoad.label;
   const selectedBagEstimate = BAG_ESTIMATES.find((item) => item.value === bagFill) ?? BAG_ESTIMATES[1];
   const estimatedPounds = Math.max(0, Number(bagCount) || 0) * selectedBagEstimate.pounds;
   const laundryEstimate = Math.max(25, estimatedPounds * 1.89);
@@ -63,7 +55,7 @@ export default function BookingPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    trackAnalyticsEvent("booking_review_opened", { service_type: service, load_size: loadSize, estimated_bag_count: Number(bagCount), estimated_weight_lbs: estimatedPounds, bag_fill: bagFill, estimated_laundry_price: laundryEstimate, includes_bedding: includesBedding, includes_comforter: includesComforter });
+    trackAnalyticsEvent("booking_review_opened", { service_type: service, estimated_bag_count: Number(bagCount), estimated_weight_lbs: estimatedPounds, bag_fill: bagFill, estimated_laundry_price: laundryEstimate, includes_bedding: includesBedding, includes_comforter: includesComforter });
     setSubmitted(true);
   }
 
@@ -140,15 +132,6 @@ export default function BookingPage() {
                 <span style={{ color: "#3f5948", fontSize: 13 }}>Estimated dry laundry weight</span><strong style={{ color: "#244c35", fontSize: 18 }}>{estimatedPounds.toFixed(1)} lb</strong>
               </div>
               <small style={{ display: "block", marginTop: 9, color: "#748178", lineHeight: 1.5 }}>Research-based rule of thumb: a full 13-gallon bag commonly falls around 10–15 lb; fuller/heavier examples may reach about 15–16 lb. Actual weight varies by fabric and packing. We confirm the scale weight before final pricing.</small>
-            </div>
-            <div className="form-field load-size-field">
-              <span>APPROXIMATE LOAD SIZE *</span>
-              <div className="load-size-grid">
-                {loadSizes.map((size) => <label className={loadSize === size.value ? "load-card load-selected" : "load-card"} key={size.value}>
-                  <input type="radio" name="loadSize" value={size.value} checked={loadSize === size.value} onChange={() => setLoadSize(size.value)} />
-                  <span className="load-card-title">{size.label}</span><small>{size.detail}</small>
-                </label>)}
-              </div>
             </div>
             <div className="load-requirements">
               <span className="mini-label">BULKY ITEM CHECK</span>
