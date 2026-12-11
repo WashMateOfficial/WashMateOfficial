@@ -72,7 +72,6 @@ export function CustomerUnlockDialog({
           return;
         }
         if ('checkoutUrl' in result) {
-          trackEvent('unlock_checkout_started', { amount_cents: 299, currency: 'usd', provider: 'square' });
           window.location.assign(result.checkoutUrl);
         }
       },
