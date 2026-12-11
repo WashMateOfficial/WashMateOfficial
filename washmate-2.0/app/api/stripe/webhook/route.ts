@@ -25,38 +25,58 @@ export async function POST(request: Request) {
   }
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
-  const { error: eventInsertError } = await admin.from("payment_webhook_events").insert({
-    stripe_event_id: event.id,
-    event_type: event.type,
-    processing_status: "processing",
-  });
-  if (eventInsertError?.code === "23505") return NextResponse.json({ received: true, duplicate: true });
-  if (eventInsertError) return NextResponse.json({ error: "Could not record webhook event." }, { status: 500 });
+  const { data: existingEvent, error: existingError } = await admin.from("payment_webhook_events")
+    .select("processing_status").eq("stripe_event_id", event.id).maybeSingle();
+  if (existingError) return NextResponse.json({ error: "Could not inspect webhook event." }, { status: 500 });
+  if (existingEvent?.processing_status === "processed") return NextResponse.json({ received: true, duplicate: true });
+
+  if (!existingEvent) {
+    const { error: insertError } = await admin.from("payment_webhook_events").insert({
+      stripe_event_id: event.id,
+      event_type: event.type,
+      processing_status: "processing",
+    });
+    if (insertError && insertError.code !== "23505") return NextResponse.json({ error: "Could not record webhook event." }, { status: 500 });
+  } else {
+    const { error: retryError } = await admin.from("payment_webhook_events").update({
+      processing_status: "processing",
+      error_message: null,
+    }).eq("stripe_event_id", event.id);
+    if (retryError) return NextResponse.json({ error: "Could not retry webhook event." }, { status: 500 });
+  }
 
   try {
     if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       const session = event.data.object as Stripe.Checkout.Session;
       if (session.payment_status === "paid") {
         const { data: payment, error: paymentLookupError } = await admin.from("payments")
-          .select("id,order_id,customer_id,amount_cents")
+          .select("id,order_id,customer_id,amount_cents,status")
           .eq("stripe_checkout_session_id", session.id).single();
         if (paymentLookupError || !payment) throw new Error("Matching pending payment record was not found.");
+        const expectedBase = payment.amount_cents;
+        const actualTotal = session.amount_total ?? 0;
+        const actualTax = session.total_details?.amount_tax ?? 0;
         if (session.metadata?.order_id !== payment.order_id ||
             session.metadata?.customer_id !== payment.customer_id ||
-            session.amount_total !== payment.amount_cents ||
+            actualTotal !== expectedBase + actualTax ||
             session.currency?.toLowerCase() !== "usd") {
           throw new Error("Stripe payment details did not match the saved WashMate order.");
         }
         const paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
+        const now = new Date().toISOString();
         const { error: paymentUpdateError } = await admin.from("payments").update({
           status: "succeeded",
+          amount_cents: actualTotal,
+          tax_cents: actualTax,
           stripe_payment_intent_id: paymentIntentId,
-          updated_at: new Date().toISOString(),
+          updated_at: now,
         }).eq("id", payment.id);
         if (paymentUpdateError) throw paymentUpdateError;
         const { error: orderUpdateError } = await admin.from("orders").update({
           status: "placed",
-          updated_at: new Date().toISOString(),
+          tax_cents: actualTax,
+          total_cents: actualTotal,
+          updated_at: now,
         }).eq("id", payment.order_id).eq("status", "pending_payment");
         if (orderUpdateError) throw orderUpdateError;
       }
