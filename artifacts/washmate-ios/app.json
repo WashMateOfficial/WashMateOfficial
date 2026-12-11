@@ -1,4 +1,8 @@
-{
+{"extra": {
+  "eas": {
+    "projectId": "YOUR-EXPO-PROJECT-UUID"
+  }
+}
   "expo": {
     "name": "WashMate",
     "slug": "washmate-ios",
