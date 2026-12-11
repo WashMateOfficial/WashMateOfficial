@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     }
 
     const order = orderRows[0] as { order_id: string; payment_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+    const stripe = new Stripe(stripeSecretKey);
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
     const laundryCents = Math.max(2500, Math.round(Number(order.estimated_weight_lbs) * 189));
     const distanceCents = order.amount_cents - laundryCents;
