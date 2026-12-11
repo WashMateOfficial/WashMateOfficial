@@ -14,6 +14,11 @@ export default async function AccountPage() {
     .eq("id", user.id)
     .maybeSingle();
 
+  const { data: pickupOrders } = await supabase.from("orders")
+    .select("id,order_number,status,pickup_window_start,pickup_window_end")
+    .eq("customer_id", user.id).in("status", ["pickup_scheduled","picked_up","processing","ready","out_for_delivery","delivered"])
+    .order("created_at", { ascending: false }).limit(10);
+
   const { data: notifications } = await supabase.from("customer_notifications")
     .select("id,order_id,notification_type,title,message,read_at,created_at")
     .eq("customer_id", user.id).order("created_at", { ascending: false }).limit(10);
@@ -41,6 +46,7 @@ export default async function AccountPage() {
             {profile?.role === "provider" && <Link className="button button-light" href="/washer/dispatch">Open washer dispatch <span>→</span></Link>}
           </div>
           <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Customer booking submission and payment are still being connected. Washer dispatch is available only to approved provider accounts.</p>
+          {pickupOrders?.length ? <section className="account-order-windows"><span className="mini-label">YOUR ORDERS</span><h2>Pickup and order status</h2>{pickupOrders.map((order) => <article className="account-order-window" key={order.id}><div><strong>WashMate #{order.order_number}</strong><small>{String(order.status).replaceAll("_", " ")}</small></div>{order.pickup_window_start && <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}</article>)}</section> : null}
           <CustomerNotifications customerId={user.id} initialNotifications={notifications ?? []} />
         </div>
       </section>
