@@ -64,37 +64,41 @@ export default function AdminLaundromatReviewPage() {
     setBusyId(application.id);
     setNotice("");
 
-    const coords = coordinates[application.id] ?? { latitude: "", longitude: "" };
-    const latitude = Number(coords.latitude);
-    const longitude = Number(coords.longitude);
+    try {
+      const coords = coordinates[application.id] ?? { latitude: "", longitude: "" };
+      const latitude = Number(coords.latitude);
+      const longitude = Number(coords.longitude);
 
-    if (decision === "approved" && (
-      !coords.latitude.trim() || !coords.longitude.trim() ||
-      !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-      latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180
-    )) {
-      setNotice("Enter verified latitude and longitude before approving this location.");
+      if (decision === "approved" && (
+        !coords.latitude.trim() || !coords.longitude.trim() ||
+        !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+        latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180
+      )) {
+        setNotice("Enter verified latitude and longitude before approving this location.");
+        return;
+      }
+
+      const { error } = await supabase.rpc("admin_review_laundromat_application", {
+        p_partner_id: application.id,
+        p_decision: decision,
+        p_review_notes: notes[application.id] ?? null,
+        p_latitude: decision === "approved" ? latitude : null,
+        p_longitude: decision === "approved" ? longitude : null,
+      });
+
+      if (error) {
+        setNotice(error.message);
+      } else {
+        setNotice(decision === "approved"
+          ? "Laundromat approved. Its verified location can now be considered for capacity matching."
+          : "Laundromat application rejected.");
+        await refresh();
+      }
+    } catch {
+      setNotice("We couldn't save this review because of a connection or server error. Please try again.");
+    } finally {
       setBusyId(null);
-      return;
     }
-
-    const { error } = await supabase.rpc("admin_review_laundromat_application", {
-      p_partner_id: application.id,
-      p_decision: decision,
-      p_review_notes: notes[application.id] ?? null,
-      p_latitude: decision === "approved" ? latitude : null,
-      p_longitude: decision === "approved" ? longitude : null,
-    });
-
-    if (error) {
-      setNotice(error.message);
-    } else {
-      setNotice(decision === "approved"
-        ? "Laundromat approved. Its verified location can now be considered for capacity matching."
-        : "Laundromat application rejected.");
-      await refresh();
-    }
-    setBusyId(null);
   }
 
   return (
