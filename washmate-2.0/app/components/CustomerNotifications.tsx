@@ -11,6 +11,8 @@ type Notification = {
   message: string;
   read_at: string | null;
   created_at: string;
+  pickup_window_start: string | null;
+  pickup_window_end: string | null;
 };
 
 export default function CustomerNotifications({ customerId, initialNotifications }: {
@@ -46,7 +48,7 @@ export default function CustomerNotifications({ customerId, initialNotifications
       <h2>Notifications</h2>
       {items.map((item) => (
         <article className={item.read_at ? "account-notification" : "account-notification account-notification-unread"} key={item.id}>
-          <div><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.created_at).toLocaleString()}</small></div>
+          <div><strong>{item.title}</strong><p>{item.message}</p>{item.pickup_window_start && item.pickup_window_end && <p className="notification-window"><strong>Pickup window:</strong> {new Date(item.pickup_window_start).toLocaleString()} – {new Date(item.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}<small>{new Date(item.created_at).toLocaleString()}</small></div>
           {!item.read_at && <button type="button" onClick={() => void markRead(item.id)}>Mark read</button>}
         </article>
       ))}
