@@ -19,23 +19,24 @@ export default function AccountScreen() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!supabase) {
+    const client = supabase;
+    if (!client) {
       setLoading(false);
       return;
     }
     let mounted = true;
     const loadProfile = async (userId: string) => {
-      const { data } = await supabase.from("profiles").select("full_name, role").eq("id", userId).maybeSingle();
+      const { data } = await client.from("profiles").select("full_name, role").eq("id", userId).maybeSingle();
       if (mounted) setProfile(data as Profile | null);
     };
-    void supabase.auth.getSession().then(async ({ data }) => {
+    void client.auth.getSession().then(async ({ data }) => {
       if (!mounted) return;
       const user = data.session?.user;
       setUserEmail(user?.email ?? null);
       if (user) await loadProfile(user.id);
       if (mounted) setLoading(false);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
       const user = session?.user;
       setUserEmail(user?.email ?? null);
@@ -192,6 +193,7 @@ const styles = StyleSheet.create({
   activeTabText: { color: "#FFFFFF" },
   field: { gap: 7 },
   label: { color: "#536476", fontSize: 10, fontWeight: "800", letterSpacing: 1 },
+  email: { color: "#142A43", fontSize: 16, fontWeight: "700" },
   input: { borderWidth: 1, borderColor: "#DCE4EB", borderRadius: 11, paddingHorizontal: 13, paddingVertical: 13, color: "#142A43", fontSize: 15, backgroundColor: "#FFFFFF" },
   primaryButton: { backgroundColor: "#142A43", paddingVertical: 15, borderRadius: 12, alignItems: "center", marginTop: 3 },
   primaryButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
