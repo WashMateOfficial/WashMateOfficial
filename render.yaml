@@ -6,7 +6,7 @@ services:
     region: ohio
     branch: washmate-2.0-foundation
     rootDir: washmate-2.0
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm run start
     healthCheckPath: /
     autoDeployTrigger: commit
