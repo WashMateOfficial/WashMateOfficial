@@ -17,7 +17,7 @@ function ScreenAnalytics() {
 
 export default function RootLayout() {
   return (
-    <PostHogProvider client={posthog}>
+    <PostHogProvider client={posthog} autocapture={{ captureScreens: false, captureTouches: false }}>
       <StatusBar style="dark" />
       <ScreenAnalytics />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#F7F8FA" } }}>
