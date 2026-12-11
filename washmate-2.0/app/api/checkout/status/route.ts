@@ -15,11 +15,22 @@ export async function GET(request: Request) {
     if (!sessionId || !sessionId.startsWith("cs_test_")) return NextResponse.json({ error: "Invalid checkout session." }, { status: 400 });
     const stripe = new Stripe(secretKey);
     const session = await stripe.checkout.sessions.retrieve(sessionId);
-    if (session.metadata?.customer_id !== user.id) return NextResponse.json({ error: "This checkout session does not belong to your account." }, { status: 403 });
+    if (session.metadata?.customer_id !== user.id || !session.metadata?.order_id) {
+      return NextResponse.json({ error: "This checkout session does not belong to your account." }, { status: 403 });
+    }
+    const { data: order, error: orderError } = await supabase.from("orders")
+      .select("order_number,status,total_cents,tax_cents")
+      .eq("id", session.metadata.order_id)
+      .eq("customer_id", user.id)
+      .maybeSingle();
+    if (orderError) throw orderError;
     return NextResponse.json({
       paymentStatus: session.payment_status,
-      orderNumber: session.metadata?.order_number ?? null,
-      orderId: session.metadata?.order_id ?? null,
+      orderStatus: order?.status ?? "awaiting_record",
+      orderNumber: order?.order_number ?? session.metadata.order_number ?? null,
+      totalCents: order?.total_cents ?? session.amount_total ?? null,
+      taxCents: order?.tax_cents ?? session.total_details?.amount_tax ?? 0,
+      confirmed: session.payment_status === "paid" && order?.status === "placed",
     });
   } catch (error) {
     console.error("WashMate checkout status lookup failed", error);
