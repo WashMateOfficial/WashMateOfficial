@@ -116,7 +116,7 @@ export default function WasherDispatchPage() {
     if (!userId) return;
     setBusy(true);
     setNotice("");
-    const { error } = await supabase.from("orders")
+    const { data, error } = await supabase.from("orders")
       .update({ status: "picked_up", updated_at: new Date().toISOString() })
       .eq("id", orderId).eq("provider_id", userId).eq("status", "pickup_scheduled").select("id").maybeSingle();
     if (error) setNotice(error.message);
