@@ -35,24 +35,40 @@ export async function POST(request: Request) {
       return jsonError("Please provide a valid name, email, and phone number.");
     }
 
+    const stateInput = String(body.pickup?.state ?? "").trim();
+    const normalizedState = stateInput.toUpperCase();
+    const stateCode = normalizedState === "MISSOURI" ? "MO" : normalizedState === "KANSAS" ? "KS" : normalizedState;
     const pickup = {
       address: String(body.pickup?.address ?? "").trim().slice(0, 180),
       unit: String(body.pickup?.unit ?? "").trim().slice(0, 80),
       city: String(body.pickup?.city ?? "").trim().slice(0, 100),
-      state: String(body.pickup?.state ?? "").trim().slice(0, 80),
-      stateCode: String(body.pickup?.stateCode ?? "").trim().toUpperCase().slice(0, 2),
+      state: stateInput.slice(0, 80),
+      stateCode: stateCode.slice(0, 2),
       zip: String(body.pickup?.zip ?? "").trim().slice(0, 10),
-      county: String(body.pickup?.county ?? "").trim().slice(0, 100),
+      county: "",
     };
-    if (!pickup.address || !pickup.city || !pickup.state || !/^\d{5}$/.test(pickup.zip)) return jsonError("Please complete the pickup address.");
+    if (!pickup.address || !pickup.city || !pickup.state || !/^\\d{5}$/.test(pickup.zip)) return jsonError("Please complete the pickup address.");
+    if (!["MO", "KS"].includes(pickup.stateCode)) return jsonError("Please enter Missouri (MO) or Kansas (KS) as your state.");
+
+    const fullAddress = [pickup.address, pickup.unit, pickup.city, pickup.state, pickup.zip, "USA"].filter(Boolean).join(", ");
+    const geocodeResponse = await fetch(`https://photon.komoot.io/api/?${new URLSearchParams({ q: fullAddress, countrycode: "us", limit: "1", lang: "en" })}`, { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!geocodeResponse.ok) return jsonError("We couldn't verify this pickup address right now. Please try again in a moment.", 503);
+    const geocodeData = await geocodeResponse.json();
+    const match = geocodeData.features?.[0];
+    const properties = match?.properties ?? {};
+    const matchedState = String(properties.statecode ?? "").toUpperCase();
+    pickup.county = String(properties.county ?? "").trim();
+    if (!match || matchedState !== pickup.stateCode || !pickup.county) {
+      return jsonError("We couldn't confirm this address within the Kansas City service area. Please check the street, city, state, and ZIP code.");
+    }
+
     const allowed = pickup.stateCode === "MO"
       ? ["bates","caldwell","cass","clay","clinton","jackson","lafayette","platte","ray"]
-      : pickup.stateCode === "KS" ? ["johnson","leavenworth","linn","miami","wyandotte"] : [];
-    const normalizedCounty = pickup.county.toLowerCase().replace(/\s+county$/i, "").trim();
-    if (!allowed.includes(normalizedCounty)) return jsonError("Please select a verified address suggestion inside WashMate’s 14-county Kansas City service area.");
+      : ["johnson","leavenworth","linn","miami","wyandotte"];
+    const normalizedCounty = pickup.county.toLowerCase().replace(/\\s+county$/i, "").trim();
+    if (!allowed.includes(normalizedCounty)) return jsonError(`${pickup.county}, ${pickup.stateCode} is outside WashMate’s current Kansas City service area.`);
 
-    const lat = Number(body.coordinates?.lat);
-    const lon = Number(body.coordinates?.lon);
+    const [lon, lat] = match.geometry?.coordinates ?? [];
     const validCoordinates = Number.isFinite(lat) && Number.isFinite(lon) && lat >= 35 && lat <= 42 && lon >= -97 && lon <= -93;
     const { data: orderRows, error: orderError } = await supabase.rpc("wm_create_checkout_order", {
       p_service_type: serviceType,
