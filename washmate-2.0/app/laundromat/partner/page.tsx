@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
 type Partner = { id: string; business_name: string; address: Record<string,string>; status: string };
