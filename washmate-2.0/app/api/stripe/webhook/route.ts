@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secretKey || !secretKey.startsWith("sk_test_") || !webhookSecret || !supabaseUrl || !serviceRoleKey) {
+  if (!secretKey || (!secretKey.startsWith("sk_test_") && !secretKey.startsWith("sk_live_")) || !webhookSecret || !supabaseUrl || !serviceRoleKey) {
     return NextResponse.json({ error: "Webhook is not configured." }, { status: 503 });
   }
 
