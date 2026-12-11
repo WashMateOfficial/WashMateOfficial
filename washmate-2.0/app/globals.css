@@ -186,3 +186,7 @@
 .partner-machine{font-size:11px;color:var(--muted);border-top:1px solid var(--line);padding:12px 0;margin:0}
 .dispatch-nav-links{display:flex;gap:20px;align-items:center}
 @media(max-width:760px){.equipment-grid{grid-template-columns:1fr}.equipment-item{align-items:flex-start;flex-direction:column}.equipment-actions{width:100%}.equipment-actions button{flex:1}.dispatch-nav-links{gap:12px}}
+
+
+.load-requirements{display:grid;gap:10px;margin:20px 0;padding:17px;border:1px solid var(--line);border-radius:6px;background:#fbfcf8}
+.load-requirements>p{font-size:10px;color:var(--muted);margin:-3px 0 3px;line-height:1.6}
