@@ -9,7 +9,7 @@
     "android": "expo start --android",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "doctor": "expo-doctor"
+    "doctor": "npx expo-doctor"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",
