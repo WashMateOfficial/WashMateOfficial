@@ -46,7 +46,9 @@ export default function BookingPage() {
   const [addressMessage, setAddressMessage] = useState("");
   const [addressMenuOpen, setAddressMenuOpen] = useState(false);
   const [pickupCoordinates, setPickupCoordinates] = useState<{ lat: number; lon: number } | null>(null);
-  const [pinAddressLabel, setPinAddressLabel] = useState("");\n  const [pickupCounty, setPickupCounty] = useState("");\n  const [pickupStateCode, setPickupStateCode] = useState("");
+  const [pinAddressLabel, setPinAddressLabel] = useState("");
+  const [pickupCounty, setPickupCounty] = useState("");
+  const [pickupStateCode, setPickupStateCode] = useState("");
 
   useEffect(() => {
     trackAnalyticsEvent("booking_started", { platform: "web" });
