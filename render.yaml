@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: washmate-2-0-preview
+    runtime: node
+    plan: free
+    region: ohio
+    branch: washmate-2.0-foundation
+    rootDir: washmate-2.0
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
