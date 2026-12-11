@@ -17,6 +17,12 @@ const serviceOptions = [
   { value: "special", label: "Special care / delicate items" },
 ];
 
+const METRO_SERVICE_COUNTIES: Record<string, string[]> = {
+  MO: ["Bates", "Caldwell", "Cass", "Clay", "Clinton", "Jackson", "Lafayette", "Platte", "Ray"],
+  KS: ["Johnson", "Leavenworth", "Linn", "Miami", "Wyandotte"],
+};
+const normalizeCounty = (value: string) => value.replace(/\\s+county$/i, "").trim().toLowerCase();
+
 const BAG_ESTIMATES = [
   { value: "light", label: "Lightly filled", range: "10–12 lb", pounds: 11, detail: "Loose everyday clothes" },
   { value: "typical", label: "Typical full bag", range: "12–15 lb", pounds: 13.5, detail: "A normal mixed clothing load" },
@@ -40,7 +46,7 @@ export default function BookingPage() {
   const [addressMessage, setAddressMessage] = useState("");
   const [addressMenuOpen, setAddressMenuOpen] = useState(false);
   const [pickupCoordinates, setPickupCoordinates] = useState<{ lat: number; lon: number } | null>(null);
-  const [pinAddressLabel, setPinAddressLabel] = useState("");
+  const [pinAddressLabel, setPinAddressLabel] = useState("");\n  const [pickupCounty, setPickupCounty] = useState("");\n  const [pickupStateCode, setPickupStateCode] = useState("");
 
   useEffect(() => {
     trackAnalyticsEvent("booking_started", { platform: "web" });
@@ -130,7 +136,7 @@ export default function BookingPage() {
     setAddressSearch(parts.join(", "));
   }
 
-  const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);
+  const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);\n  const countyInMetro = Boolean(pickupCounty && pickupStateCode && (METRO_SERVICE_COUNTIES[pickupStateCode] ?? []).some((county) => normalizeCounty(county) === normalizeCounty(pickupCounty)));\n  const countyOutsideMetro = Boolean(pickupCounty && pickupStateCode && !countyInMetro);
 
   useEffect(() => {
     trackAnalyticsEvent("booking_service_selected", { service_type: service });
@@ -189,7 +195,10 @@ export default function BookingPage() {
               <label className="form-field"><span>ZIP CODE *</span><input id="zip" name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} placeholder="5-digit ZIP code" required onChange={refreshAddressSearch} /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
-            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Suggestions are powered by OpenStreetMap data through Photon. They help match nearby addresses but are not USPS-certified. If your address is not listed, you can enter it manually.</p><MapLinks address={pickupAddress} label="MAP PREVIEW" helper="Check that the pickup address is complete and opens at the correct location. Your washer will use the confirmed pickup address for navigation once order dispatch is connected." />
+            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Suggestions are powered by OpenStreetMap data through Photon. They help match nearby addresses but are not USPS-certified. If your address is not listed, you can enter it manually.</p>
+            {pickupCounty && pickupStateCode && <p role="status" style={{ margin: "10px 0 0", padding: 12, borderRadius: 10, background: countyInMetro ? "#edf5ee" : "#fff3e8", color: countyInMetro ? "#315b3d" : "#8a4b1c", fontSize: 13, lineHeight: 1.5 }}>{countyInMetro ? `Good news — ${pickupCounty} County, ${pickupStateCode} is inside WashMate’s planned Kansas City metro launch area. Pickup still depends on local washer and driver availability.` : `${pickupCounty} County, ${pickupStateCode} is outside WashMate’s initial 14-county Kansas City metro launch area.`}</p>}
+            {!pickupCounty && <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>WashMate’s planned launch area covers 14 Kansas City metro counties in Missouri and Kansas. Select a suggested address to check its county; manually entered addresses may need a coverage check.</p>}
+            <MapLinks address={pickupAddress} label="MAP PREVIEW" helper="Check that the pickup address is complete and opens at the correct location. Your washer will use the confirmed pickup address for navigation once order dispatch is connected." />
             {pickupAddress.trim().length >= 8 && <MapPinPicker address={pickupAddress} initialPosition={pickupCoordinates} onPinChange={(position, formattedAddress) => { setPickupCoordinates(position); if (formattedAddress) setPinAddressLabel(formattedAddress); }} />}
             {pinAddressLabel && <p style={{ marginTop: 8, color: "#53675a", fontSize: 12 }}>Nearest mapped address: {pinAddressLabel}</p>}
           </section>
