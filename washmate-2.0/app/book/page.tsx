@@ -23,6 +23,8 @@ const loadSizes = [
 export default function BookingPage() {
   const [service, setService] = useState("wash-fold");
   const [loadSize, setLoadSize] = useState("medium");
+  const [includesBedding, setIncludesBedding] = useState(false);
+  const [includesComforter, setIncludesComforter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [pickupAddress, setPickupAddress] = useState("");
 
@@ -105,6 +107,12 @@ export default function BookingPage() {
                 </label>)}
               </div>
             </div>
+            <div className="load-requirements">
+              <span className="mini-label">BULKY ITEM CHECK</span>
+              <p>Help us match your order with a washer that has enough room.</p>
+              <label className="equipment-check"><input type="checkbox" checked={includesBedding} onChange={(event) => setIncludesBedding(event.target.checked)} /><span><strong>This load includes bedding or large blankets</strong><small>Sheets, quilts, blankets, or bulky bedding.</small></span></label>
+              <label className="equipment-check"><input type="checkbox" checked={includesComforter} onChange={(event) => setIncludesComforter(event.target.checked)} /><span><strong>This load includes one or more comforters</strong><small>We’ll require a washer that has specifically listed comforter capability.</small></span></label>
+            </div>
             <label className="form-field"><span>ANYTHING ELSE WE SHOULD KNOW?</span><textarea name="laundryNotes" rows={3} placeholder="For example: two comforters, king-size bedding, stain treatment, fragrance preferences…" /></label>
           </section>
 
@@ -122,7 +130,7 @@ export default function BookingPage() {
       </section>
 
       {submitted && <div className="review-overlay" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated load size</span><strong>{selectedSize}</strong></div></div><p className="review-disclaimer">This is not a submitted order. Customer accounts, provider matching, scheduling, and order submission still need to be connected.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div>
+        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated load size</span><strong>{selectedSize}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is not a submitted order. These load requirements are part of the preview. They will be saved to the order and used for washer-capacity matching when customer order submission is connected.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div>
       </div>}
     </main>
   );
