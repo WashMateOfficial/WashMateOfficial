@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import MapLinks from "../components/MapLinks";
 
 const requirements = [
   { name: "washerDryer", title: "Washer and dryer access", detail: "Do you have reliable access to a washer and dryer you can use for customer orders?" },
@@ -16,6 +17,7 @@ const availabilityOptions = [
 
 export default function WasherApplicationPage() {
   const [submitted, setSubmitted] = useState(false);
+  const [pickupDestination, setPickupDestination] = useState("");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,6 +36,11 @@ export default function WasherApplicationPage() {
         <h1>Make laundry work<br /><em>work for you.</em></h1>
         <p>Tell us about yourself, your service area, and the equipment you can bring to the job. We’re looking for dependable local laundry partners.</p>
         <div className="booking-progress"><span className="progress-active" /><span /><span /><small>WASHER PROVIDER INTEREST</small></div>
+      </section>
+
+      <section className="washer-navigation-preview wrap">
+        <div className="washer-navigation-copy"><span className="mini-label">WASHER NAVIGATION</span><h2>Find your pickup location.</h2><p>When you receive an assigned order, use its confirmed pickup address to start turn-by-turn directions in Google Maps or Apple Maps.</p></div>
+        <MapLinks address={pickupDestination} onAddressChange={setPickupDestination} label="TRY A PICKUP ADDRESS" helper="Navigation preview only. Live assigned-order addresses will populate here after order dispatch is connected." />
       </section>
 
       <section className="booking-form-wrap washer-form-wrap wrap">
