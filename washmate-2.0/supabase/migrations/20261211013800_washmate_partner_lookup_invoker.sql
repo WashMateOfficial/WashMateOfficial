@@ -1,1 +1,0 @@
-alter function public.my_laundromat_partner() security invoker;
