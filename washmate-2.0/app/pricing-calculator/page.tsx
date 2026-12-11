@@ -32,10 +32,10 @@ export default function PricingCalculatorPage() {
     const cardFee = customerTotal * numeric(processingPercent) / 100 + numeric(processingFixed);
     const washerOperatingCost = bagCount * numeric(washerCostPerBag);
     const washerEstimatedNet = washerGross - washerOperatingCost;
-    const platformContribution = platformGross - cardFee - numeric(driverPayout) - numeric(platformOtherCost);
+    const deliveryMargin = delivery - numeric(driverPayout);\n    const platformContribution = platformGross + deliveryMargin - cardFee - numeric(platformOtherCost);
     const estimatedWeight = bagCount * numeric(estimatedPoundsPerBag);
     const effectiveRate = estimatedWeight > 0 ? laundrySubtotal / estimatedWeight : 0;
-    return { bagCount, laundrySubtotal, delivery, customerTotal, washerGross, platformGross, cardFee, washerOperatingCost, washerEstimatedNet, platformContribution, estimatedWeight, effectiveRate };
+    return { bagCount, laundrySubtotal, delivery, customerTotal, washerGross, platformGross, cardFee, washerOperatingCost, washerEstimatedNet, platformContribution, deliveryMargin, estimatedWeight, effectiveRate };
   }, [bags, bagPrice, washerShare, deliveryFee, driverPayout, processingPercent, processingFixed, washerCostPerBag, platformOtherCost, estimatedPoundsPerBag]);
 
   const inputStyle: React.CSSProperties = { width: "100%", border: "1px solid #dfe5dd", borderRadius: 6, padding: "11px 12px", color: "#19352f", background: "#fffefa", font: "inherit" };
@@ -103,7 +103,7 @@ export default function PricingCalculatorPage() {
               <div style={{ display: "grid", gap: 8, fontSize: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between" }}><span>Gross commission</span><strong>{money(result.platformGross)}</strong></div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}><span>Estimated card fee</span><strong>−{money(result.cardFee)}</strong></div>
-                <div style={{ display: "flex", justifyContent: "space-between" }}><span>Driver payout</span><strong>−{money(numeric(driverPayout))}</strong></div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}><span>Delivery fee margin (fee less driver payout)</span><strong>{money(result.deliveryMargin)}</strong></div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}><span>Other WashMate cost</span><strong>−{money(numeric(platformOtherCost))}</strong></div>
               </div>
               <p style={{ color: "#7b8980", fontSize: 10, lineHeight: 1.5, margin: "14px 0 0" }}>This is not net profit. It excludes fixed overhead, insurance, refunds, taxes, chargebacks, marketing, and other operating expenses. Sales tax is not included and should be handled separately where applicable.</p>
