@@ -3,6 +3,7 @@
 **Working branch:** `expo/mobile-readiness`  
 **Baseline:** `app-main`  
 **Reviewed:** 2026-12-10  
+**Expo account selected by project owner:** Primary  
 **Purpose:** Continue the existing Expo mobile app safely without duplicating the project or changing the production backend.
 
 ## Current architecture (verified)
@@ -36,7 +37,8 @@
 - [ ] Compare the configured WebView host with the current deployment metadata and public health endpoint.
 - [x] Confirm that `EXPO_PUBLIC_WASHMATE_URL` is consumed by the app. Its resolver rejects non-HTTPS or non-origin values; the fallback is `https://washloop.net`.
 - [ ] Confirm the correct Android application ID and iOS bundle identifier with the project owner before adding them to `app.json` (neither identifier is currently declared).
-- [ ] Confirm whether an existing EAS project is already owned by the Primary or WashMateOfficial Expo account. Do not create or link a new project until the intended account/project is unambiguous.
+- [x] Project owner selected the **Primary** connected Expo account for this setup.  
+- [ ] Identify the existing WashMate EAS project under Primary (or confirm none exists) before adding `extra.eas.projectId`; the app config currently contains no EAS project ID or owner field.
 
 ### Initial code correction completed on this branch
 
