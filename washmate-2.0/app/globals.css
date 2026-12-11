@@ -190,3 +190,7 @@
 
 .load-requirements{display:grid;gap:10px;margin:20px 0;padding:17px;border:1px solid var(--line);border-radius:6px;background:#fbfcf8}
 .load-requirements>p{font-size:10px;color:var(--muted);margin:-3px 0 3px;line-height:1.6}
+
+
+.load-requirements{display:grid;gap:10px;margin:20px 0;padding:17px;border:1px solid var(--line);border-radius:6px;background:#fbfcf8}
+.load-requirements>p{font-size:10px;color:var(--muted);margin:-3px 0 3px;line-height:1.6}
