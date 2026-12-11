@@ -21,7 +21,7 @@
           "remote-notification"
         ]
       },
-      "bundleIdentifier": "net.washloop.washmate",
+      "bundleIdentifier": "com.washmate.app",
       "appleTeamId": "8UX8M7HK2Z"
     },
     "android": {
