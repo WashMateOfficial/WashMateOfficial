@@ -41,11 +41,11 @@ export default function Home() {
       <section className="booking-strip" id="book">
         <div className="wrap booking-inner">
           <div><span className="mini-label">LET’S GET STARTED</span><h2>What can we take off your list?</h2></div>
-          <div className="booking-controls">
-            <label className="zip-field"><span>YOUR ZIP CODE</span><input inputMode="numeric" maxLength={5} placeholder="Enter ZIP" value={zip} onChange={(event) => setZip(event.target.value.replace(/\D/g, ""))} /></label>
-            <a className="button button-light" href={`/book?zip=${zip}`} >Find my service <span>→</span></a>
-          </div>
-          <p className="booking-note">{zip.length === 5 ? "Thanks — service coverage will be confirmed before booking." : "We’ll confirm service availability for your neighborhood before you book."}</p>
+          <form className="booking-controls" action="/book" method="get">
+            <label className="zip-field"><span>YOUR ZIP CODE</span><input name="zip" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{5}" maxLength={5} required placeholder="Enter 5-digit ZIP" value={zip} onChange={(event) => setZip(event.target.value.replace(/\D/g, "").slice(0, 5))} /></label>
+            <button className="button button-light" type="submit" disabled={zip.length !== 5}>Find my service <span>→</span></button>
+          </form>
+          <p className="booking-note">{zip.length === 5 ? "ZIP entered. Select Find my service to continue to your booking details." : "Enter all 5 digits of your ZIP code to continue."}</p>
         </div>
       </section>
 
