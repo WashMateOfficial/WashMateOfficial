@@ -18,12 +18,13 @@ The app includes customer email/password sign-in and signup screens, secure pers
 
 1. Copy `.env.example` to `.env`.
 2. Set `EXPO_PUBLIC_SUPABASE_URL` to the existing project URL and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to its public publishable key. Never use a service-role key in the mobile app.
-3. In Supabase Authentication URL configuration, add `washmate://auth/callback` to the allowed redirect URLs. Do not change the existing production redirect URLs.
-4. Confirm email confirmation is enabled and the signup email template redirects to the supplied `emailRedirectTo` URL.
-5. Run `npm install`.
-6. Run `npx expo install --fix` to align native package versions with the installed Expo SDK.
-7. Run `npx expo-doctor`.
-8. Run `npx expo start` for local development.
+3. Set `EXPO_PUBLIC_POSTHOG_API_KEY` and `EXPO_PUBLIC_POSTHOG_HOST` to the WashMate PostHog project's client token and host. Use the same PostHog project as the website. Analytics stays disabled when the token is blank.
+4. In Supabase Authentication URL configuration, add `washmate://auth/callback` to the allowed redirect URLs. Do not change the existing production redirect URLs.
+5. Confirm email confirmation is enabled and the signup email template redirects to the supplied `emailRedirectTo` URL.
+6. Run `npm install`.
+7. Run `npx expo install --fix` to align native package versions with the installed Expo SDK.
+8. Run `npx expo-doctor`.
+9. Run `npx expo start` for local development.
 
 ## Authentication notes
 
@@ -43,3 +44,11 @@ The app includes customer email/password sign-in and signup screens, secure pers
 ## Apple seller identity
 
 The current Apple Developer membership is believed to be an Individual account. The App Store seller display will therefore use the account holder's personal legal name, not a separate WashMate company name. The app's customer-facing name remains WashMate.
+
+## Analytics
+
+- Website and mobile app share one PostHog project so anonymous activity can be associated with the same Supabase user ID after sign-in.
+- Tracked events include screen/page views, signup steps, sign-in/sign-out, booking start, service selection, and opening the booking review.
+- Analytics events never include email, phone, name, street address, ZIP code, password, access token, pickup notes, or payment details.
+- Autocapture, touch capture, session replay, and session recordings are disabled. Mobile screen views are recorded by route name only.
+- PostHog is disabled until its public project token is configured. Do not put a PostHog personal API key or any Supabase service-role key in app environment variables.
