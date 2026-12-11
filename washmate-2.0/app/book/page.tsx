@@ -5,8 +5,6 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import MapLinks from "../components/MapLinks";
-import MapPinPicker from "../components/MapPinPicker";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 
 const serviceOptions = [
@@ -16,12 +14,6 @@ const serviceOptions = [
   { value: "mixed", label: "Mixed load" },
   { value: "special", label: "Special care / delicate items" },
 ];
-
-const METRO_SERVICE_COUNTIES: Record<string, string[]> = {
-  MO: ["Bates", "Caldwell", "Cass", "Clay", "Clinton", "Jackson", "Lafayette", "Platte", "Ray"],
-  KS: ["Johnson", "Leavenworth", "Linn", "Miami", "Wyandotte"],
-};
-const normalizeCounty = (value: string) => value.replace(/\s+county$/i, "").trim().toLowerCase();
 
 const BAG_ESTIMATES = [
   { value: "light", label: "Lightly filled", range: "10–12 lb", pounds: 11, detail: "Loose everyday clothes" },
@@ -41,16 +33,6 @@ export default function BookingPage() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [step, setStep] = useState(1);
-  const [pickupAddress, setPickupAddress] = useState("");
-  const [addressSearch, setAddressSearch] = useState("");
-  const [addressSuggestions, setAddressSuggestions] = useState<any[]>([]);
-  const [addressLoading, setAddressLoading] = useState(false);
-  const [addressMessage, setAddressMessage] = useState("");
-  const [addressMenuOpen, setAddressMenuOpen] = useState(false);
-  const [pickupCoordinates, setPickupCoordinates] = useState<{ lat: number; lon: number } | null>(null);
-  const [pinAddressLabel, setPinAddressLabel] = useState("");
-  const [pickupCounty, setPickupCounty] = useState("");
-  const [pickupStateCode, setPickupStateCode] = useState("");
 
   useEffect(() => {
     trackAnalyticsEvent("booking_started", { platform: "web" });
@@ -64,87 +46,8 @@ export default function BookingPage() {
     }
   }, []);
 
-  useEffect(() => {
-    const query = addressSearch.trim();
-    if (query.length < 5) {
-      setAddressSuggestions([]);
-      setAddressMessage("");
-      setAddressLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setAddressLoading(true);
-      setAddressMessage("");
-      try {
-        const params = new URLSearchParams({ q: query, countrycode: "us", layer: "house", limit: "5", lang: "en" });
-        const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, { signal: controller.signal, headers: { Accept: "application/json" } });
-        if (!response.ok) throw new Error("Address suggestions are temporarily unavailable.");
-        const data = await response.json();
-        const matches = (data.features ?? []).filter((feature: any) => {
-          const p = feature.properties ?? {};
-          return p.countrycode === "US" && (p.housenumber || p.street);
-        });
-        setAddressSuggestions(matches);
-        setAddressMessage(matches.length ? "" : "No close match found. You can still enter your address manually.");
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setAddressSuggestions([]);
-          setAddressMessage("Address suggestions are temporarily unavailable. You can enter your address manually.");
-        }
-      } finally {
-        if (!controller.signal.aborted) setAddressLoading(false);
-      }
-    }, 450);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [addressSearch]);
-
-  function refreshAddressSearch() {
-    const form = document.querySelector<HTMLFormElement>(".customer-form");
-    if (!form) return;
-    const data = new FormData(form);
-    const parts = ["address", "city", "state", "zip"].map((key) => String(data.get(key) ?? "").trim()).filter(Boolean);
-    setAddressSearch(parts.join(", "));
-    setPickupCoordinates(null);
-    setPinAddressLabel("");
-    const full = ["address", "unit", "city", "state", "zip"].map((key) => String(data.get(key) ?? "").trim()).filter(Boolean);
-    setPickupAddress(full.join(", "));
-    setAddressMenuOpen(true);
-  }
-
-  function chooseAddress(feature: any) {
-    const p = feature.properties ?? {};
-    const form = document.querySelector<HTMLFormElement>(".customer-form");
-    if (!form) return;
-    const setField = (name: string, value: string) => {
-      const field = form.elements.namedItem(name) as HTMLInputElement | null;
-      if (field) {
-        field.value = value;
-        field.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-    };
-    setField("address", [p.housenumber, p.street].filter(Boolean).join(" "));
-    setField("city", p.city || p.district || p.locality || "");
-    setField("state", p.state || "");
-    setField("zip", p.postcode || "");
-    setAddressSuggestions([]);
-    setPickupCounty(p.county || "");
-    setPickupStateCode((p.statecode || "").toUpperCase());
-    const coordinates = feature.geometry?.coordinates;
-    if (coordinates?.length === 2) setPickupCoordinates({ lat: coordinates[1], lon: coordinates[0] });
-    setAddressMessage("Address suggestion selected. Please check the apartment/unit and confirm every detail.");
-    setAddressMenuOpen(false);
-    const parts = [p.housenumber, p.street, p.city || p.district || p.locality, p.state, p.postcode].filter(Boolean);
-    setPickupAddress(parts.join(", "));
-    setAddressSearch(parts.join(", "));
-  }
 
   const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);
-  const countyInMetro = Boolean(pickupCounty && pickupStateCode && (METRO_SERVICE_COUNTIES[pickupStateCode] ?? []).some((county) => normalizeCounty(county) === normalizeCounty(pickupCounty)));
-  const countyOutsideMetro = Boolean(pickupCounty && pickupStateCode && !countyInMetro);
 
   useEffect(() => {
     trackAnalyticsEvent("booking_service_selected", { service_type: service });
@@ -160,11 +63,6 @@ export default function BookingPage() {
     event.preventDefault();
     if (checkoutLoading) return;
     if (step === 1) {
-      if (countyOutsideMetro) {
-        setAddressMessage(`${pickupCounty} County, ${pickupStateCode} is outside WashMate’s planned 14-county Kansas City metro launch area. Please use an address within the launch area.`);
-        setAddressMenuOpen(true);
-        return;
-      }
       trackAnalyticsEvent("booking_details_completed", { platform: "web" });
       setStep(2);
       return;
@@ -172,12 +70,6 @@ export default function BookingPage() {
     setCheckoutError("");
     if (service !== "wash-fold" && service !== "mixed") {
       setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
-      return;
-    }
-    if (!pickupCounty || !pickupStateCode) {
-      setCheckoutError("Please select one of the suggested pickup addresses so WashMate can verify your county before checkout.");
-      setAddressMessage("Select a suggested address to verify your county and service-area eligibility.");
-      setAddressMenuOpen(true);
       return;
     }
     const form = event.currentTarget;
@@ -202,11 +94,9 @@ export default function BookingPage() {
             unit: data.get("unit"),
             city: data.get("city"),
             state: data.get("state"),
-            stateCode: pickupStateCode,
+            stateCode: String(data.get("state") ?? "").trim().toUpperCase() === "MISSOURI" ? "MO" : String(data.get("state") ?? "").trim().toUpperCase() === "KANSAS" ? "KS" : String(data.get("state") ?? "").trim().toUpperCase(),
             zip: data.get("zip"),
-            county: pickupCounty,
           },
-          coordinates: pickupCoordinates,
           pickupNotes: data.get("pickupNotes"),
           laundryNotes: data.get("laundryNotes"),
           includesBedding,
@@ -243,7 +133,7 @@ export default function BookingPage() {
       </section>
 
       <section className="booking-form-wrap wrap">
-        <form className="customer-form" onSubmit={handleSubmit} onChange={(event) => { const data = new FormData(event.currentTarget); const parts = [data.get("address"), data.get("unit"), data.get("city"), data.get("state"), data.get("zip")].map((part) => String(part ?? "").trim()).filter(Boolean); setPickupAddress(parts.join(", ")); }}>
+        <form className="customer-form" onSubmit={handleSubmit}>
           <section className="form-section">
             <div className="form-section-heading"><span>01</span><div><h2>Your contact details</h2><p>How can your laundry pro reach you?</p></div></div>
             <div className="form-grid">
@@ -257,19 +147,14 @@ export default function BookingPage() {
           <section className="form-section">
             <div className="form-section-heading"><span>02</span><div><h2>Pickup address</h2><p>Where should we plan to pick up your laundry?</p></div></div>
             <div className="form-grid">
-              <label className="form-field full-field" style={{ position: "relative" }}><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Start typing your street address" required onChange={refreshAddressSearch} onFocus={() => setAddressMenuOpen(true)} />{addressMenuOpen && (addressLoading || addressSuggestions.length > 0 || addressMessage) && <div role="listbox" aria-label="Address suggestions" style={{ position: "absolute", zIndex: 20, top: "100%", left: 0, right: 0, background: "#fff", border: "1px solid #d7e3d8", borderRadius: 10, boxShadow: "0 10px 30px rgba(20,40,25,.12)", overflow: "hidden" }}>{addressLoading && <div style={{ padding: 12, fontSize: 13, color: "#69756d" }}>Finding matching addresses…</div>}{addressSuggestions.map((feature, index) => { const p = feature.properties ?? {}; const primary = [p.housenumber, p.street].filter(Boolean).join(" "); const secondary = [p.city || p.district || p.locality, p.state, p.postcode].filter(Boolean).join(", "); return <button key={feature.properties?.osm_id ?? index} type="button" role="option" onClick={() => chooseAddress(feature)} style={{ display: "block", width: "100%", textAlign: "left", padding: 12, border: 0, borderBottom: "1px solid #edf1ed", background: "#fff", cursor: "pointer", color: "#243b30" }}><strong style={{ display: "block", fontSize: 14 }}>{primary || p.name}</strong><small style={{ color: "#69756d" }}>{secondary}</small></button>; })}{addressMessage && <div style={{ padding: 12, fontSize: 12, color: "#69756d" }}>{addressMessage}</div>}</div>}</label>
+              <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Street address" required /></label>
               <label className="form-field"><span>APARTMENT / UNIT</span><input name="unit" placeholder="Apt, suite, unit (optional)" /></label>
-              <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" required onChange={refreshAddressSearch} /></label>
-              <label className="form-field"><span>STATE *</span><input name="state" autoComplete="address-level1" placeholder="State" required onChange={refreshAddressSearch} /></label>
-              <label className="form-field"><span>ZIP CODE *</span><input id="zip" name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} placeholder="5-digit ZIP code" required onChange={refreshAddressSearch} /></label>
+              <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" required /></label>
+              <label className="form-field"><span>STATE *</span><input name="state" autoComplete="address-level1" placeholder="State (MO or KS)" required /></label>
+              <label className="form-field"><span>ZIP CODE *</span><input id="zip" name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} placeholder="5-digit ZIP code" required /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
-            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Suggestions are powered by OpenStreetMap data through Photon. They help match nearby addresses but are not USPS-certified. If your address is not listed, you can enter it manually.</p>
-            {pickupCounty && pickupStateCode && <p role="status" style={{ margin: "10px 0 0", padding: 12, borderRadius: 10, background: countyInMetro ? "#edf5ee" : "#fff3e8", color: countyInMetro ? "#315b3d" : "#8a4b1c", fontSize: 13, lineHeight: 1.5 }}>{countyInMetro ? `Good news — ${pickupCounty} County, ${pickupStateCode} is inside WashMate’s planned Kansas City metro launch area. Pickup still depends on local washer and driver availability.` : `${pickupCounty} County, ${pickupStateCode} is outside WashMate’s initial 14-county Kansas City metro launch area.`}</p>}
-            {!pickupCounty && <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>WashMate’s planned launch area covers 14 Kansas City metro counties in Missouri and Kansas. Select a suggested address to check its county; manually entered addresses may need a coverage check.</p>}
-            <MapLinks address={pickupAddress} label="MAP PREVIEW" helper="Check that the pickup address is complete and opens at the correct location. Your washer will use the confirmed pickup address for navigation once order dispatch is connected." />
-            {pickupAddress.trim().length >= 8 && <MapPinPicker address={pickupAddress} initialPosition={pickupCoordinates} onPinChange={(position, formattedAddress) => { setPickupCoordinates(position); if (formattedAddress) setPinAddressLabel(formattedAddress); }} />}
-            {pinAddressLabel && <p style={{ marginTop: 8, color: "#53675a", fontSize: 12 }}>Nearest mapped address: {pinAddressLabel}</p>}
+            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Enter your complete pickup address. WashMate will check service-area availability before checkout.</p>
           </section>
 
           {step === 2 && <section className="form-section">
