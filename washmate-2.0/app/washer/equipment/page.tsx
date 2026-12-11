@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
 type Machine = { id: string; label: string; machine_type: string; capacity_lbs: number; supports_bedding: boolean; supports_comforters: boolean; active: boolean };
@@ -27,7 +27,7 @@ export default function WasherEquipmentPage() {
   }
   useEffect(() => { void refresh(); }, []);
 
-  async function addMachine(event: React.FormEvent<HTMLFormElement>) {
+  async function addMachine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!userId) return;
     setBusy(true); setNotice("");
