@@ -9,7 +9,7 @@ export const errorSchemas = {
 };
 
 type FullOrder = typeof orders.$inferSelect;
-export type OrderSafeResponse = Omit<FullOrder, 'pickupAddress'>;
+export type OrderSafeResponse = Omit<FullOrder, 'pickupAddress' | 'stripeCheckoutSessionId' | 'stripePaymentIntentId'>;
 export type PendingOrderResponse = Pick<FullOrder, 'id' | 'status' | 'loadSize' | 'flatFee' | 'extraFolding' | 'hasPetHair' | 'heavilySoiled' | 'soapPreference' | 'pickupFee' | 'soiledFee' | 'totalFee' | 'washerId'>;
 
 type FullWasherProfile = typeof washerProfiles.$inferSelect;
@@ -59,7 +59,7 @@ export const api = {
         recurringInterval: z.enum(['none', 'weekly', 'biweekly', 'monthly']).optional()
       }),
       responses: {
-        201: z.custom<OrderSafeResponse>(),
+        201: z.object({ order: z.custom<OrderSafeResponse>(), checkoutUrl: z.string().url() }),
         400: errorSchemas.validation,
       }
     },

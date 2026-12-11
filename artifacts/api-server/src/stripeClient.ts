@@ -73,3 +73,14 @@ export async function getStripePublishableKey(): Promise<string> {
   const { publishableKey } = await getCredentials();
   return publishableKey;
 }
+
+
+// Dedicated sandbox-only Checkout client. It never reads the Replit connector,
+// which may select production credentials.
+export async function getSandboxStripeClient(): Promise<Stripe> {
+  const secretKey = process.env["STRIPE_TEST_SECRET_KEY"] ?? process.env["STRIPE_SECRET_KEY"];
+  if (!secretKey || !secretKey.startsWith("sk_test_")) {
+    throw new Error("Stripe test-mode secret key is not configured");
+  }
+  return new Stripe(secretKey, { apiVersion: "2025-11-17.clover" });
+}

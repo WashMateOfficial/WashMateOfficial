@@ -9,6 +9,7 @@ import {
   clerkAuthMiddleware,
 } from "./auth";
 import { mountStripeWebhook } from "./routes/stripeWebhook";
+import { mountStripeCheckoutTestWebhook } from "./routes/stripeCheckoutTestWebhook";
 import { mountCheckrWebhook } from "./routes/checkrWebhook";
 
 /**
@@ -85,6 +86,7 @@ app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 // silently corrupt signature verification (constructEvent on a parsed body
 // always fails) and effectively disable the webhook.
 mountStripeWebhook(app);
+mountStripeCheckoutTestWebhook(app);
 // Same raw-body requirement for the Checkr screening webhook: signature
 // verification runs over the exact bytes Checkr sent.
 mountCheckrWebhook(app);

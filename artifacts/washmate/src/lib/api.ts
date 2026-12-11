@@ -162,7 +162,7 @@ export const api = {
       path: '/api/orders' as const,
       input: insertOrderSchema,
       responses: {
-        201: orderSafeResponseSchema,
+        201: z.object({ order: orderSafeResponseSchema, checkoutUrl: z.string().url() }),
         400: errorSchemas.validation,
       }
     },

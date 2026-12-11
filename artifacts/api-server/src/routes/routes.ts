@@ -8,7 +8,6 @@ import { profileUpdateSchema, SENSITIVE_FIELD_MASK, type WasherProfile } from "@
 import {
   registerDeviceToken,
   unregisterDeviceToken,
-  notifyClearedWashersOfNewOrder,
   notifyOrderStatusChange,
 } from "../push";
 import { extractPickupArea } from "../lib/address-privacy";
@@ -28,7 +27,7 @@ import {
   renderAdverseActionNotice,
   renderPreAdverseNotice,
 } from "../lib/fcraNotices";
-import { getUncachableStripeClient, getStripePublishableKey } from "../stripeClient";
+import { getUncachableStripeClient, getStripePublishableKey, getSandboxStripeClient } from "../stripeClient";
 import {
   executePayout,
   ensureConnectAccount,
@@ -66,9 +65,9 @@ const washerScreeningDecisionSchema = z.object({
 import { clerkClient } from "@clerk/express";
 import { registerIncidentRoutes } from "../incidents";
 
-function sanitizeOrder<T extends { pickupAddress?: string | null }>(order: T): Omit<T, 'pickupAddress'> {
-  const { pickupAddress: _removed, ...safe } = order;
-  return safe as Omit<T, 'pickupAddress'>;
+function sanitizeOrder<T extends { pickupAddress?: string | null; stripeCheckoutSessionId?: string | null; stripePaymentIntentId?: string | null }>(order: T): Omit<T, 'pickupAddress' | 'stripeCheckoutSessionId' | 'stripePaymentIntentId'> {
+  const { pickupAddress: _address, stripeCheckoutSessionId: _session, stripePaymentIntentId: _intent, ...safe } = order;
+  return safe as Omit<T, 'pickupAddress' | 'stripeCheckoutSessionId' | 'stripePaymentIntentId'>;
 }
 
 function sanitizePendingOrderForWasher(order: { id: number; status: string; loadSize: string; flatFee: number; extraFolding: boolean; hasPetHair: boolean; heavilySoiled: boolean; soapPreference: string; pickupFee: number; soiledFee: number; totalFee: number; washerId?: string | null; pickupAddress?: string | null }) {
@@ -216,7 +215,7 @@ export async function registerRoutes(
       const washerStatus = await storage.getWasherBgCheckStatus(userId);
       const isCleared = washerStatus?.bgCheckStatus === 'cleared';
       if (isCleared) {
-        filtered = filtered.filter(o => o.status === 'pending' || o.washerId === userId);
+        filtered = filtered.filter(o => o.paymentStatus === 'paid' && (o.status === 'pending' || o.washerId === userId));
       } else {
         filtered = filtered.filter(o => o.washerId === userId);
       }
@@ -273,18 +272,39 @@ export async function registerRoutes(
       const soiledFee = input.heavilySoiled ? 15 : 0;
       const totalFee = flatFee + (input.extraFolding ? 10 : 0) + soiledFee;
 
-      const order = await storage.createOrder({
-        ...input,
-        customerId: userId,
-        flatFee,
-        pickupFee: 0,
-        soiledFee,
-        totalFee,
-        pickupAddress: user.address,
-      });
+      const appHost = process.env["WASHMATE_APP_URL"]
+        ?? (process.env["REPLIT_DOMAINS"]?.split(",")[0]?.trim()
+          ? `https://${process.env["REPLIT_DOMAINS"]!.split(",")[0].trim()}`
+          : undefined);
+      if (!appHost) return res.status(503).json({ message: "Order Checkout return URL is not configured." });
 
-      void notifyClearedWashersOfNewOrder(order.id);
-      return res.status(201).json(sanitizeOrder(order));
+      const stripe = await getSandboxStripeClient();
+      const order = await storage.createOrder({
+        ...input, customerId: userId, flatFee, pickupFee: 0, soiledFee, totalFee,
+        pickupAddress: user.address, paymentStatus: "unpaid",
+      });
+      const baseUrl = appHost.replace(/\/$/, "");
+      const session = await stripe.checkout.sessions.create({
+        mode: "payment",
+        payment_method_types: ["card"],
+        line_items: [{
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            unit_amount: totalFee * 100,
+            product_data: { name: `WashMate laundry pickup — Order #${order.id}` },
+          },
+        }],
+        client_reference_id: String(order.id),
+        metadata: { washmateOrderId: String(order.id), washmateCustomerId: userId },
+        payment_intent_data: { metadata: { washmateOrderId: String(order.id), washmateCustomerId: userId } },
+        success_url: `${baseUrl}/customer?order_checkout_return=1&order_id=${order.id}`,
+        cancel_url: `${baseUrl}/customer?order_checkout_cancel=1&order_id=${order.id}`,
+      });
+      if (!session.url) throw new Error("Stripe did not return a Checkout URL");
+      const attached = await storage.attachOrderCheckoutSession(order.id, userId, session.id);
+      if (!attached) throw new Error("Could not attach Checkout Session to order");
+      return res.status(201).json({ order: sanitizeOrder(attached), checkoutUrl: session.url });
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
@@ -395,6 +415,9 @@ export async function registerRoutes(
       }
       if (order.washerId !== userId) {
         return res.status(403).json({ message: "Not authorized" });
+      }
+      if (order.paymentStatus !== 'paid') {
+        return res.status(409).json({ message: "Order payment has not been confirmed." });
       }
 
       const input = api.orders.updateStatus.input.parse(req.body);

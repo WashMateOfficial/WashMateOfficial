@@ -86,7 +86,10 @@ export interface IStorage {
 
   getOrders(): Promise<Order[]>;
   getOrder(id: number): Promise<Order | undefined>;
-  createOrder(order: InsertOrder & { customerId: string; flatFee: number; pickupFee: number; soiledFee: number; totalFee: number; pickupAddress: string }): Promise<Order>;
+  createOrder(order: InsertOrder & { customerId: string; flatFee: number; pickupFee: number; soiledFee: number; totalFee: number; pickupAddress: string; paymentStatus?: 'unpaid' | 'paid' | 'failed' }): Promise<Order>;
+  attachOrderCheckoutSession(id: number, customerId: string, sessionId: string): Promise<Order | undefined>;
+  markOrderPaymentPaid(id: number, sessionId: string, paymentIntentId: string | null): Promise<Order | undefined>;
+  markOrderPaymentFailed(id: number, sessionId: string): Promise<void>;
   updateOrderStatus(id: number, status: string): Promise<Order>;
   claimOrder(id: number, washerId: string): Promise<Order>;
 
@@ -249,9 +252,28 @@ export class DatabaseStorage implements IStorage, CustomerUnlockRepository {
     return order;
   }
 
-  async createOrder(insertOrder: InsertOrder & { customerId: string; flatFee: number; pickupFee: number; soiledFee: number; totalFee: number; pickupAddress: string }): Promise<Order> {
+  async createOrder(insertOrder: InsertOrder & { customerId: string; flatFee: number; pickupFee: number; soiledFee: number; totalFee: number; pickupAddress: string; paymentStatus?: 'unpaid' | 'paid' | 'failed' }): Promise<Order> {
     const [order] = await db.insert(orders).values(insertOrder).returning();
     return order;
+  }
+
+  async attachOrderCheckoutSession(id: number, customerId: string, sessionId: string): Promise<Order | undefined> {
+    const [order] = await db.update(orders).set({ stripeCheckoutSessionId: sessionId })
+      .where(and(eq(orders.id, id), eq(orders.customerId, customerId), eq(orders.paymentStatus, 'unpaid'), isNull(orders.stripeCheckoutSessionId)))
+      .returning();
+    return order;
+  }
+
+  async markOrderPaymentPaid(id: number, sessionId: string, paymentIntentId: string | null): Promise<Order | undefined> {
+    const [order] = await db.update(orders).set({ paymentStatus: 'paid', stripePaymentIntentId: paymentIntentId })
+      .where(and(eq(orders.id, id), eq(orders.stripeCheckoutSessionId, sessionId), eq(orders.paymentStatus, 'unpaid')))
+      .returning();
+    return order;
+  }
+
+  async markOrderPaymentFailed(id: number, sessionId: string): Promise<void> {
+    await db.update(orders).set({ paymentStatus: 'failed' })
+      .where(and(eq(orders.id, id), eq(orders.stripeCheckoutSessionId, sessionId), eq(orders.paymentStatus, 'unpaid')));
   }
 
   async updateOrderStatus(id: number, status: string): Promise<Order> {
@@ -294,7 +316,7 @@ export class DatabaseStorage implements IStorage, CustomerUnlockRepository {
       const [order] = await tx
         .update(orders)
         .set({ washerId, status: 'accepted' })
-        .where(and(eq(orders.id, id), eq(orders.status, 'pending'), isNull(orders.washerId)))
+        .where(and(eq(orders.id, id), eq(orders.status, 'pending'), eq(orders.paymentStatus, 'paid'), isNull(orders.washerId)))
         .returning();
 
       if (!order) {
