@@ -17,8 +17,12 @@
     "ios": {
       "supportsTablet": false,
       "infoPlist": {
-        "UIBackgroundModes": ["remote-notification"]
-      }
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
+      },
+      "bundleIdentifier": "net.washloop.washmate",
+      "appleTeamId": "8UX8M7HK2Z"
     },
     "android": {},
     "web": {
