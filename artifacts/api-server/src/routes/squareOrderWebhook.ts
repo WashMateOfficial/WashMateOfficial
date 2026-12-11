@@ -63,10 +63,10 @@ export function mountSquareOrderWebhook(app: Express) {
 
         const orderResponse = await retrieveSquareOrder(payment.order_id);
         const squareOrder = orderResponse.order;
-        const localOrderId = Number(squareOrder?.reference_id);
-        if (!Number.isSafeInteger(localOrderId) || localOrderId <= 0) {
-          return res.status(200).json({ received: true });
-        }
+        const referenceId = String(squareOrder?.reference_id ?? "");
+        const isCustomerUnlock = referenceId.startsWith("customer-unlock:");
+        const customerUnlockUserId = isCustomerUnlock ? referenceId.slice("customer-unlock:".length) : "";
+        const localOrderId = isCustomerUnlock ? 0 : Number(referenceId);
 
         const configLocationId = process.env["SQUARE_LOCATION_ID"];
         const expectedCents = Number.isSafeInteger(Number(squareOrder?.total_money?.amount))
@@ -79,17 +79,33 @@ export function mountSquareOrderWebhook(app: Express) {
           payment?.order_id !== squareOrder.id ||
           payment?.amount_money?.currency !== "USD" ||
           expectedCents <= 0 ||
-          payment?.amount_money?.amount !== expectedCents
+          payment?.amount_money?.amount !== expectedCents ||
+          (isCustomerUnlock && expectedCents !== 299) ||
+          (!isCustomerUnlock && (!Number.isSafeInteger(localOrderId) || localOrderId <= 0))
         ) {
           logger.warn({ paymentId: eventPaymentId, squareOrderId: payment.order_id }, "Square payment/order verification mismatch");
           return res.status(200).json({ received: true });
         }
 
-        if (payment.status === "FAILED" || payment.status === "CANCELED") {
-          await storage.markOrderPaymentFailed(localOrderId, squareOrder.id);
+        if (payment.status !== "COMPLETED") {
+          if (!isCustomerUnlock && (payment.status === "FAILED" || payment.status === "CANCELED")) {
+            await storage.markOrderPaymentFailed(localOrderId, squareOrder.id);
+          }
           return res.status(200).json({ received: true });
         }
-        if (payment.status !== "COMPLETED") {
+
+        if (isCustomerUnlock) {
+          const user = await storage.getUser(customerUnlockUserId);
+          if (
+            !user ||
+            user.role !== "customer" ||
+            user.customerUnlockPaymentIntentId !== squareOrder.id
+          ) {
+            logger.warn({ squareOrderId: squareOrder.id }, "Square customer unlock does not match the current WashMate checkout");
+            return res.status(200).json({ received: true });
+          }
+          await storage.markUnlocked(customerUnlockUserId, squareOrder.id);
+          logger.info({ userId: customerUnlockUserId, squarePaymentId: payment.id }, "Square customer unlock confirmed");
           return res.status(200).json({ received: true });
         }
 
