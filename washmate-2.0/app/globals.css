@@ -93,3 +93,19 @@
 
 .booking-controls .button:disabled{opacity:.45;cursor:not-allowed}
 .booking-controls .button{border:0;cursor:pointer}
+
+
+/* Google Maps and Apple Maps navigation links */
+.map-destination{margin-top:18px;padding:17px;border:1px solid var(--line);border-radius:6px;background:#f8faf6}
+.map-destination>p{font-size:10px;line-height:1.65;color:var(--muted);margin:9px 0 12px}
+.map-destination .form-field input{background:#fff}
+.map-link-row{display:flex;flex-wrap:wrap;gap:9px}
+.map-link{display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:11px 14px;border-radius:4px;font-size:10px;font-weight:700}
+.map-link-google{background:var(--ink);color:#fff}
+.map-link-apple{background:#e5ece5;color:var(--ink);border:1px solid #d3dfd4}
+.map-link-disabled{font-size:10px;color:var(--muted)}
+.washer-navigation-preview{display:grid;grid-template-columns:.8fr 1.2fr;gap:28px;align-items:center;margin-bottom:26px;padding:23px 26px;background:#f3f6f0;border:1px solid var(--line);border-radius:7px}
+.washer-navigation-copy h2{font-size:22px;letter-spacing:-.6px;margin:9px 0}
+.washer-navigation-copy p{font-size:10px;line-height:1.7;color:var(--muted);margin:0}
+.washer-navigation-preview .map-destination{margin:0;background:#fff}
+@media(max-width:760px){.washer-navigation-preview{grid-template-columns:1fr;gap:8px;padding:20px}.map-destination{padding:14px}}
