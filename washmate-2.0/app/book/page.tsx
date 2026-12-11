@@ -96,6 +96,8 @@ export default function BookingPage() {
     const data = new FormData(form);
     const parts = ["address", "city", "state", "zip"].map((key) => String(data.get(key) ?? "").trim()).filter(Boolean);
     setAddressSearch(parts.join(", "));
+    setPickupCoordinates(null);
+    setPinAddressLabel("");
     const full = ["address", "unit", "city", "state", "zip"].map((key) => String(data.get(key) ?? "").trim()).filter(Boolean);
     setPickupAddress(full.join(", "));
     setAddressMenuOpen(true);
