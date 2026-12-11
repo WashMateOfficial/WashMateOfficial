@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
 type Partner = { id: string; business_name: string; address: Record<string,string>; status: string };
@@ -45,7 +45,7 @@ export default function LaundromatPartnerPage() {
   }
   useEffect(()=>{void refresh();},[]);
 
-  async function submitApplication(event:React.FormEvent<HTMLFormElement>) {
+  async function submitApplication(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); if(!userId)return; setBusy(true);setNotice("");
     const {error}=await supabase.from("laundromat_partners").insert({
       owner_user_id:userId,business_name:name.trim(),contact_name:contact.trim(),contact_email:email.trim(),contact_phone:phone.trim(),
@@ -62,7 +62,7 @@ export default function LaundromatPartnerPage() {
     setBusy(false);
   }
 
-  async function addMachine(event:React.FormEvent<HTMLFormElement>) {
+  async function addMachine(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();if(!partner)return;setBusy(true);setNotice("");
     const {error}=await supabase.from("laundromat_equipment").insert({partner_id:partner.id,label:machineLabel.trim(),capacity_lbs:Number(capacity),supports_bedding:bedding,supports_comforters:comforters,active:true});
     if(error)setNotice(error.message);else{setNotice("Machine added to your partner listing.");await refresh();}
