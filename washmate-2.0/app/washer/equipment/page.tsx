@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
@@ -19,14 +19,14 @@ export default function WasherEquipmentPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { window.location.assign("/auth"); return; }
     setUserId(user.id);
     const { data, error } = await supabase.from("washer_equipment").select("*").eq("provider_id", user.id).order("created_at");
     if (error) setNotice(error.message); else setMachines((data ?? []) as Machine[]);
-  }
-  useEffect(() => { void refresh(); }, []);
+  }, [supabase]);
+  useEffect(() => { void refresh(); }, [refresh]);
 
   async function addMachine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
