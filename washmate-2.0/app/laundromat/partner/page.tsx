@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
@@ -25,7 +25,7 @@ export default function LaundromatPartnerPage() {
   const [bedding,setBedding] = useState(false); const [comforters,setComforters] = useState(false);
   const [busy,setBusy] = useState(false); const [notice,setNotice] = useState("");
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const {data:{user}} = await supabase.auth.getUser();
     if(!user){window.location.assign("/auth");return;}
     setUserId(user.id);
@@ -43,8 +43,8 @@ export default function LaundromatPartnerPage() {
       setMachines((machineRows.data??[]) as Machine[]);
       setAccess((requests.data??[]) as Access[]);
     }
-  }
-  useEffect(()=>{void refresh();},[]);
+  }, [supabase]);
+  useEffect(()=>{void refresh();},[refresh]);
 
   async function submitApplication(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); if(!userId)return; setBusy(true);setNotice("");
