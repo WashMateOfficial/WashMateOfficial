@@ -79,6 +79,43 @@ export async function createSquareOrderCheckoutLink(input: {
   return { squareOrderId, checkoutUrl };
 }
 
+export async function createSquareCustomerUnlockLink(input: {
+  userId: string;
+  redirectUrl: string;
+  existingOrderId?: string;
+}): Promise<{ squareOrderId: string; checkoutUrl: string }> {
+  if (!input.userId.trim()) throw new Error("Invalid customer unlock user.");
+  const { locationId } = squareConfig();
+  const response = await squareRequest<{
+    payment_link?: { order_id?: string; url?: string };
+  }>("/v2/online-checkout/payment-links", {
+    method: "POST",
+    body: JSON.stringify({
+      idempotency_key: `washmate-customer-unlock-v1:${input.userId}`,
+      order: {
+        location_id: locationId,
+        reference_id: `customer-unlock:${input.userId}`,
+        line_items: [{
+          name: "WashMate one-time customer account unlock",
+          quantity: "1",
+          base_price_money: { amount: 299, currency: "USD" },
+        }],
+      },
+      checkout_options: { redirect_url: input.redirectUrl },
+      payment_note: "WashMate one-time customer account unlock",
+    }),
+  });
+  const squareOrderId = response.payment_link?.order_id;
+  const checkoutUrl = response.payment_link?.url;
+  if (!squareOrderId || !checkoutUrl) {
+    throw new Error("Square did not return a customer unlock payment link.");
+  }
+  if (input.existingOrderId && input.existingOrderId !== squareOrderId) {
+    throw new Error("Square returned a different customer unlock order than the saved checkout.");
+  }
+  return { squareOrderId, checkoutUrl };
+}
+
 export async function retrieveSquareOrder(orderId: string): Promise<any> {
   return squareRequest<{ order?: any }>(`/v2/orders/${encodeURIComponent(orderId)}`);
 }
