@@ -4,49 +4,52 @@
 
 - **Framework:** Next.js 15 App Router.
 - **Language:** TypeScript with strict type checking.
-- **UI:** React 19 and project-owned CSS (no UI framework lock-in).
-- **Runtime:** Node.js 20 or later.
-- **Source control:** GitHub; all new work stays on `washmate-2.0-foundation`.
-- **Preview hosting:** Render Node.js web service, defined in the repository-root `render.yaml` Blueprint.
-- **Preview service:** `washmate-2-0-preview`, built from the `washmate-2.0` subdirectory on `washmate-2.0-foundation`.
-- **Backend decision:** Supabase selected for PostgreSQL database and authentication; project connection and credential setup still pending.
-- **Production hosting/domain:** No cutover selected or authorized. Keep the existing production site and DNS unchanged.
-- **Payments:** Not selected pending verified business account access.
+- **UI:** React 19 and project-owned CSS.
+- **Runtime:** Node.js.
+- **Source control:** GitHub repository `WashMateOfficial/WashMateOfficial`; development work stays on `washmate-2.0-foundation`.
+- **Preview hosting:** Render Node.js web service `washmate-2-0-preview-tpt9`, built from `washmate-2.0` on the development branch.
+- **Backend:** Supabase project `Washmate` (`nloqshcqimmcxobrmepo`) for PostgreSQL and Supabase Auth.
+- **Payments:** Not enabled. The prior WashMate Stripe account was reported closed; a new verified business-owned processor account is required before checkout or payouts.
+- **Production hosting/domain:** No production cutover authorized. Keep the legacy production site, DNS, and production credentials unchanged.
 
-## Why this architecture
+## Current verified state (December 2026)
 
-The application shell is a conventional, portable Next.js project. Render hosts the isolated preview; Supabase supplies the database and authentication. This keeps the frontend portable and avoids dependence on Replit. The preview is not an automatic replacement for the current production site.
+| Area | Verified state |
+|---|---|
+| GitHub | Connected; development branch exists and is writable |
+| Render preview | Service exists, auto-deploys from the development branch, and latest inspected deployment was live |
+| Supabase | Correct populated project is `nloqshcqimmcxobrmepo`; a separate empty project `tkjmgxiyajbioxgzjglp` must not be used |
+| Database | Marketplace, customer, provider, order, payment, dispatch, equipment, and laundromat tables exist; 14 prior migrations were recorded before the latest hardening migration |
+| Authentication | Supabase Auth client, signup/sign-in UI, and session middleware exist; end-to-end email confirmation, recovery, and role-boundary tests remain required |
+| Booking | Customer booking page remains a preview and does not yet create an order or persist load details |
+| Provider capacity | No active service catalog entries, provider services, or approved provider applications were present at the last audit |
+| Payments | No verified active processor integration or checkout flow; do not accept real payments |
+| Replit | Not required for the selected architecture; Render is the preview host |
+| Clerk | Not the selected auth provider; Supabase Auth is used in this codebase |
+| Domain | `laundrylinkup.app` is an intended domain only; registrar and DNS ownership still require verification |
 
 ## Required architecture qualities
 
-- Clear separation between customer, provider, and admin permissions.
+- Separate customer, provider, and admin permissions.
 - Server-authoritative pricing and order state.
-- Row-level security for customer and provider data.
-- Secure payment integration with test-mode support.
-- Database migrations and automated backups.
-- Automated tests and continuous integration.
+- Row-level security for customer, provider, and financial data.
+- Secure payment integration with test-mode support before production.
+- Versioned database migrations and automated backups.
+- Automated build, lint, and authorization tests.
 - Environment-based configuration with no committed secrets.
-- Portable deployment that does not depend on one coding workspace.
+- Portable deployment independent of Replit.
 
-## Current implementation boundary
+## Known blockers before customer launch
 
-The UI is still a frontend prototype. A first Supabase migration has been committed under `supabase/migrations`; it defines profiles, washer applications, orders, order events, and training records with row-level security. It has not yet been applied to a connected Supabase project. Signup, sessions, order writes, provider review/dispatch, and training enforcement are not live.
-
-## Decisions and status
-
-| Decision | Status |
-|---|---|
-| Source control | GitHub connected |
-| Development workspace | Local Node.js / any compatible workspace; Replit not required |
-| Frontend framework | Next.js 15 + React 19 + TypeScript |
-| Preview hosting | Render service configured; latest branch commit still awaiting verified deployment |
-| Backend | Supabase selected; connector/project setup pending |
-| Authentication | Supabase Auth selected; implementation pending |
-| Database | Supabase Postgres selected; initial migration committed, not applied |
-| Payments | Undecided pending verified business account |
-| Domain | `laundrylinkup.app` selected as intended domain; registrar/DNS access and ownership transfer status still to be verified |
-| Deployment | Preview only; no production DNS or service changes authorized |
+1. Confirm launch ZIP-code coverage and activate the service catalog.
+2. Approve and onboard providers; confirm equipment and fulfillment capacity.
+3. Confirm final service definitions, pricing, fees, and provider compensation. Historical draft prices are not approved and must not be displayed as live prices.
+4. Finish authenticated booking, quote calculation, order persistence, and customer notifications.
+5. Obtain legal review of customer and provider loss/damage policies before publication.
+6. Verify a new business-owned payment account and implement sandbox checkout, webhook verification, refunds, disputes, and payout controls.
+7. Test signup, email confirmation, password recovery, RLS, customer/provider/admin permissions, and incident workflows.
+8. Complete end-to-end preview testing before any separately approved production cutover.
 
 ## Safety boundary
 
-The existing WashMate production site, Vercel project, production environment variables, legacy application, and current DNS records must remain unchanged until the replacement is tested and a separate deployment plan is approved. The domain authorization code is sensitive and must not be committed or shared in chat. An EPP transfer code is for registrar transfer; it is not a substitute for DNS access.
+The existing production site, Vercel project, production environment variables, legacy application, and current DNS records must remain unchanged until the replacement is tested and a separate deployment plan is approved. Domain authorization codes and payment secrets must never be committed or shared in chat.
