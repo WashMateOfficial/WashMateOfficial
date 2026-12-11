@@ -129,6 +129,8 @@ export default function BookingPage() {
     setField("state", p.state || "");
     setField("zip", p.postcode || "");
     setAddressSuggestions([]);
+    setPickupCounty(p.county || "");
+    setPickupStateCode((p.statecode || "").toUpperCase());
     const coordinates = feature.geometry?.coordinates;
     if (coordinates?.length === 2) setPickupCoordinates({ lat: coordinates[1], lon: coordinates[0] });
     setAddressMessage("Address suggestion selected. Please check the apartment/unit and confirm every detail.");
@@ -155,6 +157,11 @@ export default function BookingPage() {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step === 1) {
+      if (countyOutsideMetro) {
+        setAddressMessage(`${pickupCounty} County, ${pickupStateCode} is outside WashMate’s planned 14-county Kansas City metro launch area. Please use an address within the launch area.`);
+        setAddressMenuOpen(true);
+        return;
+      }
       trackAnalyticsEvent("booking_details_completed", { platform: "web" });
       setStep(2);
       return;
