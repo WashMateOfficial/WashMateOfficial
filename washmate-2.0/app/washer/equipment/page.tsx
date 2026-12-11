@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
 type Machine = { id: string; label: string; machine_type: string; capacity_lbs: number; supports_bedding: boolean; supports_comforters: boolean; active: boolean };
