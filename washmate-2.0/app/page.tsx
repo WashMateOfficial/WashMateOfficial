@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 
 const services = [
-  { id: "wash-fold", name: "Wash & Fold", detail: "Everyday laundry, washed, dried, and neatly folded.", price: "From $25", icon: "✳" },
+  { id: "wash-fold", name: "Wash & Fold", detail: "Everyday laundry, washed, dried, and neatly folded.", price: "Quote before booking", icon: "✳" },
   { id: "bulky", name: "Bedding & Bulky", detail: "Freshen up comforters, blankets, and larger items.", price: "Custom quote", icon: "⌂" },
   { id: "special", name: "Special Care", detail: "Extra attention for the pieces that need it.", price: "Custom quote", icon: "♡" },
 ];
