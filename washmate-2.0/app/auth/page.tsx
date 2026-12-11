@@ -15,10 +15,13 @@ export default function AuthPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [nextPath, setNextPath] = useState("/account");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("mode") === "signup") setMode("signup");
+    const requestedNext = params.get("next");
+    if (requestedNext && requestedNext.startsWith("/") && !requestedNext.startsWith("//")) setNextPath(requestedNext);
     if (params.get("confirmed") === "1") setMessage("Email confirmed. You can sign in now.");
   }, []);
 
@@ -35,14 +38,14 @@ export default function AuthPage() {
           password,
           options: {
             data: { full_name: name.trim() },
-            emailRedirectTo: `${window.location.origin}/auth?confirmed=1`,
+            emailRedirectTo: `${window.location.origin}/auth?confirmed=1&next=${encodeURIComponent(nextPath)}`,
           },
         });
         if (authError) throw authError;
         trackAnalyticsEvent("customer_signup_submitted", { method: "email" });
         if (data.session) {
           trackAnalyticsEvent("customer_signup_completed", { method: "email" });
-          router.push("/account");
+          router.push(nextPath);
           router.refresh();
         } else {
           trackAnalyticsEvent("customer_signup_confirmation_required", { method: "email" });
