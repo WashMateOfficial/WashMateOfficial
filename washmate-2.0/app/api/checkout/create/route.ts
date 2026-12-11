@@ -10,8 +10,10 @@ function jsonError(message: string, status = 400) {
 
 export async function POST(request: Request) {
   try {
-    if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_SECRET_KEY.startsWith("sk_test_")) {
-      return jsonError("Secure test checkout is not configured yet. Please try again later.", 503);
+    const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
+    const stripeMode = stripeSecretKey?.startsWith("sk_live_") ? "live" : stripeSecretKey?.startsWith("sk_test_") ? "test" : null;
+    if (!stripeSecretKey || !stripeMode) {
+      return jsonError("Secure checkout is not configured. Please contact WashMate if this continues.", 503);
     }
 
     const supabase = await createClient();
