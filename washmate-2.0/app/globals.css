@@ -162,3 +162,27 @@
 .account-order-window small,.account-order-window p{font-size:10px;color:var(--muted);margin:0;text-transform:capitalize}
 .account-order-window p{text-align:right;line-height:1.6}
 @media(max-width:540px){.account-order-window{flex-direction:column}.account-order-window p{text-align:left}}
+
+
+/* Washer equipment and laundromat partner portals */
+.equipment-form{display:grid;gap:16px;margin-top:20px}
+.equipment-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.equipment-form select{width:100%;border:1px solid var(--line);padding:13px 12px;border-radius:4px;background:#fffefa;color:var(--ink);font-size:12px}
+.equipment-form .button{border:0;cursor:pointer;justify-self:start}
+.equipment-form .button:disabled{opacity:.5;cursor:not-allowed}
+.equipment-check{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line);border-radius:5px;background:#fffefa;cursor:pointer}
+.equipment-check input{accent-color:var(--green);width:16px;height:16px;margin-top:2px}
+.equipment-check strong,.equipment-check small{display:block}
+.equipment-check strong{font-size:11px}
+.equipment-check small{font-size:10px;color:var(--muted);margin-top:5px;line-height:1.5}
+.equipment-item{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:16px 0;border-top:1px solid var(--line)}
+.equipment-item>div:first-child{display:flex;flex-direction:column;gap:6px;min-width:0}
+.equipment-item strong{font-size:11px}
+.equipment-item small{font-size:10px;color:var(--muted);line-height:1.5}
+.equipment-actions{display:flex;gap:8px;flex-wrap:wrap}
+.equipment-actions button,.equipment-item>button{border:1px solid var(--line);background:#f4f8f3;color:var(--ink);padding:9px 11px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap}
+.equipment-actions button:disabled,.equipment-item>button:disabled{opacity:.5}
+.partner-section-title{font-size:14px;margin:25px 0 10px}
+.partner-machine{font-size:11px;color:var(--muted);border-top:1px solid var(--line);padding:12px 0;margin:0}
+.dispatch-nav-links{display:flex;gap:20px;align-items:center}
+@media(max-width:760px){.equipment-grid{grid-template-columns:1fr}.equipment-item{align-items:flex-start;flex-direction:column}.equipment-actions{width:100%}.equipment-actions button{flex:1}.dispatch-nav-links{gap:12px}}
