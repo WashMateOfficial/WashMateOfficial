@@ -62,7 +62,7 @@ export default function Home() {
 
       <section className="provider-section wrap" id="providers"><div className="provider-card"><div><span className="mini-label">FOR LOCAL LAUNDRY PROS</span><h2>Good at laundry?<br /><em>Grow with us.</em></h2><p>Meet new customers, choose the work that fits your schedule, and build your local laundry business.</p><a className="button button-dark" href="/washers">Apply as a washer <span>→</span></a></div><div className="provider-graphic"><span className="provider-circle">wm</span><span className="provider-star">✳</span><span className="provider-caption">LOCAL PEOPLE.<br />FRESH POSSIBILITIES.</span></div></div></section>
 
-      <footer className="footer"><div className="wrap footer-inner"><a className="brand brand-footer" href="#"><span className="brand-mark">w</span><span>WashMate</span></a><span>Made for a lighter laundry day.</span><span>© {new Date().getFullYear()} WashMate</span></div></footer>
+      <footer className="footer"><div className="wrap footer-inner"><a className="brand brand-footer" href="#"><span className="brand-mark">w</span><span>WashMate</span></a><span>Made for a lighter laundry day.</span><a href="/contact">Contact us / Complaints</a><span>© {new Date().getFullYear()} WashMate</span></div></footer>
     </main>
   );
 }
