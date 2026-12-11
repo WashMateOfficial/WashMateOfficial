@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
 type Application = {
@@ -28,7 +28,7 @@ export default function AdminLaundromatReviewPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setNotice("");
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
@@ -56,9 +56,9 @@ export default function AdminLaundromatReviewPage() {
       return;
     }
     setApplications((data ?? []) as Application[]);
-  }
+  }, [supabase]);
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
 
   async function review(application: Application, decision: "approved" | "rejected") {
     setBusyId(application.id);
