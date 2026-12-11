@@ -2,17 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 
 type PaymentResult = { paymentStatus?: string; orderNumber?: string | number | null; error?: string };
 
 export default function CheckoutSuccessPage() {
-  const params = useSearchParams();
-  const sessionId = params.get("session_id");
   const [result, setResult] = useState<PaymentResult | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const sessionId = new URLSearchParams(window.location.search).get("session_id");
     if (!sessionId) { setResult({ error: "We could not find your checkout session." }); setLoading(false); return; }
     let active = true;
     fetch(`/api/checkout/status?session_id=${encodeURIComponent(sessionId)}`)
@@ -25,7 +23,7 @@ export default function CheckoutSuccessPage() {
       .catch(error => { if (active) setResult({ error: error instanceof Error ? error.message : "Payment status is unavailable." }); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [sessionId]);
+  }, []);
 
   const paid = result?.paymentStatus === "paid";
   return (
