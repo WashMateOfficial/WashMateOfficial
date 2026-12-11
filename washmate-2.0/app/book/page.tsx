@@ -38,6 +38,8 @@ export default function BookingPage() {
   const [includesBedding, setIncludesBedding] = useState(false);
   const [includesComforter, setIncludesComforter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
   const [step, setStep] = useState(1);
   const [pickupAddress, setPickupAddress] = useState("");
   const [addressSearch, setAddressSearch] = useState("");
@@ -154,8 +156,9 @@ export default function BookingPage() {
   const estimatedDistanceFee = 7.99;
   const estimatedTotal = estimatedPrice === null ? null : estimatedPrice + estimatedDistanceFee;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (checkoutLoading) return;
     if (step === 1) {
       if (countyOutsideMetro) {
         setAddressMessage(`${pickupCounty} County, ${pickupStateCode} is outside WashMate’s planned 14-county Kansas City metro launch area. Please use an address within the launch area.`);
@@ -166,8 +169,63 @@ export default function BookingPage() {
       setStep(2);
       return;
     }
-    trackAnalyticsEvent("booking_review_opened", { service_type: service, estimated_bag_count: Number(bagCount), estimated_weight_lbs: estimatedPounds, bag_fill: bagFill, estimated_laundry_price: laundryEstimate, estimated_distance_fee: estimatedDistanceFee, estimated_total: estimatedTotal, includes_bedding: includesBedding, includes_comforter: includesComforter });
-    setSubmitted(true);
+    setCheckoutError("");
+    if (service !== "wash-fold" && service !== "mixed") {
+      setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
+      return;
+    }
+    if (!pickupCounty || !pickupStateCode) {
+      setCheckoutError("Please select one of the suggested pickup addresses so WashMate can verify your county before checkout.");
+      setAddressMessage("Select a suggested address to verify your county and service-area eligibility.");
+      setAddressMenuOpen(true);
+      return;
+    }
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setCheckoutLoading(true);
+    try {
+      const response = await fetch("/api/checkout/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serviceType: service,
+          bagCount: Number(bagCount),
+          bagFill,
+          contact: {
+            firstName: data.get("firstName"),
+            lastName: data.get("lastName"),
+            email: data.get("email"),
+            phone: data.get("phone"),
+          },
+          pickup: {
+            address: data.get("address"),
+            unit: data.get("unit"),
+            city: data.get("city"),
+            state: data.get("state"),
+            stateCode: pickupStateCode,
+            zip: data.get("zip"),
+            county: pickupCounty,
+          },
+          coordinates: pickupCoordinates,
+          pickupNotes: data.get("pickupNotes"),
+          laundryNotes: data.get("laundryNotes"),
+          includesBedding,
+          includesComforter,
+        }),
+      });
+      const result = await response.json();
+      if (response.status === 401) {
+        window.location.href = "/auth?mode=signup&next=%2Fbook";
+        return;
+      }
+      if (!response.ok || !result.url) throw new Error(result.error || "Secure checkout could not be started.");
+      trackAnalyticsEvent("checkout_started", { service_type: service, order_number: result.orderNumber });
+      window.location.assign(result.url);
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : "We could not start checkout. Please try again.");
+    } finally {
+      setCheckoutLoading(false);
+    }
   }
 
   return (
@@ -259,7 +317,7 @@ export default function BookingPage() {
             <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The distance fee starts at $7.99 and may change after we verify the pickup and delivery route. We’ll show you any adjustment and ask for your approval before collecting payment. Laundry weight is also confirmed before the final charge.</p></div>
           </section>}
 
-          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "This is an estimate only. Any route-based delivery adjustment will be shown for your approval before payment."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit">{step === 1 ? "Continue to price estimate" : "Review my quote"} <span>→</span></button></div></div>
+          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "You’ll review the amount and pay securely through Stripe. Your order is confirmed only after payment verification."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Opening secure checkout…" : step === 1 ? "Continue to price estimate" : "Continue to secure checkout"} <span>→</span></button></div></div>
         </form>
 
         <aside className="booking-summary">
@@ -267,13 +325,13 @@ export default function BookingPage() {
           <h3>A little more room<br />in your day.</h3>
           <div className="summary-line"><span>Service</span><strong>{selectedService}</strong></div>
           <div className="summary-line"><span>Estimated bags</span><strong>{bagCount} × 13-gallon</strong></div><div className="summary-line"><span>Estimated dry weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div className="summary-line"><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div className="summary-line"><span>Estimated distance fee</span><strong>{step === 2 ? `From ${estimatedDistanceFee.toFixed(2)}` : "Calculated in estimate"}</strong></div><div className="summary-line"><span>Estimated total</span><strong>{step === 2 && estimatedTotal !== null ? `${estimatedTotal.toFixed(2)}+` : "Shown next"}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
-          <div className="summary-foot">Standard wash & fold uses $1.89/lb with a $25 minimum. The quote adds a $7.99 starting distance fee; the final route-based fee may vary and will be shown for approval before payment. Bedding, bulky, and special-care services require a custom laundry quote. No payment is collected and this is not a confirmed booking.</div>
+          <div className="summary-foot">Standard wash & fold uses $1.89/lb with a $25 minimum. The quote adds a $7.99 starting distance fee; the final route-based fee may vary and will be shown for approval before payment. Bedding, bulky, and special-care services require a custom laundry quote. This is an estimate until you complete secure checkout and Stripe verifies payment.</div>
           <div className="summary-art">✳</div>
         </aside>
       </section>
 
       {submitted && <div className="review-overlay" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated bag count</span><strong>{bagCount} × 13-gallon</strong></div><div><span>Estimated weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div><span>Starting distance fee</span><strong>${estimatedDistanceFee.toFixed(2)}</strong></div><div><span>Estimated total</span><strong>{estimatedTotal === null ? "Custom quote + distance fee" : `${estimatedTotal.toFixed(2)}+`}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is an estimate, not a submitted order. Laundry weight is confirmed at pickup. The $7.99 distance fee is a starting estimate; the final route-based fee may vary and will be presented for your approval before payment. No payment is collected, no provider is assigned, and no pickup is scheduled.</p><p style={{ margin: "14px 0", color: "#53675a", fontSize: 13, lineHeight: 1.55 }}>You can view and adjust this estimate without an account. A WashMate account will be required before you submit an actual order.</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}><Link className="button button-dark" href="/auth?next=%2Fbook">Sign in to continue <span>→</span></Link><button className="button button-light" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div></div>
+        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated bag count</span><strong>{bagCount} × 13-gallon</strong></div><div><span>Estimated weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div><span>Starting distance fee</span><strong>${estimatedDistanceFee.toFixed(2)}</strong></div><div><span>Estimated total</span><strong>{estimatedTotal === null ? "Custom quote + distance fee" : `${estimatedTotal.toFixed(2)}+`}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is an estimate, not a submitted order. Laundry weight is confirmed at pickup. The $7.99 distance fee is charged as the starting estimate. Any later price adjustment requires your approval. Payment is collected by Stripe; the order is confirmed after Stripe verifies payment.</p><p style={{ margin: "14px 0", color: "#53675a", fontSize: 13, lineHeight: 1.55 }}>You can view and adjust this estimate without an account. A WashMate account will be required before you submit an actual order.</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}><Link className="button button-dark" href="/auth?next=%2Fbook">Sign in to continue <span>→</span></Link><button className="button button-light" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div></div>
       </div>}
     </main>
   );
