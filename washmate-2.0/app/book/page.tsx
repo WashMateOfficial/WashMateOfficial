@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import MapLinks from "../components/MapLinks";
 
 const serviceOptions = [
   { value: "wash-fold", label: "Everyday wash & fold" },
@@ -21,6 +22,7 @@ export default function BookingPage() {
   const [service, setService] = useState("wash-fold");
   const [loadSize, setLoadSize] = useState("medium");
   const [submitted, setSubmitted] = useState(false);
+  const [pickupAddress, setPickupAddress] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -56,7 +58,7 @@ export default function BookingPage() {
       </section>
 
       <section className="booking-form-wrap wrap">
-        <form className="customer-form" onSubmit={handleSubmit}>
+        <form className="customer-form" onSubmit={handleSubmit} onChange={(event) => { const data = new FormData(event.currentTarget); const parts = [data.get("address"), data.get("unit"), data.get("city"), data.get("state"), data.get("zip")].map((part) => String(part ?? "").trim()).filter(Boolean); setPickupAddress(parts.join(", ")); }}>
           <section className="form-section">
             <div className="form-section-heading"><span>01</span><div><h2>Your contact details</h2><p>How can your laundry pro reach you?</p></div></div>
             <div className="form-grid">
@@ -77,6 +79,7 @@ export default function BookingPage() {
               <label className="form-field"><span>ZIP CODE *</span><input id="zip" name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} placeholder="5-digit ZIP code" required /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
+            <MapLinks address={pickupAddress} label="MAP PREVIEW" helper="Check that the pickup address is complete and opens at the correct location. Your washer will use the confirmed pickup address for navigation once order dispatch is connected." />
           </section>
 
           <section className="form-section">
