@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import Stripe from "stripe";
+import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
+import { squareConfig, squareRequest } from "@/lib/square";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -10,9 +11,10 @@ function jsonError(message: string, status = 400) {
 
 export async function POST(request: Request) {
   try {
-    const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
-    const stripeMode = stripeSecretKey?.startsWith("sk_live_") ? "live" : stripeSecretKey?.startsWith("sk_test_") ? "test" : null;
-    if (!stripeSecretKey || !stripeMode) {
+    const square = squareConfig();
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !serviceRoleKey) {
       return jsonError("Secure checkout is not configured. Please contact WashMate if this continues.", 503);
     }
 
@@ -90,34 +92,51 @@ export async function POST(request: Request) {
     }
 
     const order = orderRows[0] as { order_id: string; payment_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
-    const stripe = new Stripe(stripeSecretKey);
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
-    const laundryCents = Math.max(2500, Math.round(Number(order.estimated_weight_lbs) * 189));
-    const distanceCents = order.amount_cents - laundryCents;
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      customer_email: contact.email,
-      billing_address_collection: "required",
-      automatic_tax: { enabled: true },
-      phone_number_collection: { enabled: true },
-      line_items: [
-        { quantity: 1, price_data: { currency: "usd", unit_amount: laundryCents, tax_behavior: "exclusive", product_data: { name: "WashMate wash & fold", description: `${order.estimated_weight_lbs} estimated lb · ${bagCount} bag(s) · final weight may be confirmed after pickup` } } },
-        { quantity: 1, price_data: { currency: "usd", unit_amount: distanceCents, tax_behavior: "exclusive", product_data: { name: "Pickup & delivery distance fee", description: "Starting estimate for the selected service area" } } },
-      ],
-      metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id },
-      payment_intent_data: { metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id } },
-      success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/book?checkout=cancelled`,
-    }, { idempotencyKey: `washmate-checkout-${order.order_id}` });
-
-    const { error: attachError } = await supabase.rpc("wm_attach_checkout_session", {
-      p_order_id: order.order_id,
-      p_session_id: session.id,
+    const paymentLinkResponse = await squareRequest<{
+      payment_link?: { id?: string; url?: string; order_id?: string };
+      related_resources?: { orders?: Array<{ id?: string }> };
+    }>("/v2/online-checkout/payment-links", {
+      method: "POST",
+      body: JSON.stringify({
+        idempotency_key: `wm-${order.order_id}`,
+        order: {
+          location_id: square.locationId,
+          reference_id: order.order_id,
+          line_items: [{
+            name: "WashMate wash & fold pickup and delivery",
+            quantity: "1",
+            base_price_money: { amount: order.amount_cents, currency: "USD" },
+            note: `${order.estimated_weight_lbs} estimated lb · ${bagCount} bag(s) · ${serviceType}`,
+          }],
+        },
+        checkout_options: {
+          redirect_url: `${baseUrl}/checkout/success?order_id=${encodeURIComponent(order.order_id)}`,
+          ask_for_shipping_address: false,
+        },
+        payment_note: `WashMate order #${order.order_number}`,
+      }),
     });
-    if (attachError) {
-      await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
-      return jsonError("Your secure checkout could not be linked to the order. No payment was taken.", 500);
+    const paymentLink = paymentLinkResponse.payment_link;
+    const squareOrderId = paymentLink?.order_id ?? paymentLinkResponse.related_resources?.orders?.[0]?.id;
+    if (!paymentLink?.id || !paymentLink.url || !squareOrderId) {
+      return jsonError("Square did not return a complete checkout link. Please try again.", 502);
     }
+
+    const admin = createSupabaseAdmin(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { error: attachError } = await admin.from("payments").update({
+      square_order_id: squareOrderId,
+      square_payment_link_id: paymentLink.id,
+      square_payment_link_url: paymentLink.url,
+      updated_at: new Date().toISOString(),
+    }).eq("id", order.payment_id).eq("order_id", order.order_id);
+    if (attachError) {
+      console.error("Could not attach Square payment link", attachError);
+      return jsonError("Your secure checkout could not be linked to the order. Please contact WashMate before trying again.", 500);
+    }
+    return NextResponse.json({ url: paymentLink.url, orderNumber: order.order_number });
     if (!session.url) return jsonError("Stripe did not return a checkout link. Please try again.", 502);
     return NextResponse.json({ url: session.url, orderNumber: order.order_number });
   } catch (error) {
