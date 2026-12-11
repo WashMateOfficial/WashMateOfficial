@@ -35,6 +35,7 @@ export default function MapLinks({
           />
         </label>
       )}
+      {cleanAddress && <p className="map-address"><strong>Destination:</strong> {cleanAddress}</p>}
       <p>{helper}</p>
       <div className="map-link-row">
         {cleanAddress ? (
