@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "WashMate",
+    "slug": "washmate-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "washmate",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.washmate.customer",
+      "buildNumber": "1"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
