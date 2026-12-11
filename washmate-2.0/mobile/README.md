@@ -4,7 +4,7 @@ Native customer app foundation using Expo, React Native, Expo Router, and the ex
 
 ## Current status
 
-This is a navigation and visual foundation for staging/TestFlight work. Booking, authentication screens, service-area validation, order creation, notifications, and payments are not yet enabled. The preview clearly identifies itself as test mode and does not create orders or charge customers.
+The app includes customer email/password sign-in and signup screens, secure persisted sessions, customer profile display, sign-out, and a deep-link email confirmation handler. Booking, service-area validation, server-side order creation, notifications, and payments are not enabled. The app does not create orders or charge customers.
 
 ## Requirements
 
@@ -18,10 +18,20 @@ This is a navigation and visual foundation for staging/TestFlight work. Booking,
 
 1. Copy `.env.example` to `.env`.
 2. Set `EXPO_PUBLIC_SUPABASE_URL` to the existing project URL and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to its public publishable key. Never use a service-role key in the mobile app.
-3. Run `npm install`.
-4. Run `npx expo install --fix` to align native package versions with the installed Expo SDK.
-5. Run `npx expo-doctor`.
-6. Run `npx expo start` for local development.
+3. In Supabase Authentication URL configuration, add `washmate://auth/callback` to the allowed redirect URLs. Do not change the existing production redirect URLs.
+4. Confirm email confirmation is enabled and the signup email template redirects to the supplied `emailRedirectTo` URL.
+5. Run `npm install`.
+6. Run `npx expo install --fix` to align native package versions with the installed Expo SDK.
+7. Run `npx expo-doctor`.
+8. Run `npx expo start` for local development.
+
+## Authentication notes
+
+- Signup sends `full_name` as user metadata. The existing database signup trigger is responsible for creating the customer profile.
+- The mobile app never accepts a role from the user; new accounts remain customer accounts.
+- Session data is persisted using Expo SecureStore.
+- Email confirmation returns through the `washmate://auth/callback` deep link.
+- Password recovery UI and flow are not yet implemented.
 
 ## EAS / TestFlight
 
