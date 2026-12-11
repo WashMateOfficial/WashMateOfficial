@@ -26,7 +26,7 @@ function localDateTimeValue(date: Date) {
   return local.toISOString().slice(0, 16);
 }
 function addressLabel(address: Record<string, unknown>) {
-  return [address.address_line1, address.address_line2, address.city, address.state, address.postal_code ?? address.zip]
+  return [address.address_line1 ?? address.address, address.address_line2 ?? address.unit, address.city, address.state, address.postal_code ?? address.zip]
     .filter((part) => typeof part === "string" && part.trim())
     .join(", ") || "Pickup address";
 }
@@ -118,8 +118,9 @@ export default function WasherDispatchPage() {
     setNotice("");
     const { error } = await supabase.from("orders")
       .update({ status: "picked_up", updated_at: new Date().toISOString() })
-      .eq("id", orderId).eq("provider_id", userId).eq("status", "pickup_scheduled");
+      .eq("id", orderId).eq("provider_id", userId).eq("status", "pickup_scheduled").select("id").maybeSingle();
     if (error) setNotice(error.message);
+    else if (!data) setNotice("This pickup could not be updated. Refresh your dispatch board and try again.");
     else {
       setNotice("Marked as picked up. The customer has received an in-app notification.");
       await refresh(userId);
