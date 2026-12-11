@@ -29,6 +29,7 @@ export default function BookingPage() {
   const [includesBedding, setIncludesBedding] = useState(false);
   const [includesComforter, setIncludesComforter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [step, setStep] = useState(1);
   const [pickupAddress, setPickupAddress] = useState("");
 
   useEffect(() => {
@@ -51,11 +52,18 @@ export default function BookingPage() {
   const selectedBagEstimate = BAG_ESTIMATES.find((item) => item.value === bagFill) ?? BAG_ESTIMATES[1];
   const estimatedPounds = Math.max(0, Number(bagCount) || 0) * selectedBagEstimate.pounds;
   const laundryEstimate = Math.max(25, estimatedPounds * 1.89);
-  const estimatedPrice = service === "wash-fold" || service === "mixed" ? `${laundryEstimate.toFixed(2)}` : "Custom quote";
+  const estimatedPrice = service === "wash-fold" || service === "mixed" ? laundryEstimate : null;
+  const estimatedDistanceFee = 7.99;
+  const estimatedTotal = estimatedPrice === null ? null : estimatedPrice + estimatedDistanceFee;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    trackAnalyticsEvent("booking_review_opened", { service_type: service, estimated_bag_count: Number(bagCount), estimated_weight_lbs: estimatedPounds, bag_fill: bagFill, estimated_laundry_price: laundryEstimate, includes_bedding: includesBedding, includes_comforter: includesComforter });
+    if (step === 1) {
+      trackAnalyticsEvent("booking_details_completed", { platform: "web" });
+      setStep(2);
+      return;
+    }
+    trackAnalyticsEvent("booking_review_opened", { service_type: service, estimated_bag_count: Number(bagCount), estimated_weight_lbs: estimatedPounds, bag_fill: bagFill, estimated_laundry_price: laundryEstimate, estimated_distance_fee: estimatedDistanceFee, estimated_total: estimatedTotal, includes_bedding: includesBedding, includes_comforter: includesComforter });
     setSubmitted(true);
   }
 
@@ -70,7 +78,7 @@ export default function BookingPage() {
         <span className="eyebrow"><span className="eyebrow-dot" /> YOUR FRESH START BEGINS HERE</span>
         <h1>Let’s make laundry<br /><em>the easy part.</em></h1>
         <p>Tell us a little about your load and where to find you. We’ll use these details to prepare your service request.</p>
-        <div className="booking-progress"><span className="progress-active" /><span /><span /><small>STEP 1 OF 3 · YOUR DETAILS</small></div>
+        <div className="booking-progress"><span className="progress-active" /><span className={step === 2 ? "progress-active" : ""} /><span /><small>{step === 1 ? "STEP 1 OF 2 · YOUR DETAILS" : "STEP 2 OF 2 · YOUR ESTIMATE"}</small></div>
       </section>
 
       <section className="booking-form-wrap wrap">
@@ -98,7 +106,7 @@ export default function BookingPage() {
             <MapLinks address={pickupAddress} label="MAP PREVIEW" helper="Check that the pickup address is complete and opens at the correct location. Your washer will use the confirmed pickup address for navigation once order dispatch is connected." />
           </section>
 
-          <section className="form-section">
+          {step === 2 && <section className="form-section">
             <div className="form-section-heading"><span>03</span><div><h2>Tell us about your laundry</h2><p>Choose the type of service and approximate load size.</p></div></div>
             <div className="form-field">
               <span>WHAT KIND OF LAUNDRY DO YOU HAVE? *</span>
@@ -140,23 +148,23 @@ export default function BookingPage() {
               <label className="equipment-check"><input type="checkbox" checked={includesComforter} onChange={(event) => setIncludesComforter(event.target.checked)} /><span><strong>This load includes one or more comforters</strong><small>We’ll require a washer that has specifically listed comforter capability.</small></span></label>
             </div>
             <label className="form-field"><span>ANYTHING ELSE WE SHOULD KNOW?</span><textarea name="laundryNotes" rows={3} placeholder="For example: two comforters, king-size bedding, stain treatment, fragrance preferences…" /></label>
-          </section>
+          </section>}
 
-          <div className="form-submit-row"><p><span>🔒</span> Your information is only being entered into this preview. It is not sent to a provider or saved to an account yet.</p><button className="button button-dark form-submit" type="submit">Review my details <span>→</span></button></div>
+          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "This is an estimate only. Any route-based delivery adjustment will be shown for your approval before payment."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit">{step === 1 ? "Continue to price estimate" : "Review my quote"} <span>→</span></button></div></div>
         </form>
 
         <aside className="booking-summary">
           <span className="mini-label">YOUR REQUEST SO FAR</span>
           <h3>A little more room<br />in your day.</h3>
           <div className="summary-line"><span>Service</span><strong>{selectedService}</strong></div>
-          <div className="summary-line"><span>Estimated bags</span><strong>{bagCount} × 13-gallon</strong></div><div className="summary-line"><span>Estimated dry weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div className="summary-line"><span>Estimated laundry price</span><strong>{estimatedPrice}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
-          <div className="summary-foot">Estimate uses $1.89/lb with a $25 minimum for standard wash & fold. Delivery is separate and not yet calculated here. Bedding, bulky, and special-care services require a custom quote. No payment is collected and this is not a confirmed booking.</div>
+          <div className="summary-line"><span>Estimated bags</span><strong>{bagCount} × 13-gallon</strong></div><div className="summary-line"><span>Estimated dry weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div className="summary-line"><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div className="summary-line"><span>Estimated distance fee</span><strong>{step === 2 ? `From ${estimatedDistanceFee.toFixed(2)}` : "Calculated in estimate"}</strong></div><div className="summary-line"><span>Estimated total</span><strong>{step === 2 && estimatedTotal !== null ? `${estimatedTotal.toFixed(2)}+` : "Shown next"}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
+          <div className="summary-foot">Standard wash & fold uses $1.89/lb with a $25 minimum. The quote adds a $7.99 starting distance fee; the final route-based fee may vary and will be shown for approval before payment. Bedding, bulky, and special-care services require a custom laundry quote. No payment is collected and this is not a confirmed booking.</div>
           <div className="summary-art">✳</div>
         </aside>
       </section>
 
       {submitted && <div className="review-overlay" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated bag count</span><strong>{bagCount} × 13-gallon</strong></div><div><span>Estimated weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div><span>Estimated laundry price</span><strong>{estimatedPrice}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is not a submitted order. Weight and price are estimates only; actual weight must be confirmed before final pricing. Delivery is separate. No payment is collected, no provider is assigned, and no pickup is scheduled.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div>
+        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated bag count</span><strong>{bagCount} × 13-gallon</strong></div><div><span>Estimated weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div><span>Starting distance fee</span><strong>${estimatedDistanceFee.toFixed(2)}</strong></div><div><span>Estimated total</span><strong>{estimatedTotal === null ? "Custom quote + distance fee" : `${estimatedTotal.toFixed(2)}+`}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is an estimate, not a submitted order. Laundry weight is confirmed at pickup. The $7.99 distance fee is a starting estimate; the final route-based fee may vary and will be presented for your approval before payment. No payment is collected, no provider is assigned, and no pickup is scheduled.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div>
       </div>}
     </main>
   );
