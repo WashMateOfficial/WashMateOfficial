@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
-type Partner = { id: string; business_name: string; address: Record<string,string>; status: string; owner_user_id: string };
+type Partner = { id: string; business_name: string; address: Record<string,string>; status: string };
 type Machine = { id: string; label: string; capacity_lbs: number; supports_bedding: boolean; supports_comforters: boolean; active: boolean };
 type Access = { id: string; provider_id: string; status: string; profiles?: { full_name: string | null } };
 
@@ -29,8 +29,8 @@ export default function LaundromatPartnerPage() {
     if(!user){window.location.assign("/auth");return;}
     setUserId(user.id);
     const [own,listed] = await Promise.all([
-      supabase.from("laundromat_partners").select("*").eq("owner_user_id",user.id).maybeSingle(),
-      supabase.from("laundromat_partners").select("id,business_name,address,status,owner_user_id").eq("status","approved").order("business_name")
+      supabase.from("laundromat_partners").select("id,business_name,address,status").eq("owner_user_id",user.id).maybeSingle(),
+      supabase.from("laundromat_partners").select("id,business_name,address,status").eq("status","approved").order("business_name")
     ]);
     if(own.error) setNotice(own.error.message); else if(own.data) setPartner(own.data as Partner);
     if(listed.error) setNotice(listed.error.message); else setPartners((listed.data??[]) as Partner[]);
@@ -96,7 +96,7 @@ export default function LaundromatPartnerPage() {
           <h3 className="partner-section-title">Washer access requests</h3>{access.length?access.map(a=><article className="equipment-item" key={a.id}><div><strong>Washer request</strong><small>Status: {a.status}</small></div>{a.status==="requested"&&<div className="equipment-actions"><button onClick={()=>void reviewAccess(a.id,"approved")} disabled={busy}>Approve</button><button onClick={()=>void reviewAccess(a.id,"rejected")} disabled={busy}>Decline</button></div>}</article>):<p className="dispatch-empty">No washer access requests yet.</p>}
         </> : <p className="dispatch-empty">Your laundromat is not listed until WashMate approves the application.</p>}
       </div>}
-      <div className="dispatch-panel"><span className="mini-label">APPROVED PARTNERS</span><h2>Find a participating laundromat</h2>{partners.length?partners.map(p=><article className="equipment-item" key={p.id}><div><strong>{p.business_name}</strong><small>{[p.address?.address_line1,p.address?.city,p.address?.state,p.address?.postal_code].filter(Boolean).join(", ")}</small></div>{p.owner_user_id!==userId&&<button className="button button-light" disabled={busy} onClick={()=>void requestAccess(p.id)}>Request access</button>}</article>):<p className="dispatch-empty">No approved partner laundromats are listed yet. You can still submit an application for your business.</p>}</div>
+      <div className="dispatch-panel"><span className="mini-label">APPROVED PARTNERS</span><h2>Find a participating laundromat</h2>{partners.length?partners.map(p=><article className="equipment-item" key={p.id}><div><strong>{p.business_name}</strong><small>{[p.address?.address_line1,p.address?.city,p.address?.state,p.address?.postal_code].filter(Boolean).join(", ")}</small></div>{p.id!==partner?.id&&<button className="button button-light" disabled={busy} onClick={()=>void requestAccess(p.id)}>Request access</button>}</article>):<p className="dispatch-empty">No approved partner laundromats are listed yet. You can still submit an application for your business.</p>}</div>
       {notice&&<p className="dispatch-notice" role="status">{notice}</p>}
     </section>
   </main>;
