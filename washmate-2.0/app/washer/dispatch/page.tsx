@@ -116,11 +116,8 @@ export default function WasherDispatchPage() {
     if (!userId) return;
     setBusy(true);
     setNotice("");
-    const { data, error } = await supabase.from("orders")
-      .update({ status: "picked_up", updated_at: new Date().toISOString() })
-      .eq("id", orderId).eq("provider_id", userId).eq("status", "pickup_scheduled").select("id").maybeSingle();
+    const { error } = await supabase.rpc("mark_order_picked_up", { p_order_id: orderId });
     if (error) setNotice(error.message);
-    else if (!data) setNotice("This pickup could not be updated. Refresh your dispatch board and try again.");
     else {
       setNotice("Marked as picked up. The customer has received an in-app notification.");
       await refresh(userId);
