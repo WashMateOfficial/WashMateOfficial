@@ -54,7 +54,7 @@ export default function AuthPage() {
       } else {
         const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (authError) throw authError;
-        router.push("/account");
+        router.push(nextPath);
         router.refresh();
       }
     } catch (caught) {
