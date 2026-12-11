@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "../../lib/supabase/server";
+import CustomerNotifications from "../components/CustomerNotifications";
 
 export default async function AccountPage() {
   const supabase = await createClient();
@@ -12,6 +13,10 @@ export default async function AccountPage() {
     .select("full_name, role")
     .eq("id", user.id)
     .maybeSingle();
+
+  const { data: notifications } = await supabase.from("customer_notifications")
+    .select("id,order_id,notification_type,title,message,read_at,created_at")
+    .eq("customer_id", user.id).order("created_at", { ascending: false }).limit(10);
 
   return (
     <main className="booking-page">
@@ -33,8 +38,10 @@ export default async function AccountPage() {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 28 }}>
             <Link className="button button-dark" href="/book">Start a booking <span>→</span></Link>
             <Link className="button button-light" href="/washers">Provider information <span>→</span></Link>
+            {profile?.role === "provider" && <Link className="button button-light" href="/washer/dispatch">Open washer dispatch <span>→</span></Link>}
           </div>
-          <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Booking submission is not enabled yet. This page confirms account authentication only.</p>
+          <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Customer booking submission and payment are still being connected. Washer dispatch is available only to approved provider accounts.</p>
+          <CustomerNotifications customerId={user.id} initialNotifications={notifications ?? []} />
         </div>
       </section>
     </main>
