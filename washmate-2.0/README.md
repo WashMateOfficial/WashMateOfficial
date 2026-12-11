@@ -58,3 +58,10 @@ No live payments, production deployment, DNS changes, production environment cha
 WashMate's website and Expo app include privacy-conscious PostHog instrumentation. Configure the same PostHog project token and host in the web and mobile environment variables to connect anonymous visits with authenticated Supabase user IDs. See the mobile README for the event list and privacy exclusions. Tracking is disabled until a project token is configured; session replay and autocapture are off.
 
 The web application build is validated by the `WashMate web validation` GitHub Actions workflow.
+
+
+## Analytics
+
+- Google Analytics 4 uses the existing WashMate GA4 property. Set `NEXT_PUBLIC_GA_MEASUREMENT_ID` to that property's Measurement ID (format `G-XXXXXXXXXX`) in the deployment environment; the integration remains inactive until configured.
+- GA4 page views omit query strings to avoid collecting customer-entered booking data. Custom events share the privacy-filtered event taxonomy with PostHog.
+- Do not put secrets or customer-identifying data in analytics event properties.
