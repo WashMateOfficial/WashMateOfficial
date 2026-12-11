@@ -29,7 +29,7 @@ export default function LaundromatPartnerPage() {
     if(!user){window.location.assign("/auth");return;}
     setUserId(user.id);
     const [own,listed] = await Promise.all([
-      supabase.from("laundromat_partners").select("id,business_name,address,status").eq("owner_user_id",user.id).maybeSingle(),
+      supabase.rpc("my_laundromat_partner"),
       supabase.from("laundromat_partners").select("id,business_name,address,status").eq("status","approved").order("business_name")
     ]);
     if(own.error) setNotice(own.error.message); else if(own.data) setPartner(own.data as Partner);
