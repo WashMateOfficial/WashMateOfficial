@@ -13,15 +13,25 @@ export default function CheckoutSuccessPage() {
     const sessionId = new URLSearchParams(window.location.search).get("session_id");
     if (!sessionId) { setResult({ error: "We could not find your checkout session." }); setLoading(false); return; }
     let active = true;
-    fetch(`/api/checkout/status?session_id=${encodeURIComponent(sessionId)}`)
-      .then(async response => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Payment status is unavailable.");
-        return data as PaymentResult;
-      })
-      .then(data => { if (active) setResult(data); })
-      .catch(error => { if (active) setResult({ error: error instanceof Error ? error.message : "Payment status is unavailable." }); })
-      .finally(() => { if (active) setLoading(false); });
+    const verify = async () => {
+      let lastResult: PaymentResult | null = null;
+      let lastError = "";
+      for (let attempt = 0; attempt < 8 && active; attempt += 1) {
+        try {
+          const response = await fetch(`/api/checkout/status?session_id=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Payment status is unavailable.");
+          lastResult = data as PaymentResult;
+          if (lastResult.confirmed) break;
+        } catch (error) {
+          lastError = error instanceof Error ? error.message : "Payment status is unavailable.";
+        }
+        if (attempt < 7 && active) await new Promise(resolve => window.setTimeout(resolve, 1500));
+      }
+      if (active) setResult(lastResult ?? { error: lastError || "We could not retrieve your payment status." });
+      if (active) setLoading(false);
+    };
+    void verify();
     return () => { active = false; };
   }, []);
 
