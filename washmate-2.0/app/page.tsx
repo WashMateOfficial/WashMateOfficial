@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import posthog from "posthog-js";
 
 const services = [
   { id: "wash-fold", name: "Wash & Fold", detail: "Everyday laundry, washed, dried, and neatly folded.", price: "Quote before booking", icon: "✳" },
@@ -41,7 +42,7 @@ export default function Home() {
       <section className="booking-strip" id="book">
         <div className="wrap booking-inner">
           <div><span className="mini-label">LET’S GET STARTED</span><h2>What can we take off your list?</h2></div>
-          <form className="booking-controls" action="/book" method="get">
+          <form className="booking-controls" action="/book" method="get" onSubmit={() => posthog.capture("service_area_check_started", { source: "homepage" })}>
             <label className="zip-field"><span>YOUR ZIP CODE</span><input name="zip" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{5}" maxLength={5} required placeholder="Enter 5-digit ZIP" value={zip} onChange={(event) => setZip(event.target.value.replace(/\D/g, "").slice(0, 5))} /></label>
             <button className="button button-light" type="submit" disabled={zip.length !== 5}>Find my service <span>→</span></button>
           </form>
@@ -52,7 +53,7 @@ export default function Home() {
       <section className="section wrap" id="services">
         <div className="section-heading"><div><span className="mini-label">A FRESH TAKE ON THE EVERYDAY</span><h2>Laundry care that<br /><em>fits your life.</em></h2></div><p>Choose what you need. We’ll help connect you with a local laundry pro who can take it from here.</p></div>
         <div className="service-grid">
-          {services.map((service) => <button className={selected === service.id ? "service-card selected" : "service-card"} key={service.id} onClick={() => setSelected(service.id)}><span className="service-icon">{service.icon}</span><span className="service-title">{service.name}</span><span className="service-detail">{service.detail}</span><span className="service-bottom"><strong>{service.price}</strong><span className="circle-arrow">↗</span></span></button>)}
+          {services.map((service) => <button className={selected === service.id ? "service-card selected" : "service-card"} key={service.id} onClick={() => { setSelected(service.id); posthog.capture("service_interest_selected", { service_type: service.id }); }}><span className="service-icon">{service.icon}</span><span className="service-title">{service.name}</span><span className="service-detail">{service.detail}</span><span className="service-bottom"><strong>{service.price}</strong><span className="circle-arrow">↗</span></span></button>)}
         </div>
         <div className="selection-note"><span className="selection-check">✓</span><span><strong>{selectedService.name}</strong> selected. Final services, availability, and pricing will be confirmed before launch.</span></div><a className="button button-dark service-continue" href={`/book?service=${selected}`}>Continue with {selectedService.name} <span>→</span></a>
       </section>
