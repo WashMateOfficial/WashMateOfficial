@@ -13,7 +13,8 @@ export async function GET(request: Request) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Please sign in to view this payment." }, { status: 401 });
     const sessionId = new URL(request.url).searchParams.get("session_id");
-    if (!sessionId || !sessionId.startsWith("cs_test_")) return NextResponse.json({ error: "Invalid checkout session." }, { status: 400 });
+    const expectedSessionPrefix = stripeMode === "live" ? "cs_live_" : "cs_test_";
+    if (!sessionId || !sessionId.startsWith(expectedSessionPrefix)) return NextResponse.json({ error: "Invalid checkout session." }, { status: 400 });
     const stripe = new Stripe(secretKey);
     const session = await stripe.checkout.sessions.retrieve(sessionId);
     if (session.metadata?.customer_id !== user.id || !session.metadata?.order_id) {
