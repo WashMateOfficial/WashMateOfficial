@@ -34,7 +34,10 @@ export default function AccountScreen() {
       if (!mounted) return;
       const user = data.session?.user;
       setUserEmail(user?.email ?? null);
-      if (user) await loadProfile(user.id);
+      if (user) {
+        posthog?.identify(user.id);
+        await loadProfile(user.id);
+      }
       if (mounted) setLoading(false);
     });
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
@@ -48,7 +51,7 @@ export default function AccountScreen() {
       } else {
         setProfile(null);
         if (event === "SIGNED_OUT") {
-          posthog.capture("auth_signed_out", { method: "email" });
+          posthog?.capture("auth_signed_out", { method: "email" });
           posthog?.reset();
         }
       }
@@ -77,12 +80,12 @@ export default function AccountScreen() {
           },
         });
         if (authError) throw authError;
-        posthog.capture("customer_signup_submitted", { method: "email" });
+        posthog?.capture("customer_signup_submitted", { method: "email" });
         if (data.session) {
-          posthog.capture("customer_signup_completed", { method: "email" });
+          posthog?.capture("customer_signup_completed", { method: "email" });
           setMessage("Your WashMate account is ready.");
         } else {
-          posthog.capture("customer_signup_confirmation_required", { method: "email" });
+          posthog?.capture("customer_signup_confirmation_required", { method: "email" });
           setMessage("Account request received. Check your email and open the confirmation link on this device to finish setup.");
         }
       } else {
