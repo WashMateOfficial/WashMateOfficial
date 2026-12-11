@@ -50,10 +50,10 @@ export async function POST(request: Request) {
       const session = event.data.object as Stripe.Checkout.Session;
       if (session.payment_status === "paid") {
         const { data: payment, error: paymentLookupError } = await admin.from("payments")
-          .select("id,order_id,customer_id,amount_cents,status")
+          .select("id,order_id,customer_id,amount_cents,tax_cents,status")
           .eq("stripe_checkout_session_id", session.id).single();
         if (paymentLookupError || !payment) throw new Error("Matching pending payment record was not found.");
-        const expectedBase = payment.amount_cents;
+        const expectedBase = payment.amount_cents - (payment.tax_cents ?? 0);
         const actualTotal = session.amount_total ?? 0;
         const actualTax = session.total_details?.amount_tax ?? 0;
         if (session.metadata?.order_id !== payment.order_id ||
