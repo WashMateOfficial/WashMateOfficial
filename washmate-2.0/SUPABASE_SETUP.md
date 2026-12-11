@@ -1,35 +1,55 @@
 # Supabase setup — WashMate 2.0
 
-## Decision
-Supabase is the selected backend for the isolated WashMate 2.0 preview. Render remains the Next.js host. This does not authorize a production cutover or changes to the legacy WashMate site.
+## Correct project
 
-## Current repository work
-- The initial SQL migration is in `supabase/migrations/202612110001_initial_marketplace_schema.sql`.
-- It defines profiles, washer applications, customer orders, order events, training modules, and training completions.
-- Row-level security is enabled. Browser users cannot assign washers, change order status, change payment status, or write training completion records.
-- New auth users receive a customer profile by default. Washer role promotion and admin role assignment must be performed by trusted administrative workflows.
+The populated WashMate backend is the Supabase project:
 
-## Required account setup
-1. Connect the Supabase integration in ChatGPT and select/create a dedicated WashMate 2.0 project.
-2. Confirm the project is isolated from any unrelated or legacy application.
-3. Apply the migration in this directory to that project.
-4. Configure authentication providers and allowed redirect URLs for the Render preview domain.
-5. Provide the project URL and publishable/anon key through the connected Supabase integration or Render environment settings. Never paste a service-role key into chat or commit any credentials.
-6. Configure the Render service with `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Add a server-only service-role key only if a specific trusted server workflow requires it; prefer user-scoped access and RLS.
-7. Test customer signup, session persistence, role boundaries, washer application submission, and order visibility before enabling real customer data.
+- **Project name:** Washmate
+- **Project ref:** `nloqshcqimmcxobrmepo`
+- **Region:** us-west-2
+- **Status at last check:** ACTIVE_HEALTHY
 
-## Important boundaries
-- Do not expose a service-role key in any `NEXT_PUBLIC_*` variable.
-- Do not enable public anonymous order insertion.
-- Do not collect real customer or provider personal information until authentication, RLS, privacy policy, retention, backups, and operational access have been tested.
-- Do not enable payment or provider payouts as part of this backend setup.
-- Washer background checks require a separate compliant disclosure and authorization workflow; this schema does not initiate screening.
-- Training completion must be written by a trusted server-side workflow after verified video progress and quiz grading. A browser client must not be allowed to mark itself complete.
-- Admin access must be granted deliberately; never trust a user-editable metadata field for admin authorization.
+A separate project named `washmate56@gmail.com's Project` with ref `tkjmgxiyajbioxgzjglp` was empty at the last audit. Do not point the WashMate preview at that empty project.
 
-## Next implementation sequence
-1. Connect the Supabase project and apply the migration.
-2. Add the Supabase SSR client and protected route/session handling to Next.js.
-3. Wire authenticated customer booking and washer applications to server-validated writes.
-4. Add admin-only assignment/status workflows and training enforcement.
-5. Run security tests against RLS policies before pilot use.
+## Current verified state
+
+The populated project already contains the WashMate marketplace schema, including profiles, customer addresses, provider applications, services, provider services, ZIP coverage, orders, order events, payment records, dispatch, notifications, washer equipment, laundromat partners, and laundromat access. The project migration history contained the 14 marketplace/dispatch migrations from this repository, plus the latest admin-RPC hardening migration.
+
+Do not reapply the initial schema migrations. Keep future schema changes additive and versioned in `supabase/migrations`.
+
+The Render preview has environment-variable names configured for:
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+
+The values are not displayed in this document. Verify in Render that the URL points to the project ref above. Use a publishable/anon key only in the browser; never expose a service-role or secret key in a `NEXT_PUBLIC_*` variable.
+
+## Security requirements
+
+- Enable leaked-password protection in Supabase Auth.
+- Keep RLS enabled on every exposed table.
+- Authorization must use trusted database role data, not user-editable auth metadata.
+- Never expose the service-role key in browser code.
+- Financial tables and webhook records must remain inaccessible to browser roles.
+- Admin workflows must enforce admin authorization in database policy/function logic.
+- Do not permit anonymous customer order insertion.
+- Test customer, provider, and admin access with separate accounts before real customer data is accepted.
+
+## Current launch blockers
+
+- No active service catalog entries or provider services were present at the last audit.
+- No approved provider applications were present at the last audit.
+- The booking page is still a preview and does not persist an order or load details.
+- Payment checkout and payouts are not enabled; a verified business-owned processor account is required.
+- Final prices, fees, service rules, and coverage ZIP codes require owner approval.
+
+## Safe implementation sequence
+
+1. Keep the Render preview connected to the populated project above.
+2. Confirm Supabase Auth email, redirect, and recovery settings.
+3. Configure and verify the service catalog, provider applications, service areas, and capacity.
+4. Implement authenticated booking requests and server-calculated quotes.
+5. Add policy acceptance and Customer Service incident workflows after legal review.
+6. Implement payment sandbox checkout and signed, idempotent webhooks only after the business payment account is verified.
+7. Run RLS, role, pricing, order-state, and payment tests before launch.
+
+Production DNS and the legacy production application remain unchanged unless a separate cutover is explicitly approved.
