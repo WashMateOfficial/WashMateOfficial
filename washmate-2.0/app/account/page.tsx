@@ -20,7 +20,7 @@ export default async function AccountPage() {
     .order("created_at", { ascending: false }).limit(10);
 
   const { data: notifications } = await supabase.from("customer_notifications")
-    .select("id,order_id,notification_type,title,message,read_at,created_at")
+    .select("id,order_id,notification_type,title,message,read_at,created_at,pickup_window_start,pickup_window_end")
     .eq("customer_id", user.id).order("created_at", { ascending: false }).limit(10);
 
   return (
