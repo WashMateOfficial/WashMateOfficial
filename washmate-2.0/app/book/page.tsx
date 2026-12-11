@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import MapLinks from "../components/MapLinks";
-import posthog from "posthog-js";
+import { trackAnalyticsEvent } from "../lib/analytics";
 
 const serviceOptions = [
   { value: "wash-fold", label: "Everyday wash & fold" },
@@ -30,7 +30,7 @@ export default function BookingPage() {
   const [pickupAddress, setPickupAddress] = useState("");
 
   useEffect(() => {
-    posthog.capture("booking_started", { platform: "web" });
+    trackAnalyticsEvent("booking_started", { platform: "web" });
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("service");
     if (requested && ["wash-fold", "bedding", "bulky", "mixed", "special"].includes(requested)) setService(requested);
@@ -44,7 +44,7 @@ export default function BookingPage() {
   const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);
 
   useEffect(() => {
-    posthog.capture("booking_service_selected", { service_type: service });
+    trackAnalyticsEvent("booking_service_selected", { service_type: service });
   }, [service]);
   const selectedLoad = useMemo(() => loadSizes.find((item) => item.value === loadSize) ?? loadSizes[1], [loadSize]);
   const selectedSize = selectedLoad.label;
@@ -52,7 +52,7 @@ export default function BookingPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    posthog.capture("booking_review_opened", { service_type: service, load_size: loadSize, includes_bedding: includesBedding, includes_comforter: includesComforter });
+    trackAnalyticsEvent("booking_review_opened", { service_type: service, load_size: loadSize, includes_bedding: includesBedding, includes_comforter: includesComforter });
     setSubmitted(true);
   }
 
