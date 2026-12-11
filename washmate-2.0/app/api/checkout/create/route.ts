@@ -137,8 +137,6 @@ export async function POST(request: Request) {
       return jsonError("Your secure checkout could not be linked to the order. Please contact WashMate before trying again.", 500);
     }
     return NextResponse.json({ url: paymentLink.url, orderNumber: order.order_number });
-    if (!session.url) return jsonError("Stripe did not return a checkout link. Please try again.", 502);
-    return NextResponse.json({ url: session.url, orderNumber: order.order_number });
   } catch (error) {
     console.error("WashMate checkout creation failed", error);
     return jsonError("We could not start secure checkout. Please try again or contact WashMate.", 500);
