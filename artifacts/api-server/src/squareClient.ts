@@ -30,7 +30,6 @@ async function squareRequest<T>(path: string, init: RequestInit = {}): Promise<T
       "Square-Version": SQUARE_API_VERSION,
       "Content-Type": "application/json",
       Accept: "application/json",
-      ...init.headers,
     },
   });
   const body = await response.json().catch(() => ({})) as any;
