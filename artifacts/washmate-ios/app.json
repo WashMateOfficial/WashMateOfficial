@@ -1,4 +1,4 @@
-{"extra": {
+{"extra": {npx eas-cli@latest init --account WashMateOfficial
   "eas": {
     "projectId": "YOUR-EXPO-PROJECT-UUID"
   }
