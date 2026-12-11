@@ -79,11 +79,12 @@ export async function POST(request: Request) {
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       customer_email: contact.email,
-      billing_address_collection: "auto",
+      billing_address_collection: "required",
+      automatic_tax: { enabled: true },
       phone_number_collection: { enabled: true },
       line_items: [
-        { quantity: 1, price_data: { currency: "usd", unit_amount: laundryCents, product_data: { name: "WashMate wash & fold", description: `${order.estimated_weight_lbs} estimated lb · ${bagCount} bag(s) · final weight may be confirmed after pickup` } } },
-        { quantity: 1, price_data: { currency: "usd", unit_amount: distanceCents, product_data: { name: "Pickup & delivery distance fee", description: "Starting estimate for the selected service area" } } },
+        { quantity: 1, price_data: { currency: "usd", unit_amount: laundryCents, tax_behavior: "exclusive", product_data: { name: "WashMate wash & fold", description: `${order.estimated_weight_lbs} estimated lb · ${bagCount} bag(s) · final weight may be confirmed after pickup` } } },
+        { quantity: 1, price_data: { currency: "usd", unit_amount: distanceCents, tax_behavior: "exclusive", product_data: { name: "Pickup & delivery distance fee", description: "Starting estimate for the selected service area" } } },
       ],
       metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id },
       payment_intent_data: { metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id } },
