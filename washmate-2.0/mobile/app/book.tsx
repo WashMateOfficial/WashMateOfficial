@@ -1,6 +1,11 @@
+import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { usePostHog } from "posthog-react-native";
 
 export default function BookingPreviewScreen() {
+  const posthog = usePostHog();
+  useEffect(() => { posthog.capture("booking_started", { platform: "mobile" }); }, [posthog]);
+
   return (
     <View style={styles.page}>
       <Text style={styles.kicker}>BOOKING PREVIEW</Text>
