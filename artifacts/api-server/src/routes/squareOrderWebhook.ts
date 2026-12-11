@@ -64,8 +64,8 @@ export function mountSquareOrderWebhook(app: Express) {
         const orderResponse = await retrieveSquareOrder(payment.order_id);
         const squareOrder = orderResponse.order;
         const referenceId = String(squareOrder?.reference_id ?? "");
-        const isCustomerUnlock = referenceId.startsWith("customer-unlock:");
-        const customerUnlockUserId = isCustomerUnlock ? referenceId.slice("customer-unlock:".length) : "";
+        const isCustomerUnlock = referenceId.startsWith("unlock:");
+        const customerUnlockUserId = isCustomerUnlock ? referenceId.slice("unlock:".length) : "";
         const localOrderId = isCustomerUnlock ? 0 : Number(referenceId);
 
         const configLocationId = process.env["SQUARE_LOCATION_ID"];
