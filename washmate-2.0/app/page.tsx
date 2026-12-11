@@ -18,7 +18,7 @@ export default function Home() {
       <nav className="nav wrap">
         <a className="brand" href="#" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></a>
         <div className="nav-links"><a href="#how">How it works</a><a href="#services">Services</a><a href="#providers">For providers</a></div>
-        <a className="nav-cta" href="#book">Get started <span>↗</span></a>
+        <a className="nav-cta" href="/book">Get started <span>↗</span></a>
       </nav>
 
       <section className="hero wrap">
@@ -26,7 +26,7 @@ export default function Home() {
           <div className="eyebrow"><span className="eyebrow-dot" /> LAUNDRY DAY, MADE LIGHTER</div>
           <h1>More living.<br /><em>Less laundry.</em></h1>
           <p className="hero-lede">Your laundry, picked up and taken care of by local pros. A little more room in your day starts here.</p>
-          <div className="hero-actions"><a className="button button-dark" href="#book">Schedule a pickup <span>→</span></a><a className="text-link" href="#how">See how it works</a></div>
+          <div className="hero-actions"><a className="button button-dark" href="/book">Schedule a pickup <span>→</span></a><a className="text-link" href="#how">See how it works</a></div>
           <div className="trust-row"><span className="avatar-stack"><i>J</i><i>M</i><i>A</i></span><span>Making laundry day feel lighter, one load at a time.</span></div>
         </div>
         <div className="hero-art" aria-label="Illustration of a fresh laundry basket">
@@ -43,7 +43,7 @@ export default function Home() {
           <div><span className="mini-label">LET’S GET STARTED</span><h2>What can we take off your list?</h2></div>
           <div className="booking-controls">
             <label className="zip-field"><span>YOUR ZIP CODE</span><input inputMode="numeric" maxLength={5} placeholder="Enter ZIP" value={zip} onChange={(event) => setZip(event.target.value.replace(/\D/g, ""))} /></label>
-            <a className="button button-light" href="#services">Find my service <span>→</span></a>
+            <a className="button button-light" href={`/book?zip=${zip}`} >Find my service <span>→</span></a>
           </div>
           <p className="booking-note">{zip.length === 5 ? "Thanks — service coverage will be confirmed before booking." : "We’ll confirm service availability for your neighborhood before you book."}</p>
         </div>
@@ -54,7 +54,7 @@ export default function Home() {
         <div className="service-grid">
           {services.map((service) => <button className={selected === service.id ? "service-card selected" : "service-card"} key={service.id} onClick={() => setSelected(service.id)}><span className="service-icon">{service.icon}</span><span className="service-title">{service.name}</span><span className="service-detail">{service.detail}</span><span className="service-bottom"><strong>{service.price}</strong><span className="circle-arrow">↗</span></span></button>)}
         </div>
-        <div className="selection-note"><span className="selection-check">✓</span><span><strong>{selectedService.name}</strong> selected. Final services, availability, and pricing will be confirmed before launch.</span></div>
+        <div className="selection-note"><span className="selection-check">✓</span><span><strong>{selectedService.name}</strong> selected. Final services, availability, and pricing will be confirmed before launch.</span></div><a className="button button-dark service-continue" href={`/book?service=${selected}`}>Continue with {selectedService.name} <span>→</span></a>
       </section>
 
       <section className="how-section" id="how"><div className="wrap how-inner"><div><span className="mini-label">SIMPLE AS 1, 2, 3</span><h2>Time back in<br /><em>your hands.</em></h2></div><div className="steps"><article><b>01</b><div><h3>Tell us what you need</h3><p>Choose your laundry service and preferred pickup window.</p></div></article><article><b>02</b><div><h3>Your local pro takes it from here</h3><p>We connect your order with an eligible laundry provider.</p></div></article><article><b>03</b><div><h3>Enjoy the fresh start</h3><p>Follow your order and get your laundry back, fresh and ready.</p></div></article></div></div></section>
