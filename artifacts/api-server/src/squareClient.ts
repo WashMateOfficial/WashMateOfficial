@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 const SQUARE_API_VERSION = "2026-11-18";
 
 type SquareEnvironment = "sandbox" | "production";
@@ -90,7 +92,7 @@ export async function createSquareCustomerUnlockLink(input: {
   }>("/v2/online-checkout/payment-links", {
     method: "POST",
     body: JSON.stringify({
-      idempotency_key: `washmate-customer-unlock-v1:${input.userId}`,
+      idempotency_key: `wm-unlock-${createHash("sha256").update(input.userId).digest("hex").slice(0, 32)}`,
       order: {
         location_id: locationId,
         reference_id: `unlock:${input.userId}`,
