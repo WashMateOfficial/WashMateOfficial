@@ -3,19 +3,19 @@ import Stripe from "stripe";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
-
-function jsonError(message: string, status = 400) {
-  return NextResponse.json({ error: message }, { status });
+function jsonError(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
+function normalizeUsState(value: unknown): string {
+  const state = String(value ?? "").trim().toUpperCase();
+  if (state === "MISSOURI" || state === "MO") return "MO";
+  if (state === "KANSAS" || state === "KS") return "KS";
+  return state;
 }
 
 export async function POST(request: Request) {
   try {
     const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
     const stripeMode = stripeSecretKey?.startsWith("sk_live_") ? "live" : stripeSecretKey?.startsWith("sk_test_") ? "test" : null;
-    if (!stripeSecretKey || !stripeMode) {
-      return jsonError("Secure checkout is not configured. Please contact WashMate if this continues.", 503);
-    }
-
+    if (!stripeSecretKey || !stripeMode) return jsonError("Secure checkout is not configured. Please contact WashMate if this continues.", 503);
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return jsonError("Please sign in or create a WashMate account before checkout.", 401);
@@ -26,20 +26,16 @@ export async function POST(request: Request) {
     const bagFill = String(body.bagFill ?? "");
     if (!Number.isInteger(bagCount) || bagCount < 1 || bagCount > 20) return jsonError("Choose between 1 and 20 bags.");
     if (!["wash-fold", "mixed"].includes(serviceType)) return jsonError("This laundry type needs a custom quote before payment.");
-
     const contact = {
       firstName: String(body.contact?.firstName ?? "").trim().slice(0, 80),
       lastName: String(body.contact?.lastName ?? "").trim().slice(0, 80),
       email: String(body.contact?.email ?? "").trim().slice(0, 254),
       phone: String(body.contact?.phone ?? "").trim().slice(0, 40),
     };
-    if (!contact.firstName || !contact.lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email) || !contact.phone) {
-      return jsonError("Please provide a valid name, email, and phone number.");
-    }
+    if (!contact.firstName || !contact.lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email) || !contact.phone) return jsonError("Please provide a valid name, email, and phone number.");
 
     const stateInput = String(body.pickup?.state ?? "").trim();
-    const normalizedState = stateInput.toUpperCase();
-    const stateCode = normalizedState === "MISSOURI" ? "MO" : normalizedState === "KANSAS" ? "KS" : normalizedState;
+    const stateCode = normalizeUsState(stateInput);
     const pickup = {
       address: String(body.pickup?.address ?? "").trim().slice(0, 180),
       unit: String(body.pickup?.unit ?? "").trim().slice(0, 80),
@@ -58,36 +54,28 @@ export async function POST(request: Request) {
     const geocodeData = await geocodeResponse.json();
     const match = geocodeData.features?.[0];
     const properties = match?.properties ?? {};
-    const matchedState = String(properties.statecode ?? "").toUpperCase();
+    // Photon supplies a full state name; statecode is retained as a defensive fallback.
+    const matchedState = normalizeUsState(properties.state ?? properties.statecode);
     pickup.county = String(properties.county ?? "").trim();
-    if (!match || matchedState !== pickup.stateCode || !pickup.county) {
-      return jsonError("We couldn't confirm this address within the Kansas City service area. Please check the street, city, state, and ZIP code.");
-    }
+    if (!match || matchedState !== pickup.stateCode || !pickup.county) return jsonError("We couldn't confirm this address within the Kansas City service area. Please check the street, city, state, and ZIP code.");
 
     const allowed = pickup.stateCode === "MO"
-      ? ["bates","caldwell","cass","clay","clinton","jackson","lafayette","platte","ray"]
-      : ["johnson","leavenworth","linn","miami","wyandotte"];
+      ? ["bates", "caldwell", "cass", "clay", "clinton", "jackson", "lafayette", "platte", "ray"]
+      : ["johnson", "leavenworth", "linn", "miami", "wyandotte"];
     const normalizedCounty = pickup.county.toLowerCase().replace(/\s+county$/i, "").trim();
     if (!allowed.includes(normalizedCounty)) return jsonError(`${pickup.county}, ${pickup.stateCode} is outside WashMate’s current Kansas City service area.`);
 
     const [lon, lat] = match.geometry?.coordinates ?? [];
     const validCoordinates = Number.isFinite(lat) && Number.isFinite(lon) && lat >= 35 && lat <= 42 && lon >= -97 && lon <= -93;
     const { data: orderRows, error: orderError } = await supabase.rpc("wm_create_checkout_order", {
-      p_service_type: serviceType,
-      p_bag_count: bagCount,
-      p_bag_fill: bagFill,
-      p_contact: contact,
-      p_pickup_address: pickup,
-      p_estimated_latitude: validCoordinates ? lat : null,
+      p_service_type: serviceType, p_bag_count: bagCount, p_bag_fill: bagFill, p_contact: contact,
+      p_pickup_address: pickup, p_estimated_latitude: validCoordinates ? lat : null,
       p_estimated_longitude: validCoordinates ? lon : null,
       p_pickup_notes: String(body.pickupNotes ?? "").slice(0, 2000),
       p_laundry_notes: String(body.laundryNotes ?? "").slice(0, 2000),
-      p_includes_bedding: Boolean(body.includesBedding),
-      p_includes_comforter: Boolean(body.includesComforter),
+      p_includes_bedding: Boolean(body.includesBedding), p_includes_comforter: Boolean(body.includesComforter),
     });
-    if (orderError || !orderRows?.length) {
-      return jsonError(orderError?.message ?? "We could not create your order. Please review your details.", 400);
-    }
+    if (orderError || !orderRows?.length) return jsonError(orderError?.message ?? "We could not create your order. Please review your details.", 400);
 
     const order = orderRows[0] as { order_id: string; payment_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
     const stripe = new Stripe(stripeSecretKey);
@@ -95,11 +83,8 @@ export async function POST(request: Request) {
     const laundryCents = Math.max(2500, Math.round(Number(order.estimated_weight_lbs) * 189));
     const distanceCents = order.amount_cents - laundryCents;
     const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      customer_email: contact.email,
-      billing_address_collection: "required",
-      automatic_tax: { enabled: true },
-      phone_number_collection: { enabled: true },
+      mode: "payment", customer_email: contact.email, billing_address_collection: "required",
+      automatic_tax: { enabled: true }, phone_number_collection: { enabled: true },
       line_items: [
         { quantity: 1, price_data: { currency: "usd", unit_amount: laundryCents, tax_behavior: "exclusive", product_data: { name: "WashMate wash & fold", description: `${order.estimated_weight_lbs} estimated lb · ${bagCount} bag(s) · final weight may be confirmed after pickup` } } },
         { quantity: 1, price_data: { currency: "usd", unit_amount: distanceCents, tax_behavior: "exclusive", product_data: { name: "Pickup & delivery distance fee", description: "Starting estimate for the selected service area" } } },
@@ -109,11 +94,7 @@ export async function POST(request: Request) {
       success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${baseUrl}/book?checkout=cancelled`,
     }, { idempotencyKey: `washmate-checkout-${order.order_id}` });
-
-    const { error: attachError } = await supabase.rpc("wm_attach_checkout_session", {
-      p_order_id: order.order_id,
-      p_session_id: session.id,
-    });
+    const { error: attachError } = await supabase.rpc("wm_attach_checkout_session", { p_order_id: order.order_id, p_session_id: session.id });
     if (attachError) {
       await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
       return jsonError("Your secure checkout could not be linked to the order. No payment was taken.", 500);
