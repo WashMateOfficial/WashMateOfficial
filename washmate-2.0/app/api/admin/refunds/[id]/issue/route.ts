@@ -55,10 +55,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
-        "Square-Version": "2025-10-16",
+        "Square-Version": "2026-11-18",
       },
       body: JSON.stringify({
-        idempotency_key: `washmate-refund-${refund.id}`,
+        idempotency_key: `wmr_${refund.id.replace(/-/g, "").slice(0, 32)}`,
         payment_id: payment.square_payment_id,
         amount_money: { amount: refund.requested_amount_cents, currency: "USD" },
         reason: "WashMate approved customer refund",
