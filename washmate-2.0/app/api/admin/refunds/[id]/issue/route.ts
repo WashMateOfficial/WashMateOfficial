@@ -31,7 +31,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { data: locked, error: lockError } = await admin.from("refund_requests").update({
     status: "processing", updated_at: new Date().toISOString(),
-  }).eq("id", refund.id).eq("status", "approved").select("id").maybeSingle();
+  }).eq("id", refund.id).eq("status", refund.status).select("id").maybeSingle();
   if (lockError) return NextResponse.json({ error: "Could not reserve this approved refund for processing." }, { status: 500 });
   if (!locked) return NextResponse.json({ error: "Another staff action already changed this refund. Refresh the review queue." }, { status: 409 });
   const stripe = new Stripe(secret);
