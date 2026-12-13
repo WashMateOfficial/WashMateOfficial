@@ -29,10 +29,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: "The original Stripe payment could not be verified. No refund was issued." }, { status: 409 });
   }
 
-  const { error: lockError } = await admin.from("refund_requests").update({
+  const { data: locked, error: lockError } = await admin.from("refund_requests").update({
     status: "processing", updated_at: new Date().toISOString(),
-  }).eq("id", refund.id).eq("status", "approved");
+  }).eq("id", refund.id).eq("status", "approved").select("id").maybeSingle();
   if (lockError) return NextResponse.json({ error: "Could not reserve this approved refund for processing." }, { status: 500 });
+  if (!locked) return NextResponse.json({ error: "Another staff action already changed this refund. Refresh the review queue." }, { status: 409 });
   const stripe = new Stripe(secret);
   try {
     const stripeRefund = await stripe.refunds.create({
