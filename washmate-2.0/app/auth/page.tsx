@@ -6,6 +6,11 @@ import Link from "next/link";
 import { createClient } from "../../lib/supabase/client";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 
+function getSiteOrigin(): string {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  return configured ? new URL(configured).origin : window.location.origin;
+}
+
 function withTimeout<T>(promise: Promise<T>, milliseconds: number, message: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const timeout = window.setTimeout(() => reject(new Error(message)), milliseconds);
@@ -38,6 +43,9 @@ export default function AuthPage() {
     const requestedNext = params.get("next");
     if (requestedNext && requestedNext.startsWith("/") && !requestedNext.startsWith("//")) setNextPath(requestedNext);
     if (params.get("confirmed") === "1") setMessage("Email confirmed. You can sign in now.");
+    if (params.get("error") === "oauth_callback_missing_code") setError("Google sign-in did not return an authorization code. Please try again.");
+    if (params.get("error") === "oauth_callback_failed") setError("We could not finish Google sign-in. Please try again.");
+    if (params.get("error") === "recovery_link_invalid") setError("This sign-in or recovery link has expired or could not be verified. Please try again.");
   }, []);
 
   async function continueWithGoogle() {
@@ -49,7 +57,7 @@ export default function AuthPage() {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+          redirectTo: `${getSiteOrigin()}/auth/callback?next=${encodeURIComponent(nextPath)}`,
         },
       });
       if (oauthError) throw oauthError;
@@ -81,7 +89,7 @@ export default function AuthPage() {
       }
       if (mode === "forgot") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: `${window.location.origin}/auth/callback?next=/auth/reset`,
+          redirectTo: `${getSiteOrigin()}/auth/callback?next=/auth/reset`,
         });
         if (resetError) throw resetError;
         setMessage("If an account exists for that email, Supabase will send a secure password-reset link. Check your inbox and spam folder.");
@@ -91,7 +99,7 @@ export default function AuthPage() {
           password,
           options: {
             data: { full_name: name.trim() },
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/auth?confirmed=1&next=${encodeURIComponent(nextPath)}`)}`,
+            emailRedirectTo: `${getSiteOrigin()}/auth/callback?next=${encodeURIComponent(`/auth?confirmed=1&next=${encodeURIComponent(nextPath)}`)}`,
           },
         }), 15000, "Signup is taking longer than expected. Check your email before trying again; if no confirmation arrives, try again in a moment.");
         if (authError) throw authError;
