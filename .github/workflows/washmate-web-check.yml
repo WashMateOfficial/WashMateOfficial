@@ -52,5 +52,6 @@ jobs:
         run: |
           npm audit --json > /tmp/washmate-npm-audit.json || true
           node -e 'const a=require("/tmp/washmate-npm-audit.json"); const v=a.vulnerabilities||{}; for (const [name,item] of Object.entries(v)) console.log(name+": "+item.severity+"; direct="+item.isDirect+"; range="+item.range+"; via="+JSON.stringify(item.via)+"; fixAvailable="+JSON.stringify(item.fixAvailable)); console.log("npm audit totals: "+JSON.stringify(a.metadata?.vulnerabilities||{}))'
+          npm audit --audit-level=moderate
       - name: Build Next.js app
         run: npm run build
