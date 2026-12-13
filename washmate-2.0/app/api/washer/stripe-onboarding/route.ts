@@ -53,7 +53,6 @@ export async function POST(request: Request) {
       const account = await stripe.accounts.create({
         country: "US",
         email: user.email ?? undefined,
-        business_type: "individual",
         capabilities: { transfers: { requested: true } },
         controller: {
           fees: { payer: "application" },
