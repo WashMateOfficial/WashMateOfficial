@@ -46,3 +46,16 @@ The Supabase security advisor no longer reports the two SECURITY DEFINER functio
 ## Remaining security item
 
 Supabase Auth leaked-password protection remains disabled. Enable it in the Supabase Auth password/security settings before opening customer registration broadly.
+
+
+## Pickup dispatch and receipt archive (2026-12-13)
+
+- Existing washer dispatch matching remains active: verified paid orders in `placed` state are visible to approved nearby washers through `available_pickup_orders()`; washers claim a nearby batch and choose a one-hour pickup window.
+- Added the operations queue at `/admin/dispatch`, restricted to profiles with the admin role. It lists paid/pending pickup requests, current assignment, pickup windows, customer contact details, and payment status.
+- Added an order-status audit trigger writing order creation and status transitions to `order_events`.
+- Applied `20261213070000_washmate_separate_digital_receipts` and `20261213071000_washmate_receipt_number_default`. Customer receipts are stored in `customer_receipts` and private bucket `washmate-customer-receipts`. WashMate-only financial copies are stored separately in `washmate_receipts` and private bucket `washmate-internal-records`. The internal table has no browser/mobile grants or policies; it is accessed by the server's service-role client only.
+- Applied `20261213072000_washmate_order_status_audit` to preserve order creation and status transitions in the order event log.
+- Successful Stripe webhook processing now creates both receipt copies idempotently and stores HTML receipt files. Customer downloads are served only after verifying the signed-in customer owns the receipt; internal copies are available only to administrators.
+- Customer receipt page: `/account/receipts`. Internal archive: `/admin/receipts`.
+
+The customer and internal receipt records are separate database tables and separate private storage buckets. Receipt generation is triggered only after Stripe reports a verified paid Checkout session.
