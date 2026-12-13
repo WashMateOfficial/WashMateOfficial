@@ -42,7 +42,7 @@ begin
   from public.orders o
   join public.payments p on p.order_id=o.id
   where o.id=p_order_id and o.customer_id=p_customer_id
-    and o.status='pending_payment' and p.status='succeeded' and p.payment_provider='stripe'
+    and o.status in ('pending_payment','placed') and o.provider_id is null and p.status='succeeded' and p.payment_provider='stripe'
   for update of o;
   if not found then
     raise exception 'A verified Stripe payment is required before choosing a pickup time';
