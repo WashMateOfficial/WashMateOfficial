@@ -30,7 +30,6 @@ export default function WasherTrainingPage() {
   const [notice,setNotice] = useState("");
   const [result,setResult] = useState<any>(null);
   const videoUrl = process.env.NEXT_PUBLIC_WASHER_TRAINING_VIDEO_URL;
-  const taxUrl = process.env.NEXT_PUBLIC_WASHER_CONTRACTOR_PAPERWORK_URL;
   const refresh = useCallback(async () => {
     const {data:{user}} = await db.auth.getUser();
     if(!user){window.location.assign("/auth");return;}
@@ -56,7 +55,16 @@ export default function WasherTrainingPage() {
     if(error)setNotice(error.message);else{setResult(data);setNotice(data.passed?"You passed the WashMate knowledge check. Continue to contractor paperwork.":data.locked?"All attempts have been used. The six-month reapplication wait is now active.":`You scored ${data.score}/5. You have ${data.attempts_remaining} retry attempt(s) remaining.`);await refresh();}
     setBusy(false);
   }
-  async function startStripeOnboarding(){\n    setBusy(true);setNotice("");\n    try {\n      const response = await fetch("/api/washer/stripe-onboarding", { method: "POST" });\n      const data = await response.json();\n      if (!response.ok || !data.url) { setNotice(data.error ?? "Stripe onboarding is not available yet."); setBusy(false); return; }\n      window.location.assign(data.url);\n    } catch { setNotice("Unable to open secure Stripe onboarding. Please try again."); setBusy(false); }\n  }\n  async function submitPaperwork(){
+  async function startStripeOnboarding(){
+    setBusy(true);setNotice("");
+    try {
+      const response = await fetch("/api/washer/stripe-onboarding", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok || !data.url) { setNotice(data.error ?? "Stripe onboarding is not available yet."); setBusy(false); return; }
+      window.location.assign(data.url);
+    } catch { setNotice("Unable to open secure Stripe onboarding. Please try again."); setBusy(false); }
+  }
+  async function submitPaperwork(){
     setBusy(true);setNotice("");
     const {error}=await db.rpc("wm_submit_washer_contractor_paperwork");
     if(error)setNotice(error.message);else{setNotice("Your paperwork completion has been submitted for WashMate administrative verification.");await refresh();}
@@ -80,9 +88,14 @@ export default function WasherTrainingPage() {
             <button className="button button-dark" disabled={busy||Object.keys(answers).length!==5}>{busy?"Submitting…":"Submit knowledge check →"}</button>
           </form>:<p className="dispatch-help">Complete the training video before the quiz unlocks.</p>}
         </section>
-        <section className="dispatch-group"><h3>3. Stripe identity, tax &amp; payout setup</h3>\n          <p className="dispatch-help">WashMate uses Stripe Connect to securely collect the identity and payout details needed to pay you. Sensitive tax and bank information is entered directly with Stripe, not stored in WashMate.</p>\n          {stripeStatus?.status === "ready" ? <p className="dispatch-workload-ok">Stripe account connected and payouts enabled.</p> : <><p className="dispatch-help">{stripeStatus?.status === "review" ? "Stripe has received your information and is reviewing your account." : stripeStatus?.status === "onboarding" ? "Your Stripe setup is in progress. Continue or finish the secure form." : "Connect your secure Stripe account to provide required identity and payout information."}</p><button className="button button-dark" type="button" disabled={busy} onClick={()=>void startStripeOnboarding()}>{busy?"Opening Stripe…":stripeStatus?.connected?"Continue Stripe setup →":"Set up secure Stripe payouts →"}</button></>}\n          <p className="dispatch-help">Stripe tax-form availability depends on WashMate enabling Connect tax reporting and 1099 delivery in its Stripe Dashboard. WashMate will confirm tax information and filing status before final approval.</p>\n        </section>\n        <section className="dispatch-group"><h3>4. Independent-contractor paperwork review</h3>
-          <p className="dispatch-help">Complete the WashMate-approved secure tax/payout paperwork process. Do not send Social Security numbers, tax forms, or bank details through ordinary messages or this application.</p>
-          {app.contractor_paperwork_status==="verified"?<p className="dispatch-workload-ok">Paperwork verified by WashMate.</p>:app.training_quiz_passed_at?<><p><strong>Status:</strong> {app.contractor_paperwork_status.replaceAll("_"," ")}</p>{taxUrl?<p><a href={taxUrl} target="_blank" rel="noreferrer">Open secure contractor paperwork →</a></p>:<p className="dispatch-help">The secure paperwork destination has not yet been configured. WashMate must connect an approved secure tax/payout provider before applicants can submit sensitive tax information.</p>}{app.contractor_paperwork_status!=="submitted"?<button className="button button-light" type="button" disabled={busy} onClick={()=>void submitPaperwork()}>I completed the secure paperwork — submit for verification</button>:<p className="dispatch-help">Submitted. Waiting for WashMate administrative verification.</p>}</>:<p className="dispatch-help">This step unlocks after you pass the knowledge check.</p>}
+        <section className="dispatch-group"><h3>3. Stripe identity, tax &amp; payout setup</h3>
+          <p className="dispatch-help">WashMate uses Stripe Connect to securely collect the identity and payout details needed to pay you. Sensitive tax and bank information is entered directly with Stripe, not stored in WashMate.</p>
+          {stripeStatus?.status === "ready" ? <p className="dispatch-workload-ok">Stripe account connected and payouts enabled.</p> : <><p className="dispatch-help">{stripeStatus?.status === "review" ? "Stripe has received your information and is reviewing your account." : stripeStatus?.status === "onboarding" ? "Your Stripe setup is in progress. Continue or finish the secure form." : "Connect your secure Stripe account to provide required identity and payout information."}</p><button className="button button-dark" type="button" disabled={busy} onClick={()=>void startStripeOnboarding()}>{busy?"Opening Stripe…":stripeStatus?.connected?"Continue Stripe setup →":"Set up secure Stripe payouts →"}</button></>}
+          <p className="dispatch-help">Stripe tax-form availability depends on WashMate enabling Connect tax reporting and 1099 delivery in its Stripe Dashboard. WashMate will confirm tax information and filing status before final approval.</p>
+        </section>
+        <section className="dispatch-group"><h3>4. Tax information confirmation</h3>
+          <p className="dispatch-help">Stripe securely collects the identity and tax information needed for platform reporting. WashMate does not collect or store your Social Security number, W-9, or bank details. After Stripe setup is ready, submit this step so WashMate can confirm the tax paperwork status in Stripe before approval.</p>
+          {app.contractor_paperwork_status==="verified"?<p className="dispatch-workload-ok">Tax paperwork verified by WashMate.</p>:app.contractor_paperwork_status==="submitted"?<p className="dispatch-help">Submitted for WashMate tax-information verification.</p>:stripeStatus?.status==="ready"?<button className="button button-light" type="button" disabled={busy} onClick={()=>void submitPaperwork()}>Submit tax information for WashMate review</button>:<p className="dispatch-help">Finish Stripe identity and payout setup first. This step unlocks after Stripe confirms your account is ready.</p>}
         </section>
         <section className="dispatch-group"><h3>5. Final WashMate approval</h3><p className="dispatch-help">A WashMate administrator verifies your screening, video, quiz, and contractor paperwork. Only after approval will your account be granted access to claim nearby orders.</p>{app.training_quiz_passed_at&&app.contractor_paperwork_status==="verified"?<p className="dispatch-workload-ok">Your onboarding requirements are complete and awaiting final review.</p>:null}</section>
         {result?<p className="dispatch-notice" role="status">{result.passed?"Passed":`Score: ${result.score}/5`}</p>:null}
