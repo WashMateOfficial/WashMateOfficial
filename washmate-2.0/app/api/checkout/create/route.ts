@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   let stage = "request_received";
   const fail = (message: string, status = 400) => {
     // Deliberately log only operational metadata: never log customer, address, notes,
-    // Stripe secrets, checkout URLs, or raw provider error messages.
+    // Square secrets, checkout URLs, or raw provider error messages.
     console.error(JSON.stringify({ event: "washmate_checkout_failed", requestId, stage, failureCode: `${stage}_${status}`, status }));
     return NextResponse.json({ error: message, requestId }, { status });
   };
