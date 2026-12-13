@@ -59,7 +59,7 @@ export default async function AdminDispatchPage() {
 
   return (
     <main className="booking-page">
-      <nav className="nav wrap"><Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link><div className="dispatch-nav-links"><Link className="booking-back" href="/admin/receipts">Private receipt archive</Link><Link className="booking-back" href="/account">My account</Link></div></nav>
+      <nav className="nav wrap"><Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link><div className="dispatch-nav-links"><Link className="booking-back" href="/admin/support">Customer service inbox</Link><Link className="booking-back" href="/admin/receipts">Private receipt archive</Link><Link className="booking-back" href="/account">My account</Link></div></nav>
       <section className="booking-page-intro wrap"><span className="eyebrow"><span className="eyebrow-dot" /> WASHMATE OPERATIONS</span><h1>Pickup <em>dispatch.</em></h1><p>Every paid pickup request is recorded here and made available to eligible washers in their nearby dispatch board.</p></section>
       <section className="dispatch-content wrap">
         <div className="dispatch-panel">
