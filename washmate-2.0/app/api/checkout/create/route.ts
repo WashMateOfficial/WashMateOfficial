@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { captureServerAnalyticsEvent } from "@/lib/posthog-server";
 
 export const runtime = "nodejs";
 const US_STATE_CODES: Record<string, string> = {
@@ -42,6 +43,8 @@ function configuredServiceAreaCounties(): Set<string> {
 
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
+  const analyticsSessionHeader = request.headers.get("x-posthog-session-id")?.trim() ?? "";
+  const analyticsSessionId = /^[A-Za-z0-9_-]{8,128}$/.test(analyticsSessionHeader) ? analyticsSessionHeader : undefined;
   let stage = "request_received";
   const fail = (message: string, status = 400) => {
     // Deliberately log only operational metadata: never log customer, address, notes,
@@ -207,6 +210,12 @@ export async function POST(request: Request) {
     try {
       session = await stripe.checkout.sessions.create({
       mode: "payment", customer_email: contact.email, billing_address_collection: "required",
+      metadata: {
+        order_id: order.order_id,
+        payment_id: order.payment_id,
+        customer_id: user.id,
+        posthog_session_id: analyticsSessionId ?? "",
+      },
       custom_text: { submit: { message: "After payment, choose your preferred and second-choice two-hour pickup windows from dates within the next 7 days (Central Time). One-time bookings cannot be scheduled farther ahead; ongoing future pickups require a recurring plan (weekly, every two weeks, or monthly). Recurring plans are not yet enabled—contact WashMate if you need help with a future date." } },
       expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
       automatic_tax: { enabled: true }, phone_number_collection: { enabled: true },
@@ -233,6 +242,13 @@ export async function POST(request: Request) {
       await releaseCreatedOrder();
       return fail("Stripe did not return a checkout link. Please try again.", 502);
     }
+    await captureServerAnalyticsEvent("checkout_started", user.id, {
+      $insert_id: "washmate-checkout-" + session.id,
+      $session_id: analyticsSessionId,
+      service_type: serviceType,
+      bag_count: bagCount,
+      app_environment: process.env.NEXT_PUBLIC_APP_ENV ?? "unknown",
+    });
     return NextResponse.json({ url: session.url, orderNumber: order.order_number });
   } catch (error) {
     // Keep raw provider/DB errors out of logs; the error class is enough to correlate
