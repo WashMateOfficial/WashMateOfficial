@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { FormEvent, useState } from "react";
 
 export function RefundActions({ id, status }: { id: string; status: string }) {
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,7 @@ export function TicketReply({ id }: { id: string }) {
   const [internal, setInternal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  async function submit(event: React.FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setNotice("");
     try {
       const response = await fetch(`/api/admin/support/${id}/reply`, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message,status,internal})});
