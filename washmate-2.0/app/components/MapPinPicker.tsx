@@ -51,7 +51,7 @@ export default function MapPinPicker({ address, initialPosition, onPinChange }: 
   const mapRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
   const onChangeRef = useRef(onPinChange);
-  const lastAddressRef = useRef(address.trim());
+  const lastAddressRef = useRef("");
   const [status, setStatus] = useState("Finding this address on the map…");
   const [ready, setReady] = useState(false);
 
@@ -74,6 +74,7 @@ export default function MapPinPicker({ address, initialPosition, onPinChange }: 
         const marker = L.marker([start.lat, start.lon], { draggable: true }).addTo(map);
         mapRef.current = map;
         markerRef.current = marker;
+        if (initialPosition) lastAddressRef.current = address.trim();
         const update = async (lat: number, lon: number) => {
           marker.setLatLng([lat, lon]);
           onChangeRef.current({ lat, lon });
@@ -103,19 +104,8 @@ export default function MapPinPicker({ address, initialPosition, onPinChange }: 
         setReady(true);
         if (initialPosition) {
           setStatus("Drag the pin or tap the map to adjust the pickup location.");
-        } else if (address.trim()) {
-          const params = new URLSearchParams({ q: address, countrycode: "us", limit: "1" });
-          const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`);
-          const data = response.ok ? await response.json() : null;
-          const coords = data?.features?.[0]?.geometry?.coordinates;
-          if (coords && !cancelled) {
-            map.setView([coords[1], coords[0]], 17);
-            marker.setLatLng([coords[1], coords[0]]);
-            onChangeRef.current({ lat: coords[1], lon: coords[0] });
-            setStatus("Drag the pin or tap the map to fine-tune this location.");
-          } else {
-            setStatus("We couldn't locate this address automatically. Move the map and place the pin as close as possible.");
-          }
+        } else {
+          setStatus(address.trim() ? "Finding this pickup address…" : "Move the map and tap to choose your pickup location.");
         }
         window.setTimeout(() => map.invalidateSize(), 100);
       } catch {
