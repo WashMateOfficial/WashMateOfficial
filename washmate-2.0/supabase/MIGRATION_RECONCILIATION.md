@@ -27,3 +27,11 @@ Do not replay these migrations or create guessed historical replacements against
 - Keep `payments_order_id_idx`; remove the identical `payments_order_idx`.
 
 This migration is committed to the repair branch for review. It has not been applied to the connected database.
+
+
+## Deployment follow-up (2026-12-13)
+
+- Render preview build for commit `00cc3ca479a389e686afe6605d0e3f7c151312b1` completed successfully and is live.
+- A follow-up React effect dependency cleanup is in commit `6ace38b9d96fa6b404e9574f98bc3ba38ca9240d`; GitHub web validation passed for that commit.
+- Confirm the Render service deploys the latest branch commit before treating the map dependency cleanup as present in the hosted preview.
+- The preview build reported two npm audit findings (one moderate, one high). Review the exact dependency advisories and apply compatible, non-breaking upgrades before production release; do not use `npm audit fix --force` without compatibility review.
