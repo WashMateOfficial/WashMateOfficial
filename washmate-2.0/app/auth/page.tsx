@@ -8,7 +8,7 @@ import { trackAnalyticsEvent } from "../../lib/analytics";
 
 export default function AuthPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,6 +20,7 @@ export default function AuthPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("mode") === "signup") setMode("signup");
+    if (params.get("mode") === "forgot") setMode("forgot");
     const requestedNext = params.get("next");
     if (requestedNext && requestedNext.startsWith("/") && !requestedNext.startsWith("//")) setNextPath(requestedNext);
     if (params.get("confirmed") === "1") setMessage("Email confirmed. You can sign in now.");
@@ -32,7 +33,13 @@ export default function AuthPage() {
     setMessage("");
     try {
       const supabase = createClient();
-      if (mode === "signup") {
+      if (mode === "forgot") {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/auth/callback?next=/auth/reset`,
+        });
+        if (resetError) throw resetError;
+        setMessage("If an account exists for that email, Supabase will send a secure password-reset link. Check your inbox and spam folder.");
+      } else if (mode === "signup") {
         const { data, error: authError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -72,8 +79,8 @@ export default function AuthPage() {
       </nav>
       <section className="booking-page-intro wrap">
         <span className="eyebrow"><span className="eyebrow-dot" /> YOUR WASHMATE ACCOUNT</span>
-        <h1>{mode === "signup" ? <>A fresh start<br /><em>starts here.</em></> : <>Welcome<br /><em>back.</em></>}</h1>
-        <p>Sign in to continue, or create an account to get started with WashMate.</p>
+        <h1>{mode === "signup" ? <>A fresh start<br /><em>starts here.</em></> : mode === "forgot" ? <>Let’s get you<br /><em>back in.</em></> : <>Welcome<br /><em>back.</em></> }</h1>
+        <p>{mode === "forgot" ? "Enter the email address on your account and we’ll send a secure reset link." : "Sign in to continue, or create an account to get started with WashMate."}</p>
       </section>
       <section className="wrap" style={{ maxWidth: 620, paddingBottom: 100 }}>
         <div className="customer-form" style={{ background: "#fff", borderRadius: 24, padding: "clamp(24px, 5vw, 48px)", boxShadow: "0 18px 60px rgba(27,45,37,.08)" }}>
@@ -84,10 +91,12 @@ export default function AuthPage() {
           <form onSubmit={submit}>
             {mode === "signup" && <label className="form-field"><span>FULL NAME *</span><input autoComplete="name" value={name} onChange={e => setName(e.target.value)} required placeholder="Your full name" /></label>}
             <label className="form-field"><span>EMAIL ADDRESS *</span><input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@example.com" /></label>
-            <label className="form-field"><span>PASSWORD *</span><input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} value={password} onChange={e => setPassword(e.target.value)} required placeholder="At least 8 characters" /></label>
+            {mode !== "forgot" && <label className="form-field"><span>PASSWORD *</span><input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} value={password} onChange={e => setPassword(e.target.value)} required placeholder="At least 8 characters" /></label>}
+            {mode === "signin" && <button type="button" className="booking-back" onClick={() => {setMode("forgot");setError("");setMessage("");}}>Forgot password?</button>}
+            {mode === "forgot" && <button type="button" className="booking-back" onClick={() => {setMode("signin");setError("");setMessage("");}}>Back to sign in</button>}
             {error && <p role="alert" style={{ color: "#a12c25", margin: "16px 0" }}>{error}</p>}
             {message && <p role="status" style={{ color: "#24634b", margin: "16px 0" }}>{message}</p>}
-            <button className="button button-dark form-submit" type="submit" disabled={busy} style={{ marginTop: 22, width: "100%" }}>{busy ? "Please wait…" : mode === "signup" ? "Create my account" : "Sign in"} <span>→</span></button>
+            <button className="button button-dark form-submit" type="submit" disabled={busy} style={{ marginTop: 22, width: "100%" }}>{busy ? "Please wait…" : mode === "signup" ? "Create my account" : mode === "forgot" ? "Send reset link" : "Sign in"} <span>→</span></button>
           </form>
           <p style={{ color: "#69756d", fontSize: 13, lineHeight: 1.6, marginTop: 22 }}>New accounts start with customer access. Provider and administrator permissions are assigned through a trusted review process, never by choosing a role here.</p>
         </div>
