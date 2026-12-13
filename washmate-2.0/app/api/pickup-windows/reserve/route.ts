@@ -43,6 +43,27 @@ export async function POST(request: Request) {
       const status = /filled|available time|already started/i.test(message) ? 409 : 400;
       return NextResponse.json({ error: message }, { status });
     }
+
+    // Keep the structured receipt records in sync with the pickup time selected
+    // after payment. Receipt-record update failures do not undo a confirmed slot.
+    const { data: order } = await admin.from("orders")
+      .select("requested_pickup_window_start,requested_pickup_window_end")
+      .eq("id", orderId).eq("customer_id", user.id).maybeSingle();
+    if (order) {
+      for (const table of ["customer_receipts", "washmate_receipts"] as const) {
+        const { data: receipt } = await admin.from(table).select("receipt_snapshot").eq("order_id", orderId).maybeSingle();
+        if (receipt?.receipt_snapshot && typeof receipt.receipt_snapshot === "object") {
+          await admin.from(table).update({
+            receipt_snapshot: {
+              ...(receipt.receipt_snapshot as Record<string, unknown>),
+              pickupWindowStart: order.requested_pickup_window_start,
+              pickupWindowEnd: order.requested_pickup_window_end,
+              pickupWindowStatus: "confirmed",
+            },
+          }).eq("order_id", orderId);
+        }
+      }
+    }
     return NextResponse.json({ reservation: data, orderNumber: session.metadata?.order_number ?? null });
   } catch (error) {
     console.error("WashMate paid pickup scheduling failed", {
