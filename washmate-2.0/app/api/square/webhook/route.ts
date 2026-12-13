@@ -275,6 +275,7 @@ export async function POST(request: Request) {
             const { error: paymentUpdateError } = await admin.from("payments").update({
               status: "succeeded",
               amount_cents: paidAmount,
+              tax_cents: taxAmount,
               square_payment_id: squarePayment.id,
               updated_at: now,
             }).eq("id", localPayment.id).eq("payment_provider", "square");
