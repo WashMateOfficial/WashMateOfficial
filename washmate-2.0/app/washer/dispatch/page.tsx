@@ -20,6 +20,7 @@ type ClaimedOrder = {
   pickup_window_start: string | null;
   pickup_window_end: string | null;
   estimated_weight_lbs: number | null;
+  status: string;
 };
 type Workload = {
   current_lbs: number;
@@ -63,9 +64,9 @@ export default function WasherDispatchPage() {
     const [availableResult, claimedResult] = await Promise.all([
       supabase.rpc("available_pickup_orders"),
       supabase.from("orders")
-        .select("id,order_number,pickup_address,pickup_window_start,pickup_window_end,estimated_weight_lbs")
+        .select("id,order_number,pickup_address,pickup_window_start,pickup_window_end,estimated_weight_lbs,status")
         .eq("provider_id", id)
-        .eq("status", "pickup_scheduled")
+        .in("status", ["pickup_scheduled","picked_up","processing","ready","out_for_delivery"])
         .order("pickup_window_start", { ascending: true }),
     ]);
     if (availableResult.error) setNotice(availableResult.error.message);
@@ -211,11 +212,11 @@ export default function WasherDispatchPage() {
               <p className="dispatch-footnote">A route can include up to five orders, all within your permitted radius and within five miles of the first pickup. Claims are atomic: if an order has already been taken, the entire claim is rejected.</p>
             </div>
             <div className="dispatch-panel">
-              <div className="dispatch-panel-heading"><div><span className="mini-label">YOUR PICKUP COMMITMENTS</span><h2>Scheduled pickups</h2></div><span className="dispatch-count">{claimed.length} active</span></div>
+              <div className="dispatch-panel-heading"><div><span className="mini-label">YOUR PICKUP COMMITMENTS</span><h2>Active workload commitments</h2></div><span className="dispatch-count">{claimed.length} active</span></div>
               {claimed.length ? claimed.map((order) => (
                 <article className="dispatch-claimed-order" key={order.id}>
-                  <div><strong>WashMate #{order.order_number}</strong><p>{addressLabel(order.pickup_address)}</p><small>{order.pickup_window_start ? new Date(order.pickup_window_start).toLocaleString() : "Window pending"} – {order.pickup_window_end ? new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""}</small></div>
-                  <button className="button button-light" type="button" disabled={busy} onClick={() => void markPickedUp(order.id)}>Mark picked up</button>
+                  <div><strong>WashMate #{order.order_number} · {order.status.replaceAll("_"," ")}</strong><p>{addressLabel(order.pickup_address)}</p><small>{order.estimated_weight_lbs ?? "Weight pending"} lb · {order.pickup_window_start ? new Date(order.pickup_window_start).toLocaleString() : "Window pending"} – {order.pickup_window_end ? new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""}</small></div>
+                  {order.status === "pickup_scheduled" ? <button className="button button-light" type="button" disabled={busy} onClick={() => void markPickedUp(order.id)}>Mark picked up</button> : null}
                 </article>
               )) : <p className="dispatch-empty">You do not have any scheduled pickups right now.</p>}
             </div>
