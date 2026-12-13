@@ -39,7 +39,10 @@ export async function GET(request: Request) {
     return NextResponse.json({
       paymentStatus: session.payment_status,
       orderStatus: order?.status ?? "awaiting_record",
-      orderNumber: order?.order_number ?? session.metadata.order_number ?? null,\n      pickupWindowStart: order?.requested_pickup_window_start ?? null,\n      pickupWindowEnd: order?.requested_pickup_window_end ?? null,\n      pickupWindowStatus,
+      orderNumber: order?.order_number ?? session.metadata.order_number ?? null,
+      pickupWindowStart: order?.requested_pickup_window_start ?? null,
+      pickupWindowEnd: order?.requested_pickup_window_end ?? null,
+      pickupWindowStatus,
       totalCents: order?.total_cents ?? session.amount_total ?? null,
       taxCents: order?.tax_cents ?? session.total_details?.amount_tax ?? 0,
       confirmed: session.payment_status === "paid" && order?.status === "placed",
