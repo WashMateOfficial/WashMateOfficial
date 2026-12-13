@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
 function dateValue(date: Date) {
@@ -17,7 +18,7 @@ export default function WorkloadOverrideForm() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setNotice("");
