@@ -106,15 +106,48 @@ export async function POST(request: Request) {
 
     stage = "address_verification";
     const fullAddress = [pickup.address, pickup.unit, pickup.city, pickup.state, pickup.zip, "USA"].filter(Boolean).join(", ");
-    const geocodeResponse = await fetch(`https://photon.komoot.io/api/?${new URLSearchParams({ q: fullAddress, countrycode: "us", limit: "1", lang: "en" })}`, { headers: { Accept: "application/json" }, cache: "no-store" });
-    if (!geocodeResponse.ok) return fail("We couldn't verify this pickup address right now. Please try again in a moment.", 503);
-    const geocodeData = await geocodeResponse.json();
-    const match = geocodeData.features?.[0];
-    const properties = match?.properties ?? {};
-    // Photon supplies a full state name; statecode is retained as a defensive fallback.
+    type GeocodeMatch = { properties?: Record<string, unknown>; geometry?: { coordinates?: number[] } };
+    let match: GeocodeMatch | null = null;
+    // Try Photon first, then Nominatim if the primary geocoder is unavailable.
+    // A timeout prevents the customer checkout from appearing to hang indefinitely.
+    try {
+      const photonResponse = await fetch(`https://photon.komoot.io/api/?${new URLSearchParams({ q: fullAddress, countrycode: "us", limit: "1", lang: "en" })}`, {
+        headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(8000),
+      });
+      if (photonResponse.ok) {
+        const photonData = await photonResponse.json();
+        match = photonData.features?.[0] ?? null;
+      }
+    } catch {
+      // Fall through to the independent backup geocoder.
+    }
+    if (!match) {
+      try {
+        const fallbackUrl = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: fullAddress, format: "jsonv2", addressdetails: "1", limit: "1", countrycodes: "us" })}`;
+        const fallbackResponse = await fetch(fallbackUrl, {
+          headers: { Accept: "application/json", "User-Agent": "WashMate/2.0 (washmate56@gmail.com)" },
+          cache: "no-store", signal: AbortSignal.timeout(8000),
+        });
+        if (fallbackResponse.ok) {
+          const fallbackResults = await fallbackResponse.json();
+          const fallback = Array.isArray(fallbackResults) ? fallbackResults[0] : null;
+          if (fallback?.address) {
+            match = {
+              properties: { state: fallback.address.state, county: fallback.address.county },
+              geometry: { coordinates: [Number(fallback.lon), Number(fallback.lat)] },
+            };
+          }
+        }
+      } catch {
+        // Both providers may be temporarily unreachable; return a clear retry message below.
+      }
+    }
+    if (!match) return fail("We couldn't verify this pickup address right now. Please try again in a moment.", 503);
+    const properties = match.properties ?? {};
+    // Geocoders supply a full state name; statecode is retained as a defensive fallback.
     const matchedState = normalizeUsState(properties.state ?? properties.statecode);
     pickup.county = String(properties.county ?? "").trim();
-    if (!match || matchedState !== pickup.stateCode || !pickup.county) return fail("We couldn't verify this U.S. pickup address. Please check the street, city, state, and ZIP code.");
+    if (matchedState !== pickup.stateCode || !pickup.county) return fail("We couldn't verify this U.S. pickup address. Please check the street, city, state, and ZIP code.");
 
     const normalizedCounty = pickup.county.toLowerCase().replace(/\s+county$/i, "").trim();
     const serviceAreaKey = `${pickup.stateCode}:${normalizedCounty}`;
