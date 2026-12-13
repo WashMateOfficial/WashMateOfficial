@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { createClient } from "../../../lib/supabase/client";
 
 type StripeStatus = { connected: boolean; status: "not_started" | "onboarding" | "review" | "ready" | "restricted"; detailsSubmitted?: boolean; payoutsEnabled?: boolean; transfersEnabled?: boolean };
+type QuizResult = { passed: boolean; locked?: boolean; score: number; attempts_remaining: number };
 
 type AppState = {
   screening_status: string;
@@ -30,7 +31,7 @@ export default function WasherTrainingPage() {
   const [answers,setAnswers] = useState<Record<string,string>>({});
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState("");
-  const [result,setResult] = useState<any>(null);
+  const [result,setResult] = useState<QuizResult|null>(null);
   const [stripeStatus,setStripeStatus] = useState<StripeStatus|null>(null);
   const videoUrl = process.env.NEXT_PUBLIC_WASHER_TRAINING_VIDEO_URL;
   const refresh = useCallback(async () => {
