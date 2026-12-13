@@ -112,11 +112,13 @@ export async function POST(request: Request) {
     const order = orderRows[0] as { order_id: string; payment_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
     // Mark this newly created payment as Stripe-owned before attaching its
     // Checkout Session. Historical Square payments remain unchanged.
-    const { error: providerUpdateError } = await admin.from("payments").update({
+    const { data: providerPayment, error: providerUpdateError } = await admin.from("payments").update({
       payment_provider: "stripe",
       updated_at: new Date().toISOString(),
-    }).eq("id", order.payment_id).eq("customer_id", user.id).eq("status", "pending");
-    if (providerUpdateError) return fail("We could not prepare your secure payment record. Please try again.", 500);
+    }).eq("id", order.payment_id).eq("customer_id", user.id).eq("status", "pending").select("id").maybeSingle();
+    if (providerUpdateError || !providerPayment) {
+      return fail("We could not prepare your secure payment record. Please try again.", 500);
+    }
 
     stage = "stripe_session_creation";
     const stripe = new Stripe(stripeSecretKey);
