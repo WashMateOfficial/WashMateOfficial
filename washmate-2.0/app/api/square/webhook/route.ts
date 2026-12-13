@@ -24,6 +24,8 @@ type LocalOrderReceipt = {
   pickup_address: Record<string, unknown> | null;
   booking_details: Record<string, unknown> | null;
   created_at: string;
+  requested_pickup_window_start?: string | null;
+  requested_pickup_window_end?: string | null;
 };
 
 function safeEqual(a: string, b: string) {
@@ -72,6 +74,8 @@ async function createReceipts(
     customerName,
     customerEmail: contact.email ?? "",
     pickupAddress,
+    pickupWindowStart: order.requested_pickup_window_start ?? null,
+    pickupWindowEnd: order.requested_pickup_window_end ?? null,
     serviceType: order.service_type ?? "wash-fold",
     estimatedBagCount: order.estimated_bag_count,
     estimatedWeightLbs: order.estimated_weight_lbs,
@@ -281,12 +285,28 @@ export async function POST(request: Request) {
             }).eq("id", localPayment.id).eq("payment_provider", "square");
             if (paymentUpdateError) throw paymentUpdateError;
             const { data: orderDataLocal, error: orderLookupError } = await admin.from("orders")
-              .select("order_number,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at")
+              .select("order_number,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at,requested_pickup_window_start,requested_pickup_window_end")
               .eq("id", localPayment.order_id).single();
             if (orderLookupError || !orderDataLocal) throw new Error("WashMate order was not found for the confirmed Square payment.");
             const localOrder = orderDataLocal as LocalOrderReceipt;
+            const { data: pickupHold, error: pickupHoldLookupError } = await admin.from("pickup_window_holds")
+              .select("id").eq("order_id", localPayment.order_id).maybeSingle();
+            if (pickupHoldLookupError) throw pickupHoldLookupError;
+            let pickupHoldStatus: string | null = null;
+            if (pickupHold) {
+              const { data: confirmedStatus, error: confirmHoldError } = await admin.rpc("wm_confirm_pickup_window_hold", {
+                p_order_id: localPayment.order_id,
+                p_customer_id: localPayment.customer_id,
+              });
+              if (confirmHoldError) throw confirmHoldError;
+              pickupHoldStatus = String(confirmedStatus ?? "");
+              if (pickupHoldStatus !== "confirmed" && pickupHoldStatus !== "manual_review") {
+                throw new Error("The pickup reservation could not be confirmed after Square payment.");
+              }
+            }
             const { error: orderUpdateError } = await admin.from("orders").update({
-              status: "placed", tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
+              status: pickupHold ? "placed" : "pending_payment",
+              tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
             }).eq("id", localPayment.order_id).eq("status", "pending_payment");
             if (orderUpdateError) throw orderUpdateError;
             await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
