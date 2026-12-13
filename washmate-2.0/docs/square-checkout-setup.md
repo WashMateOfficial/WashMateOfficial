@@ -26,7 +26,7 @@ Do not copy production credentials into preview. Square sandbox location IDs and
 3. Use a Sandbox location ID as `SQUARE_LOCATION_ID`.
 4. Set `SQUARE_ENVIRONMENT=sandbox`.
 5. Create a Sandbox webhook subscription with the notification URL:
-   `https://washmate-2-0-preview-tpt9.onrender.com/api/square/webhook`
+   `https://washmate-stripe-test.onrender.com/api/square/webhook`
 6. Subscribe to `payment.updated` and `refund.updated`; copy that subscription's signature key into `SQUARE_WEBHOOK_SIGNATURE_KEY`.
 7. Set `SQUARE_WEBHOOK_NOTIFICATION_URL` to that exact URL.
 8. Save the Render variables and deploy the preview service.
