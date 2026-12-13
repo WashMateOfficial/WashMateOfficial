@@ -90,14 +90,13 @@ export default function SchedulePickupPage() {
             <div className="service-choice-grid" style={{ marginTop: 10 }}>{windows.map((slot) => <label key={slot.start} className={selected === slot.start && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : .5 }}>
               <input type="radio" name="preferredPickupWindow" value={slot.start} checked={selected === slot.start} disabled={!slot.available} onChange={() => { setSelected(slot.start); if (selectedBackup === slot.start) setSelectedBackup(""); }} /><span className="choice-radio" /><span className="choice-label">{formatTime(slot.start)}–{formatTime(slot.end)} · {slot.available ? `${slot.remaining} spots left` : "Full or unavailable"}</span>
             </label>)}</div>
-          </div>
           <div style={{ marginTop: 22 }}>
             <strong>2. Second-choice pickup window</strong>
             <p style={{ color: "#69756d", fontSize: 12, margin: "6px 0 0" }}>Choose a different available window on the same date. We’ll use this as your backup if your preferred window needs manual review.</p>
             <div className="service-choice-grid" style={{ marginTop: 10 }}>{windows.filter((slot) => slot.start !== selected).map((slot) => <label key={slot.start} className={selectedBackup === slot.start && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : .5 }}>
               <input type="radio" name="backupPickupWindow" value={slot.start} checked={selectedBackup === slot.start} disabled={!slot.available} onChange={() => setSelectedBackup(slot.start)} /><span className="choice-radio" /><span className="choice-label">{formatTime(slot.start)}–{formatTime(slot.end)} · {slot.available ? `${slot.remaining} spots left` : "Full or unavailable"}</span>
             </label>)}</div>
-          </div>}
+          </div></div></>}
           {windows.length > 0 && windows.every((w) => !w.available) && <p>No times remain on this date. Choose another date; your payment remains recorded and you will not be charged again.</p>}
           {error && <p role="alert" style={{ color: "#8f3028", marginTop: 14 }}>{error}</p>}
           <button className="button button-dark" type="button" disabled={!selected || !selectedBackup || saving || loadingWindows} onClick={reservePickup} style={{ marginTop: 22 }}>{saving ? "Reserving pickup…" : "Confirm pickup time →"}</button>
