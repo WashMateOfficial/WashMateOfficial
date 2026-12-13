@@ -110,6 +110,14 @@ export async function POST(request: Request) {
     if (orderError || !orderRows?.length) return fail(orderError?.message ?? "We could not create your order. Please review your details.", 400);
 
     const order = orderRows[0] as { order_id: string; payment_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
+    // Mark this newly created payment as Stripe-owned before attaching its
+    // Checkout Session. Historical Square payments remain unchanged.
+    const { error: providerUpdateError } = await admin.from("payments").update({
+      payment_provider: "stripe",
+      updated_at: new Date().toISOString(),
+    }).eq("id", order.payment_id).eq("customer_id", user.id).eq("status", "pending");
+    if (providerUpdateError) return fail("We could not prepare your secure payment record. Please try again.", 500);
+
     stage = "stripe_session_creation";
     const stripe = new Stripe(stripeSecretKey);
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
