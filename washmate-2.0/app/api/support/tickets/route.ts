@@ -105,12 +105,33 @@ export async function POST(request: Request) {
       await admin.from("support_messages").insert({
         ticket_id: ticket.id, sender_type: "system",
         body: "Refund request received. It is pending human review. No refund has been issued.",
-        metadata: { refund_request_id: refund.id },
+        metadata: { refund_request_id: refundRequestId },
       });
+    }
+    let notificationSent = false;
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    const fromAddress = process.env.RESEND_FROM_EMAIL?.trim();
+    if (resendKey && fromAddress) {
+      try {
+        const notification = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: fromAddress,
+            to: [process.env.WASHMATE_SUPPORT_EMAIL?.trim() || "washmate56@gmail.com"],
+            subject: `WashMate support ticket #${ticket.ticket_number}: ${subject}`,
+            text: `Ticket #${ticket.ticket_number}\\nCategory: ${category}\\nCustomer: ${name} <${email}>\\nOrder: ${orderReference || "Not supplied"}\\n\\n${message}\\n\\nReview in the WashMate admin support inbox.`,
+          }),
+        });
+        notificationSent = notification.ok;
+        if (!notification.ok) console.error("WashMate support notification email was not accepted", notification.status);
+      } catch (notificationError) {
+        console.error("WashMate support notification email failed", notificationError);
+      }
     }
     return NextResponse.json({
       success: true, ticketNumber: ticket.ticket_number, ticketId: ticket.id,
-      refundRequestId, message: category === "refund"
+      refundRequestId, notificationSent, message: category === "refund"
         ? "Your request is saved for WashMate staff review. No refund is issued until an authorized staff member approves it and separately processes it."
         : "Your message has been saved as a WashMate support ticket.",
     }, { status: 201 });
