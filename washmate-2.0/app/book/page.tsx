@@ -31,7 +31,6 @@ export default function BookingPage() {
   const [checkoutError, setCheckoutError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
-  const [windowsError, setWindowsError] = useState("");
 
 
   useEffect(() => {
