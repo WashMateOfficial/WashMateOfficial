@@ -1,83 +1,66 @@
-"use client";
-
-import { useMemo, useState } from "react";
-import { trackAnalyticsEvent } from "../lib/analytics";
-
-const services = [
-  { id: "wash-fold", name: "Wash & Fold", detail: "Everyday laundry, washed, dried, and neatly folded.", price: "Quote before booking", icon: "✳" },
-  { id: "bulky", name: "Bedding & Bulky", detail: "Freshen up comforters, blankets, and larger items.", price: "Custom quote", icon: "⌂" },
-  { id: "special", name: "Special Care", detail: "Extra attention for the pieces that need it.", price: "Custom quote", icon: "♡" },
-];
+import Link from "next/link";
 
 export default function Home() {
-  const [selected, setSelected] = useState("wash-fold");
-  const [zip, setZip] = useState("");
-    const selectedService = useMemo(() => services.find((service) => service.id === selected)!, [selected]);
-
   return (
-    <main>
+    <main className="booking-page" style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <nav className="nav wrap">
-        <a className="brand" href="#" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></a>
-        <div className="nav-links"><a href="#how">How it works</a><a href="#services">Services</a><a href="#providers">For providers</a><a href="/auth">Sign in</a></div>
-        <a className="nav-cta" href="/book">Get started <span>↗</span></a>
+        <Link className="brand" href="/" aria-label="WashMate home">
+          <span className="brand-mark">w</span><span>WashMate</span>
+        </Link>
+        <Link className="booking-back" href="/auth">Already have an account? Sign in</Link>
       </nav>
 
-      <section className="hero wrap">
-        <div className="hero-copy">
-          <div className="eyebrow"><span className="eyebrow-dot" /> LAUNDRY DAY, MADE LIGHTER</div>
-          <h1>More living.<br /><em>Less laundry.</em></h1>
-          <p className="hero-lede">Create an account from anywhere in the U.S. When local washer coverage is active, you can book pickup and delivery in your area.</p>
-          <div className="hero-actions"><a className="button button-dark" href="/auth?mode=signup&next=%2Fbook">Create customer account <span>→</span></a><a className="text-link" href="/auth">Already have an account? Sign in</a></div>
-          <div className="trust-row"><span className="avatar-stack"><i>J</i><i>M</i><i>A</i></span><span>Making laundry day feel lighter, one load at a time.</span></div>
+      <section className="wrap" style={{ flex: 1, width: "min(100% - 36px, 960px)", display: "flex", flexDirection: "column", justifyContent: "center", padding: "56px 0 90px" }}>
+        <div style={{ textAlign: "center", marginBottom: 42 }}>
+          <span className="eyebrow" style={{ justifyContent: "center" }}><span className="eyebrow-dot" /> LAUNDRY DAY, MADE LIGHTER</span>
+          <h1 style={{ fontSize: "clamp(48px, 7vw, 76px)", margin: "22px 0 16px" }}>Welcome to<br /><em>WashMate.</em></h1>
+          <p style={{ color: "var(--muted)", maxWidth: 520, margin: "0 auto", lineHeight: 1.8, fontSize: 15 }}>
+            Choose how you’d like to use WashMate to get started.
+          </p>
         </div>
-        <div className="hero-art" aria-label="Illustration of a fresh laundry basket">
-          <div className="sun-shape" />
-          <div className="spark spark-one">✳</div><div className="spark spark-two">✦</div>
-          <div className="towel towel-back" /><div className="towel towel-mid" /><div className="towel towel-front" />
-          <div className="basket"><div className="basket-rim" /><div className="basket-body"><span /><span /><span /><span /><span /><span /><span /></div></div>
-          <div className="art-note"><span>✦</span><div><strong>Fresh start</strong><small>Right at your doorstep</small></div></div>
+
+        <div className="service-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 18 }}>
+          <Link className="service-card" href="/auth?mode=signup&next=%2Fbook" style={{ minHeight: 260, padding: "clamp(24px, 4vw, 38px)", textDecoration: "none" }}>
+            <span className="service-icon" aria-hidden="true">⌂</span>
+            <span className="service-title" style={{ fontSize: 22 }}>Customer Portal</span>
+            <span className="service-detail" style={{ fontSize: 13, maxWidth: 340 }}>
+              Create or access your customer account, save your details, get a laundry estimate, and arrange pickup.
+            </span>
+            <span className="service-bottom" style={{ width: "100%" }}>
+              <strong>Continue as a customer</strong><span className="circle-arrow">↗</span>
+            </span>
+          </Link>
+
+          <Link className="service-card" href="/auth?mode=signup&next=%2Fwashers" style={{ minHeight: 260, padding: "clamp(24px, 4vw, 38px)", textDecoration: "none" }}>
+            <span className="service-icon" aria-hidden="true">✳</span>
+            <span className="service-title" style={{ fontSize: 22 }}>Washer Portal</span>
+            <span className="service-detail" style={{ fontSize: 13, maxWidth: 340 }}>
+              Apply to join the WashMate washer network and access provider tools after approval.
+            </span>
+            <span className="service-bottom" style={{ width: "100%" }}>
+              <strong>Continue as a washer</strong><span className="circle-arrow">↗</span>
+            </span>
+          </Link>
         </div>
+
+        <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 11, lineHeight: 1.7, margin: "24px auto 0", maxWidth: 580 }}>
+          Customer bookings are available in active service areas. Washer access is reviewed separately and is not granted automatically by creating an account.
+        </p>
       </section>
 
-      <section className="section wrap" id="get-started">
-        <div className="section-heading"><div><span className="mini-label">GET STARTED WITH WASHMATE</span><h2>How would you like<br /><em>to use WashMate?</em></h2></div><p>Create a WashMate account anywhere in the U.S. Actual pickup and delivery bookings open market by market as local washer coverage becomes available.</p></div>
-        <div className="service-grid">
-          <a className="service-card" href="/auth?mode=signup&next=%2Fbook" style={{ textDecoration: "none" }}>
-            <span className="service-icon">⌂</span><span className="service-title">I&apos;m a Customer</span><span className="service-detail">Create your account first, then book laundry pickup, choose a time, and track your orders.</span><span className="service-bottom"><strong>Customer sign up</strong><span className="circle-arrow">↗</span></span>
-          </a>
-          <a className="service-card" href="/auth?mode=signup&next=%2Fwashers" style={{ textDecoration: "none" }}>
-            <span className="service-icon">✳</span><span className="service-title">I&apos;m a Washer</span><span className="service-detail">Create a secure login, submit your washer application, and complete review and screening before approval.</span><span className="service-bottom"><strong>Washer application</strong><span className="circle-arrow">↗</span></span>
-          </a>
+      <footer className="footer">
+        <div className="wrap footer-inner">
+          <Link className="brand brand-footer" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link>
+          <span>Made for a lighter laundry day.</span>
+          <Link href="/help">Customer help</Link>
+          <span>© {new Date().getFullYear()} WashMate</span>
         </div>
-        <p className="selection-note"><span className="selection-check">✓</span><span>Washer sign-up does not automatically grant provider access. Every washer application is reviewed separately.</span></p>
-      </section>
-
-      <section className="booking-strip" id="book">
-        <div className="wrap booking-inner">
-          <div><span className="mini-label">LET’S GET STARTED</span><h2>What can we take off your list?</h2></div>
-          <form className="booking-controls" action="/auth" method="get" onSubmit={() => trackAnalyticsEvent("service_area_check_started", { source: "homepage" })}>
-            <input type="hidden" name="mode" value="signup" />
-            <input type="hidden" name="next" value={`/book?zip=${zip}`} />
-            <label className="zip-field"><span>YOUR ZIP CODE</span><input name="zip" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{5}" maxLength={5} required placeholder="Enter 5-digit ZIP" value={zip} onChange={(event) => setZip(event.target.value.replace(/\D/g, "").slice(0, 5))} /></label>
-            <button className="button button-light" type="submit" disabled={zip.length !== 5}>Find my service <span>→</span></button>
-          </form>
-          <p className="booking-note">{zip.length === 5 ? "ZIP entered. Continue to create your account; we’ll confirm booking availability for your area." : "Create your account from anywhere in the U.S. Booking opens when local washer coverage is active."}</p>
-        </div>
-      </section>
-
-      <section className="section wrap" id="services">
-        <div className="section-heading"><div><span className="mini-label">A FRESH TAKE ON THE EVERYDAY</span><h2>Laundry care that<br /><em>fits your life.</em></h2></div><p>Choose what you need. We’ll help connect you with a local laundry pro who can take it from here.</p></div>
-        <div className="service-grid">
-          {services.map((service) => <button className={selected === service.id ? "service-card selected" : "service-card"} key={service.id} onClick={() => { setSelected(service.id); trackAnalyticsEvent("service_interest_selected", { service_type: service.id }); }}><span className="service-icon">{service.icon}</span><span className="service-title">{service.name}</span><span className="service-detail">{service.detail}</span><span className="service-bottom"><strong>{service.price}</strong><span className="circle-arrow">↗</span></span></button>)}
-        </div>
-        <div className="selection-note"><span className="selection-check">✓</span><span><strong>{selectedService.name}</strong> selected. Final services, availability, and pricing will be confirmed before launch.</span></div><a className="button button-dark service-continue" href={`/book?service=${selected}`}>Continue with {selectedService.name} <span>→</span></a>
-      </section>
-
-      <section className="how-section" id="how"><div className="wrap how-inner"><div><span className="mini-label">SIMPLE AS 1, 2, 3</span><h2>Time back in<br /><em>your hands.</em></h2></div><div className="steps"><article><b>01</b><div><h3>Tell us what you need</h3><p>Choose your laundry service and preferred pickup window.</p></div></article><article><b>02</b><div><h3>Your local pro takes it from here</h3><p>We connect your order with an eligible laundry provider.</p></div></article><article><b>03</b><div><h3>Enjoy the fresh start</h3><p>Follow your order and get your laundry back, fresh and ready.</p></div></article></div></div></section>
-
-      <section className="provider-section wrap" id="providers"><div className="provider-card"><div><span className="mini-label">FOR LOCAL LAUNDRY PROS</span><h2>Good at laundry?<br /><em>Grow with us.</em></h2><p>Meet new customers, choose the work that fits your schedule, and build your local laundry business.</p><a className="button button-dark" href="/washers">Apply as a washer <span>→</span></a></div><div className="provider-graphic"><span className="provider-circle">wm</span><span className="provider-star">✳</span><span className="provider-caption">LOCAL PEOPLE.<br />FRESH POSSIBILITIES.</span></div></div></section>
-
-      <footer className="footer"><div className="wrap footer-inner"><a className="brand brand-footer" href="#"><span className="brand-mark">w</span><span>WashMate</span></a><span>Made for a lighter laundry day.</span><a href="/help">Customer help & complaints</a><span>© {new Date().getFullYear()} WashMate</span></div></footer>
+      </footer>
+      <style jsx>{`
+        @media (max-width: 640px) {
+          .service-grid { grid-template-columns: 1fr !important; }
+        }
+      `}</style>
     </main>
   );
 }
