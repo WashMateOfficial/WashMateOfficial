@@ -71,6 +71,10 @@ export default function BookingPage() {
       setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
       return;
     }
+    if (includesBedding || includesComforter) {
+      setCheckoutError("Bedding, bulky items, and comforters need a custom quote. Please contact WashMate before booking.");
+      return;
+    }
     const form = event.currentTarget;
     const data = new FormData(form);
     setCheckoutLoading(true);
