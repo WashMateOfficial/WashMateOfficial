@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "../../lib/supabase/server";
+import { createAdminClient } from "../../lib/supabase/admin";
 import CustomerNotifications from "../components/CustomerNotifications";
 
 export default async function AccountPage() {
@@ -18,7 +19,8 @@ export default async function AccountPage() {
     .select("id,order_number,status,pickup_window_start,pickup_window_end")
     .eq("customer_id", user.id).in("status", ["pending_payment","placed","pickup_scheduled","picked_up","processing","ready","out_for_delivery","delivered"])
     .order("created_at", { ascending: false }).limit(10);
-  const { data: paidPayments } = await supabase.from("payments")
+  const admin = createAdminClient();
+  const { data: paidPayments } = await admin.from("payments")
     .select("order_id,stripe_checkout_session_id")
     .eq("customer_id", user.id).eq("status", "succeeded");
   const paidSessionByOrder = new Map((paidPayments ?? []).map((payment) => [payment.order_id, payment.stripe_checkout_session_id]));
