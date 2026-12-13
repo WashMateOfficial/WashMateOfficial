@@ -43,10 +43,10 @@ export default function Home() {
         <div className="section-heading"><div><span className="mini-label">GET STARTED WITH WASHMATE</span><h2>How would you like<br /><em>to use WashMate?</em></h2></div><p>Create a WashMate account anywhere in the U.S. Actual pickup and delivery bookings open market by market as local washer coverage becomes available.</p></div>
         <div className="service-grid">
           <a className="service-card" href="/auth?mode=signup&next=%2Fbook" style={{ textDecoration: "none" }}>
-            <span className="service-icon">⌂</span><span className="service-title">I'm a Customer</span><span className="service-detail">Create your account first, then book laundry pickup, choose a time, and track your orders.</span><span className="service-bottom"><strong>Customer sign up</strong><span className="circle-arrow">↗</span></span>
+            <span className="service-icon">⌂</span><span className="service-title">I&apos;m a Customer</span><span className="service-detail">Create your account first, then book laundry pickup, choose a time, and track your orders.</span><span className="service-bottom"><strong>Customer sign up</strong><span className="circle-arrow">↗</span></span>
           </a>
           <a className="service-card" href="/auth?mode=signup&next=%2Fwashers" style={{ textDecoration: "none" }}>
-            <span className="service-icon">✳</span><span className="service-title">I'm a Washer</span><span className="service-detail">Create a secure login, submit your washer application, and complete review and screening before approval.</span><span className="service-bottom"><strong>Washer application</strong><span className="circle-arrow">↗</span></span>
+            <span className="service-icon">✳</span><span className="service-title">I&apos;m a Washer</span><span className="service-detail">Create a secure login, submit your washer application, and complete review and screening before approval.</span><span className="service-bottom"><strong>Washer application</strong><span className="circle-arrow">↗</span></span>
           </a>
         </div>
         <p className="selection-note"><span className="selection-check">✓</span><span>Washer sign-up does not automatically grant provider access. Every washer application is reviewed separately.</span></p>
