@@ -26,7 +26,7 @@ Do not replay these migrations or create guessed historical replacements against
 - Keep `orders_customer_created_at_idx`; remove the identical `orders_customer_created_idx`.
 - Keep `payments_order_id_idx`; remove the identical `payments_order_idx`.
 
-This migration is committed to the repair branch for review. It has not been applied to the connected database.
+This migration was applied successfully to the connected database on 2026-12-13. The duplicate-index advisory cleared after the migration.
 
 
 ## Deployment follow-up (2026-12-13)
@@ -35,3 +35,14 @@ This migration is committed to the repair branch for review. It has not been app
 - A follow-up React effect dependency cleanup is in commit `6ace38b9d96fa6b404e9574f98bc3ba38ca9240d`; GitHub web validation passed for that commit.
 - Confirm the Render service deploys the latest branch commit before treating the map dependency cleanup as present in the hosted preview.
 - The preview build reported two npm audit findings (one moderate, one high). Review the exact dependency advisories and apply compatible, non-breaking upgrades before production release; do not use `npm audit fix --force` without compatibility review.
+
+
+## Checkout RPC hardening (2026-12-13)
+
+The forward migration `20261213053000_washmate_lock_checkout_rpcs_to_service_role.sql` was applied successfully. The old customer-callable checkout RPC signatures were dropped and replaced with service-role-only functions. The web server authenticates the customer using the anon-key client, then invokes these RPCs using the server-only `SUPABASE_SERVICE_ROLE_KEY` and passes the verified customer UUID. Both functions independently require the `service_role` JWT role, and grants were verified as `postgres` plus `service_role` only. This also prevents customers from bypassing the web server's geocoding/service-area verification by calling the public RPC directly.
+
+The Supabase security advisor no longer reports the two SECURITY DEFINER functions as callable by authenticated users. RLS-enabled payment/webhook/provider-account tables without client policies remain intentionally inaccessible to browser/mobile roles; server-side webhook operations use the service role.
+
+## Remaining security item
+
+Supabase Auth leaked-password protection remains disabled. Enable it in the Supabase Auth password/security settings before opening customer registration broadly.
