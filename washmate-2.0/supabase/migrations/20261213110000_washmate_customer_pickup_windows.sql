@@ -327,7 +327,7 @@ begin
     and o.pickup_latitude is not null and o.pickup_longitude is not null
     and public.distance_miles(v_lat, v_lon, o.pickup_latitude, o.pickup_longitude) <= v_radius
     and private.provider_can_handle_order(v_provider_id, o.id)
-    and (o.requested_pickup_window_start is null or (p_window_start >= o.requested_pickup_window_start and p_window_start + interval '1 hour' <= o.requested_pickup_window_end));
+    and (o.requested_pickup_window_start is null or (exists (select 1 from public.pickup_window_holds h where h.order_id=o.id and h.status='confirmed') and p_window_start >= o.requested_pickup_window_start and p_window_start + interval '1 hour' <= o.requested_pickup_window_end));
   if v_count <> cardinality(p_order_ids) then
     raise exception 'One or more orders are unavailable, outside your service radius, or require a larger washer';
   end if;
@@ -348,7 +348,7 @@ begin
     pickup_window_start = p_window_start, pickup_window_end = p_window_start + interval '1 hour',
     updated_at = now()
   where o.id = any(p_order_ids) and o.provider_id is null and o.status = 'placed'
-    and (o.requested_pickup_window_start is null or (p_window_start >= o.requested_pickup_window_start and p_window_start + interval '1 hour' <= o.requested_pickup_window_end));
+    and (o.requested_pickup_window_start is null or (exists (select 1 from public.pickup_window_holds h where h.order_id=o.id and h.status='confirmed') and p_window_start >= o.requested_pickup_window_start and p_window_start + interval '1 hour' <= o.requested_pickup_window_end));
   get diagnostics v_updated = row_count;
   if v_updated <> cardinality(p_order_ids) then raise exception 'Could not claim every selected order; please refresh dispatch'; end if;
   return v_batch_id;
