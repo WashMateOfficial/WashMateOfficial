@@ -142,7 +142,7 @@ export async function POST(request: Request) {
           stripe_customer_id: typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id,
           stripe_subscription_id: subscription.id,
           status: subscription.status,
-          current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
+          current_period_end: null,
           trial_end: subscription.trial_end ? new Date(subscription.trial_end * 1000).toISOString() : null,
           cancel_at_period_end: subscription.cancel_at_period_end,
           discount_percent: 10,
