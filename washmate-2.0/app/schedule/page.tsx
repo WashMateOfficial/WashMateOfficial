@@ -14,7 +14,7 @@ function formatTime(value: string) {
   return `${hour % 12 || 12}:${minute} ${hour >= 12 ? "PM" : "AM"}`;
 }
 export default function SchedulePickupPage() {
-  const [sessionId, setSessionId] = useState("");
+  const [paymentId, setPaymentId] = useState("");
   const [payment, setPayment] = useState<PaymentStatus | null>(null);
   const [checkingPayment, setCheckingPayment] = useState(true);
   const [date, setDate] = useState(centralDateString);
@@ -27,15 +27,15 @@ export default function SchedulePickupPage() {
   const [error, setError] = useState("");
   const [reserved, setReserved] = useState(false);
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("session_id") ?? "";
-    setSessionId(id);
-    if (!id) { setPayment({ error: "We could not find the completed checkout session. Open your WashMate account or contact support." }); setCheckingPayment(false); return; }
+    const id = new URLSearchParams(window.location.search).get("payment_id") ?? "";
+    setPaymentId(id);
+    if (!id) { setPayment({ error: "We could not find the completed Square payment. Open your WashMate account or contact support." }); setCheckingPayment(false); return; }
     let active = true;
     const verify = async () => {
       let latest: PaymentStatus | null = null;
       for (let attempt = 0; attempt < 12 && active; attempt += 1) {
         try {
-          const response = await fetch(`/api/checkout/status?session_id=${encodeURIComponent(id)}`, { cache: "no-store" });
+          const response = await fetch(`/api/checkout/status?payment_id=${encodeURIComponent(id)}`, { cache: "no-store" });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Payment status is unavailable.");
           latest = data as PaymentStatus;
@@ -59,13 +59,13 @@ export default function SchedulePickupPage() {
     return () => { active = false; };
   }, [date, payment?.confirmed, payment?.pickupWindowStart, reserved]);
   async function reservePickup() {
-    if (!sessionId || !selected || saving) return;
+    if (!paymentId || !selected || saving) return;
     setSaving(true); setError("");
     try {
-      const response = await fetch("/api/pickup-windows/reserve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId, pickupDate: date, windowStart: selected, backupWindowStart: selectedBackup }) });
+      const response = await fetch("/api/pickup-windows/reserve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId, pickupDate: date, windowStart: selected, backupWindowStart: selectedBackup }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "That pickup time could not be reserved.");
-      const statusResponse = await fetch(`/api/checkout/status?session_id=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
+      const statusResponse = await fetch(`/api/checkout/status?payment_id=${encodeURIComponent(paymentId)}`, { cache: "no-store" });
       const statusData = await statusResponse.json();
       if (!statusResponse.ok) throw new Error(statusData.error || "Pickup was reserved, but its confirmation could not be loaded. Refresh this page.");
       setPayment(statusData as PaymentStatus);
@@ -79,7 +79,7 @@ export default function SchedulePickupPage() {
     <section className="wrap" style={{ maxWidth: 720, padding: "56px 20px 100px" }}><div style={{ background: "#fff", borderRadius: 24, padding: "clamp(24px, 5vw, 44px)", boxShadow: "0 18px 60px rgba(27,45,37,.08)" }}>
       <span className="mini-label">PAYMENT VERIFIED · PICKUP SCHEDULING</span>
       <h1 style={{ margin: "14px 0", fontSize: "clamp(32px, 6vw, 48px)" }}>{checkingPayment ? "Verifying your payment…" : reserved || existingLabel ? "Your pickup is scheduled." : payment?.confirmed ? "Choose your pickup windows." : "Payment confirmation pending"}</h1>
-      {checkingPayment ? <p>We’re confirming your payment with Stripe. Keep this page open for a moment.</p> :
+      {checkingPayment ? <p>We’re confirming your payment with Square. Keep this page open for a moment.</p> :
         !payment?.confirmed ? <><p>{payment?.error || "We could not verify a completed payment yet. Please do not pay again."}</p><p>Check your WashMate account or contact washmate56@gmail.com with your checkout details.</p></> :
         existingLabel || reserved ? <><p>Your pickup window is confirmed. Your order is now ready for WashMate dispatch.</p>{existingLabel && <p><strong>Preferred:</strong> {existingLabel}</p>}{payment?.backupPickupOption?.windowStart && <p><strong>Second choice:</strong> {payment.backupPickupOption.pickupDate} · {formatTime(payment.backupPickupOption.windowStart)}–{formatTime(payment.backupPickupOption.windowEnd ?? "")} CT</p>}<p>Order reference: #{payment.orderNumber ?? "—"}</p><p>A confirmation will also be available in your WashMate account.</p></> :
         <><p>Thank you for your payment. Choose your preferred pickup window and a different backup window within the next 7 days. All times are Central Time. For service farther in the future, recurring service plans will be required.</p>
