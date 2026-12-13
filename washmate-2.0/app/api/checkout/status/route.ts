@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "This checkout session does not belong to your account." }, { status: 403 });
     }
     const { data: order, error: orderError } = await supabase.from("orders")
-      .select("order_number,status,total_cents,tax_cents,requested_pickup_window_start,requested_pickup_window_end")
+      .select("order_number,status,total_cents,tax_cents,requested_pickup_window_start,requested_pickup_window_end,booking_details")
       .eq("id", session.metadata.order_id)
       .eq("customer_id", user.id)
       .maybeSingle();
@@ -58,6 +58,7 @@ export async function GET(request: Request) {
       taxCents: order?.tax_cents ?? session.total_details?.amount_tax ?? 0,
       confirmed: session.payment_status === "paid" && (awaitingPickupScheduling || (order?.status === "placed" && pickupWindowStatus !== "manual_review")),
       manualReview: pickupWindowStatus === "manual_review",
+      backupPickupOption: (order?.booking_details as Record<string, unknown> | null)?.backupPickupOption ?? null,
     });
   } catch (error) {
     console.error("WashMate checkout status lookup failed", error);
