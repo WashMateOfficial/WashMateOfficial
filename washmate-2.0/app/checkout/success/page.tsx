@@ -27,6 +27,7 @@ export default function CheckoutSuccessPage() {
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Payment status is unavailable.");
           lastResult = data as PaymentResult;
+          if (lastResult.confirmed && !lastResult.pickupWindowStart) { window.location.replace(`/schedule?session_id=${encodeURIComponent(sessionId)}`); return; }
           if (lastResult.confirmed || lastResult.manualReview) break;
         } catch (error) {
           lastError = error instanceof Error ? error.message : "Payment status is unavailable.";

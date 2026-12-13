@@ -36,16 +36,18 @@ export async function GET(request: Request) {
       if (holdError) throw holdError;
       pickupWindowStatus = hold?.status ?? null;
     }
+    const awaitingPickupScheduling = session.payment_status === "paid" && order?.status === "pending_payment" && !order?.requested_pickup_window_start;
+    const effectiveOrderStatus = awaitingPickupScheduling ? "awaiting_pickup_scheduling" : order?.status ?? "awaiting_record";
     return NextResponse.json({
       paymentStatus: session.payment_status,
-      orderStatus: order?.status ?? "awaiting_record",
+      orderStatus: effectiveOrderStatus,
       orderNumber: order?.order_number ?? session.metadata.order_number ?? null,
       pickupWindowStart: order?.requested_pickup_window_start ?? null,
       pickupWindowEnd: order?.requested_pickup_window_end ?? null,
       pickupWindowStatus,
       totalCents: order?.total_cents ?? session.amount_total ?? null,
       taxCents: order?.tax_cents ?? session.total_details?.amount_tax ?? 0,
-      confirmed: session.payment_status === "paid" && order?.status === "placed" && pickupWindowStatus !== "manual_review",
+      confirmed: session.payment_status === "paid" && (awaitingPickupScheduling || (order?.status === "placed" && pickupWindowStatus !== "manual_review")),
       manualReview: pickupWindowStatus === "manual_review",
     });
   } catch (error) {

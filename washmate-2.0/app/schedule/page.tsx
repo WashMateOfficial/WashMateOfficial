@@ -1,0 +1,97 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+type WindowOption = { start: string; end: string; remaining: number; available: boolean };
+type PaymentStatus = { paymentStatus?: string; orderStatus?: string; confirmed?: boolean; pickupWindowStart?: string | null; pickupWindowEnd?: string | null; orderNumber?: string | number | null; error?: string };
+function centralDateString() {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+function formatTime(value: string) {
+  const [hourText, minute] = value.slice(0, 5).split(":");
+  const hour = Number(hourText);
+  return `${hour % 12 || 12}:${minute} ${hour >= 12 ? "PM" : "AM"}`;
+}
+export default function SchedulePickupPage() {
+  const [sessionId, setSessionId] = useState("");
+  const [payment, setPayment] = useState<PaymentStatus | null>(null);
+  const [checkingPayment, setCheckingPayment] = useState(true);
+  const [date, setDate] = useState(centralDateString);
+  const [windows, setWindows] = useState<WindowOption[]>([]);
+  const [selected, setSelected] = useState("");
+  const [loadingWindows, setLoadingWindows] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [reserved, setReserved] = useState(false);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("session_id") ?? "";
+    setSessionId(id);
+    if (!id) { setPayment({ error: "We could not find the completed checkout session. Open your WashMate account or contact support." }); setCheckingPayment(false); return; }
+    let active = true;
+    const verify = async () => {
+      let latest: PaymentStatus | null = null;
+      for (let attempt = 0; attempt < 12 && active; attempt += 1) {
+        try {
+          const response = await fetch(`/api/checkout/status?session_id=${encodeURIComponent(id)}`, { cache: "no-store" });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Payment status is unavailable.");
+          latest = data as PaymentStatus;
+          if (latest.paymentStatus === "paid" && ["placed", "awaiting_pickup_scheduling"].includes(latest.orderStatus ?? "")) break;
+        } catch (e) { latest = { error: e instanceof Error ? e.message : "Payment status is unavailable." }; }
+        if (attempt < 11) await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      }
+      if (active) { setPayment(latest ?? { error: "We could not verify this payment." }); setCheckingPayment(false); if (latest?.pickupWindowStart) setReserved(true); }
+    };
+    void verify();
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!payment?.confirmed || payment.pickupWindowStart || reserved) return;
+    let active = true;
+    setLoadingWindows(true); setAvailabilityError(""); setSelected("");
+    fetch(`/api/pickup-windows?date=${encodeURIComponent(date)}`, { cache: "no-store" })
+      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Pickup availability is unavailable."); if (active) setWindows(data.windows ?? []); })
+      .catch((e) => { if (active) { setWindows([]); setAvailabilityError(e instanceof Error ? e.message : "Pickup availability is unavailable."); } })
+      .finally(() => { if (active) setLoadingWindows(false); });
+    return () => { active = false; };
+  }, [date, payment?.confirmed, payment?.pickupWindowStart, reserved]);
+  async function reservePickup() {
+    if (!sessionId || !selected || saving) return;
+    setSaving(true); setError("");
+    try {
+      const response = await fetch("/api/pickup-windows/reserve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId, pickupDate: date, windowStart: selected }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "That pickup time could not be reserved.");
+      const statusResponse = await fetch(`/api/checkout/status?session_id=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
+      const statusData = await statusResponse.json();
+      if (!statusResponse.ok) throw new Error(statusData.error || "Pickup was reserved, but its confirmation could not be loaded. Refresh this page.");
+      setPayment(statusData as PaymentStatus);
+      setReserved(true);
+    } catch (e) { setError(e instanceof Error ? e.message : "That pickup time could not be reserved."); setSelected(""); }
+    finally { setSaving(false); }
+  }
+  const existingLabel = payment?.pickupWindowStart ? new Date(payment.pickupWindowStart).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }) + " – " + new Date(payment.pickupWindowEnd ?? payment.pickupWindowStart).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT" : null;
+  return <main className="booking-page">
+    <nav className="nav wrap"><Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link><Link className="booking-back" href="/account">My account</Link></nav>
+    <section className="wrap" style={{ maxWidth: 720, padding: "56px 20px 100px" }}><div style={{ background: "#fff", borderRadius: 24, padding: "clamp(24px, 5vw, 44px)", boxShadow: "0 18px 60px rgba(27,45,37,.08)" }}>
+      <span className="mini-label">PAYMENT VERIFIED · PICKUP SCHEDULING</span>
+      <h1 style={{ margin: "14px 0", fontSize: "clamp(32px, 6vw, 48px)" }}>{checkingPayment ? "Verifying your payment…" : reserved || existingLabel ? "Your pickup is scheduled." : payment?.confirmed ? "Choose your pickup time." : "Payment confirmation pending"}</h1>
+      {checkingPayment ? <p>We’re confirming your payment with Stripe. Keep this page open for a moment.</p> :
+        !payment?.confirmed ? <><p>{payment?.error || "We could not verify a completed payment yet. Please do not pay again."}</p><p>Check your WashMate account or contact washmate56@gmail.com with your checkout details.</p></> :
+        existingLabel || reserved ? <><p>Your pickup window is confirmed. Your order is now ready for WashMate dispatch.</p>{existingLabel && <p><strong>{existingLabel}</strong></p>}<p>Order reference: #{payment.orderNumber ?? "—"}</p><p>A confirmation will also be available in your WashMate account.</p></> :
+        <><p>Thank you for your payment. Your order is paid; now choose an available two-hour pickup window. All times are Central Time.</p>
+          <label className="form-field" style={{ maxWidth: 280, marginTop: 22 }}><span>PICKUP DATE</span><input type="date" value={date} min={centralDateString()} onChange={(e) => setDate(e.target.value)} /></label>
+          {loadingWindows ? <p role="status">Checking available times…</p> : availabilityError ? <p role="alert">{availabilityError}</p> :
+            <div className="service-choice-grid" style={{ marginTop: 14 }}>{windows.map((slot) => <label key={slot.start} className={selected === slot.start && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : .5 }}>
+              <input type="radio" name="pickupWindow" value={slot.start} checked={selected === slot.start} disabled={!slot.available} onChange={() => setSelected(slot.start)} /><span className="choice-radio" /><span className="choice-label">{formatTime(slot.start)}–{formatTime(slot.end)} · {slot.available ? `${slot.remaining} spots left` : "Full or unavailable"}</span>
+            </label>)}</div>}
+          {windows.length > 0 && windows.every((w) => !w.available) && <p>No times remain on this date. Choose another date; your payment remains recorded and you will not be charged again.</p>}
+          {error && <p role="alert" style={{ color: "#8f3028", marginTop: 14 }}>{error}</p>}
+          <button className="button button-dark" type="button" disabled={!selected || saving || loadingWindows} onClick={reservePickup} style={{ marginTop: 22 }}>{saving ? "Reserving pickup…" : "Confirm pickup time →"}</button>
+        </>}
+      <div style={{ marginTop: 28 }}><Link className="button button-light" href="/account">Go to my account</Link></div>
+    </div></section>
+  </main>;
+}
