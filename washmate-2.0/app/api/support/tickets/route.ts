@@ -63,13 +63,15 @@ export async function POST(request: Request) {
       }
     }
 
-    let payment: { id: string; amount_cents: number; status: string; stripe_payment_intent_id: string | null } | null = null;
+    let payment: { id: string; amount_cents: number; status: string; payment_provider: string; stripe_payment_intent_id: string | null; square_payment_id: string | null } | null = null;
     if (category === "refund" && order) {
-      const result = await admin.from("payments").select("id,amount_cents,status,stripe_payment_intent_id")
+      const result = await admin.from("payments").select("id,amount_cents,status,payment_provider,stripe_payment_intent_id,square_payment_id")
         .eq("order_id", order.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (result.error) throw result.error;
       payment = result.data;
-      if (!payment || !["succeeded","partially_refunded"].includes(payment.status) || !payment.stripe_payment_intent_id) {
+      if (!payment || !["succeeded","partially_refunded"].includes(payment.status) ||
+          (payment.payment_provider === "stripe" && !payment.stripe_payment_intent_id) ||
+          (payment.payment_provider === "square" && !payment.square_payment_id)) {
         return NextResponse.json({ error: "We could not verify a refundable online payment for that order. Your support message can still be sent as a general billing question." }, { status: 409 });
       }
     }
