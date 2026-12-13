@@ -26,6 +26,11 @@ export default function ContactPage() {
         body:JSON.stringify({category,name,email,subject:subject || `WashMate ${category} request`,orderNumber,requestedAmount,message}),
       });
       const data = await response.json();
+      if(!response.ok && data.ticketNumber) {
+        setSuccess({ticketNumber:data.ticketNumber,message:data.error ?? "Your support ticket was saved for staff review."});
+        setMessage("");
+        return;
+      }
       if(!response.ok) throw new Error(data.error ?? "We could not save your support request.");
       setSuccess({ticketNumber:data.ticketNumber,message:data.message});
       setSubject("");setOrderNumber("");setRequestedAmount("");setMessage("");
