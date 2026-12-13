@@ -38,9 +38,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       !["succeeded", "partially_refunded"].includes(payment.status)) {
     return NextResponse.json({ error: "The original Square payment could not be verified. No refund was issued." }, { status: 409 });
   }
+  const { data: paymentRefunds, error: refundTotalsError } = await admin.from("refund_requests")
+    .select("id,requested_amount_cents,status").eq("payment_id", refund.payment_id);
+  if (refundTotalsError) return NextResponse.json({ error: "Could not verify previous refunds. No refund was issued." }, { status: 500 });
+  const reservedCents = (paymentRefunds ?? []).reduce((sum, row) =>
+    row.id !== refund.id && ["succeeded", "processing", "approved"].includes(row.status)
+      ? sum + Number(row.requested_amount_cents) : sum, 0);
+  const remainingCents = Number(payment.amount_cents) - reservedCents;
   if (!Number.isSafeInteger(refund.requested_amount_cents) || refund.requested_amount_cents <= 0 ||
-      refund.requested_amount_cents > payment.amount_cents) {
-    return NextResponse.json({ error: "The requested refund amount is invalid for this payment." }, { status: 400 });
+      refund.requested_amount_cents > remainingCents) {
+    return NextResponse.json({ error: "The requested refund amount exceeds the remaining refundable balance." }, { status: 400 });
   }
 
   const { data: locked, error: lockError } = await admin.from("refund_requests").update({
