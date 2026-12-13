@@ -47,6 +47,11 @@ export default async function AdminDispatchPage() {
     ? await admin.from("profiles").select("id,full_name,phone").in("id", providerIds)
     : { data: [] as { id: string; full_name: string | null; phone: string | null }[] };
   const providers = new Map((providerProfiles ?? []).map(provider => [provider.id, provider]));
+  const orderIds = orders.map(order => order.id);
+  const { data: paymentRows } = orderIds.length
+    ? await admin.from("payments").select("order_id,status,amount_cents").in("order_id", orderIds)
+    : { data: [] as { order_id: string; status: string; amount_cents: number }[] };
+  const payments = new Map((paymentRows ?? []).map(payment => [payment.order_id, payment]));
 
   const unassigned = orders.filter(order => order.status === "placed" && !order.provider_id).length;
   const scheduled = orders.filter(order => order.status === "pickup_scheduled").length;
@@ -74,7 +79,7 @@ export default async function AdminDispatchPage() {
                 <strong>WashMate #{order.order_number} · {order.status.replaceAll("_"," ")}</strong>
                 <p>{addressLabel(order.pickup_address)}</p>
                 <small>{[contact.firstName,contact.lastName].filter(Boolean).join(" ")} · {String(contact.phone ?? "")} · {String(contact.email ?? "")}</small>
-                <small>{order.estimated_bag_count ?? "—"} bags · {order.estimated_weight_lbs ?? "—"} estimated lb · {money(order.total_cents)} paid/authorized</small>
+                <small>{order.estimated_bag_count ?? "—"} bags · {order.estimated_weight_lbs ?? "—"} estimated lb · {money(payments.get(order.id)?.amount_cents ?? order.total_cents)} · Payment: {payments.get(order.id)?.status ?? "not recorded"}</small>
                 <small>{provider ? `Washer: ${provider.full_name ?? provider.id}${provider.phone ? ` · ${provider.phone}` : ""}` : order.status === "placed" ? "Dispatch: available to eligible nearby washers" : "Washer not assigned"}</small>
                 {order.pickup_window_start ? <small>Pickup window: {new Date(order.pickup_window_start).toLocaleString()} – {order.pickup_window_end ? new Date(order.pickup_window_end).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}) : ""}</small> : null}
                 <small>Requested {new Date(order.created_at).toLocaleString()}</small>
