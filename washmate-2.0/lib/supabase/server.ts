@@ -37,7 +37,7 @@ export async function createClient() {
  */
 export async function createRequestClient(request: Request) {
   const authorization = request.headers.get("authorization") ?? "";
-  const token = authorization.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim();
+  const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
 
   if (token) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
