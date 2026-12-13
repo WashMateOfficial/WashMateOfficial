@@ -32,9 +32,9 @@ This migration was applied successfully to the connected database on 2026-12-13.
 ## Deployment follow-up (2026-12-13)
 
 - Render preview build for commit `00cc3ca479a389e686afe6605d0e3f7c151312b1` completed successfully and is live.
-- A follow-up React effect dependency cleanup is in commit `6ace38b9d96fa6b404e9574f98bc3ba38ca9240d`; GitHub web validation passed for that commit.
-- Confirm the Render service deploys the latest branch commit before treating the map dependency cleanup as present in the hosted preview.
-- The preview build reported two npm audit findings (one moderate, one high). Review the exact dependency advisories and apply compatible, non-breaking upgrades before production release; do not use `npm audit fix --force` without compatibility review.
+- The latest source branch commit at this note's revision is `1ff07b62e8749682c91dbb326457b5dc8e89609b`; it includes the map effect cleanup, preview test-mode-only Stripe guard, special-load checkout guard, and dependency audit enforcement.
+- `next` is pinned to the patched 15.5.29 release and npm overrides `postcss` to `^8.5.35`. The npm audit step reported zero vulnerabilities after the override; the workflow now fails on moderate-or-higher advisories.
+- Render still reports commit `00cc3ca479a389e686afe6605d0e3f7c151312b1` as live. The latest source changes must be deployed and the Render commit rechecked before treating the preview as current.
 
 
 ## Checkout RPC hardening (2026-12-13)
