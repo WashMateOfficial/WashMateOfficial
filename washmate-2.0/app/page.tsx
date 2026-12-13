@@ -55,7 +55,9 @@ export default function Home() {
       <section className="booking-strip" id="book">
         <div className="wrap booking-inner">
           <div><span className="mini-label">LET’S GET STARTED</span><h2>What can we take off your list?</h2></div>
-          <form className="booking-controls" action="/book" method="get" onSubmit={() => trackAnalyticsEvent("service_area_check_started", { source: "homepage" })}>
+          <form className="booking-controls" action="/auth" method="get" onSubmit={() => trackAnalyticsEvent("service_area_check_started", { source: "homepage" })}>
+            <input type="hidden" name="mode" value="signup" />
+            <input type="hidden" name="next" value={`/book?zip=${zip}`} />
             <label className="zip-field"><span>YOUR ZIP CODE</span><input name="zip" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{5}" maxLength={5} required placeholder="Enter 5-digit ZIP" value={zip} onChange={(event) => setZip(event.target.value.replace(/\D/g, "").slice(0, 5))} /></label>
             <button className="button button-light" type="submit" disabled={zip.length !== 5}>Find my service <span>→</span></button>
           </form>
