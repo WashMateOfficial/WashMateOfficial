@@ -118,7 +118,8 @@ export async function POST(request: Request) {
       const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
       const customerId = session.metadata?.washmate_customer_id ?? session.client_reference_id;
       if (!subscriptionId || !customerId) throw new Error("Membership checkout is missing its WashMate customer or subscription reference.");
-      const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+      const subscriptionResponse = await stripe.subscriptions.retrieve(subscriptionId);
+      const subscription = subscriptionResponse.data;
       const stripeCustomerId = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
       const { error: membershipError } = await admin.from("customer_memberships").upsert({
         customer_id: customerId,
