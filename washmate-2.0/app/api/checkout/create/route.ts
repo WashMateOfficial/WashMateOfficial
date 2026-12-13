@@ -52,6 +52,9 @@ export async function POST(request: Request) {
     const serviceType = String(body.serviceType ?? "");
     const bagCount = Number(body.bagCount);
     const bagFill = String(body.bagFill ?? "");
+    const pickupDate = String(body.pickupDate ?? "");
+    const pickupWindowStart = String(body.pickupWindowStart ?? "");
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(pickupDate) || !["08:00", "10:00", "12:00", "14:00", "16:00"].includes(pickupWindowStart)) return fail("Choose a valid pickup date and available two-hour window.");
     if (!Number.isInteger(bagCount) || bagCount < 1 || bagCount > 20) return fail("Choose between 1 and 20 bags.");
     if (!["wash-fold", "mixed"].includes(serviceType)) return fail("This laundry type needs a custom quote before payment.");
     if (Boolean(body.includesBedding) || Boolean(body.includesComforter)) return fail("Bedding, bulky items, and comforters require a custom quote before payment. Please contact WashMate.");
@@ -98,7 +101,7 @@ export async function POST(request: Request) {
     stage = "order_creation";
     const [lon, lat] = match.geometry?.coordinates ?? [];
     const validCoordinates = Number.isFinite(lat) && Number.isFinite(lon) && lat >= 35 && lat <= 42 && lon >= -97 && lon <= -93;
-    const { data: orderRows, error: orderError } = await admin.rpc("wm_create_checkout_order", {
+    const { data: orderRows, error: orderError } = await admin.rpc("wm_create_checkout_order_with_pickup", {
       p_customer_id: user.id,
       p_service_type: serviceType, p_bag_count: bagCount, p_bag_fill: bagFill, p_contact: contact,
       p_pickup_address: pickup, p_estimated_latitude: validCoordinates ? lat : null,
@@ -106,6 +109,7 @@ export async function POST(request: Request) {
       p_pickup_notes: String(body.pickupNotes ?? "").slice(0, 2000),
       p_laundry_notes: String(body.laundryNotes ?? "").slice(0, 2000),
       p_includes_bedding: Boolean(body.includesBedding), p_includes_comforter: Boolean(body.includesComforter),
+      p_pickup_date: pickupDate, p_window_start: pickupWindowStart,
     });
     if (orderError || !orderRows?.length) return fail(orderError?.message ?? "We could not create your order. Please review your details.", 400);
 
