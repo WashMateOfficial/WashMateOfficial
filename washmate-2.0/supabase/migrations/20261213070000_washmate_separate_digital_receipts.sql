@@ -4,7 +4,7 @@ create sequence if not exists public.washmate_receipt_number_seq start 100001;
 
 create table if not exists public.customer_receipts (
   id uuid primary key default gen_random_uuid(),
-  receipt_number bigint not null unique,
+  receipt_number bigint not null unique default nextval('public.washmate_receipt_number_seq'),
   order_id uuid not null unique references public.orders(id),
   payment_id uuid not null unique references public.payments(id),
   customer_id uuid not null references public.profiles(id),
