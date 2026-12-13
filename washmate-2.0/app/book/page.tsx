@@ -98,7 +98,11 @@ export default function BookingPage() {
       setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
       return;
     }
-    if (!pickupDate || !pickupWindow) {\n      setCheckoutError("Choose an available pickup date and two-hour window before continuing to secure checkout.");\n      return;\n    }\n    if (!pickupDate || !pickupWindow) {
+    if (!pickupDate || !pickupWindow) {
+      setCheckoutError("Choose an available pickup date and two-hour window before continuing to secure checkout.");
+      return;
+    }
+    if (!pickupDate || !pickupWindow) {
       setCheckoutError("Choose an available pickup date and two-hour window before continuing to secure checkout.");
       return;
     }
