@@ -51,6 +51,23 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       status: nextStatus, stripe_refund_id: stripeRefund.id, updated_at: new Date().toISOString(),
     }).eq("id", refund.id);
     if (updateError) throw updateError;
+    if (nextStatus === "succeeded") {
+      const { data: completedRefunds, error: completedError } = await admin.from("refund_requests")
+        .select("requested_amount_cents").eq("payment_id", refund.payment_id).eq("status", "succeeded");
+      if (completedError) throw completedError;
+      const refundedTotal = (completedRefunds ?? []).reduce((sum, row) => sum + row.requested_amount_cents, 0);
+      const paymentStatus = refundedTotal >= payment.amount_cents ? "refunded" : "partially_refunded";
+      const { error: paymentStatusError } = await admin.from("payments").update({
+        status: paymentStatus, updated_at: new Date().toISOString(),
+      }).eq("id", refund.payment_id);
+      if (paymentStatusError) throw paymentStatusError;
+      if (paymentStatus === "refunded") {
+        const { error: orderStatusError } = await admin.from("orders").update({
+          status: "refunded", updated_at: new Date().toISOString(),
+        }).eq("id", refund.order_id).neq("status", "refunded");
+        if (orderStatusError) throw orderStatusError;
+      }
+    }
     await admin.from("support_messages").insert({
       ticket_id: refund.ticket_id, sender_type: "system",
       body: nextStatus === "succeeded" ? "WashMate issued the approved refund. Stripe confirmed it succeeded." : "WashMate submitted the approved refund to Stripe. It is processing and has not yet been confirmed complete.",
