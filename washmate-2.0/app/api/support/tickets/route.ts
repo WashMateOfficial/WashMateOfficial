@@ -72,13 +72,6 @@ export async function POST(request: Request) {
       if (!payment || !["succeeded","partially_refunded"].includes(payment.status) || !payment.stripe_payment_intent_id) {
         return NextResponse.json({ error: "We could not verify a refundable online payment for that order. Your support message can still be sent as a general billing question." }, { status: 409 });
       }
-      const reserved = await admin.from("refund_requests").select("requested_amount_cents")
-        .eq("payment_id", payment.id).in("status", ["pending_review","approved","processing","succeeded"]);
-      if (reserved.error) throw reserved.error;
-      const alreadyRequested = (reserved.data ?? []).reduce((sum, row) => sum + row.requested_amount_cents, 0);
-      if (Number(requestedAmount) > payment.amount_cents - alreadyRequested) {
-        return NextResponse.json({ error: "The requested refund amount is higher than the remaining amount available for this payment." }, { status: 400 });
-      }
     }
 
     const priority = /injur|unsafe|harass|theft|damage|threat/i.test(message) ? "high" : "normal";
@@ -102,13 +95,13 @@ export async function POST(request: Request) {
 
     let refundRequestId: string | null = null;
     if (category === "refund" && order && payment) {
-      const { data: refund, error: refundError } = await admin.from("refund_requests").insert({
-        ticket_id: ticket.id, payment_id: payment.id, order_id: order.id,
-        customer_id: order.customer_id, requested_amount_cents: requestedAmount,
-        reason: message, status: "pending_review",
-      }).select("id").single();
-      if (refundError) throw refundError;
-      refundRequestId = refund.id;
+      const { data: reservedRefundId, error: refundError } = await admin.rpc("wm_reserve_refund_request", {
+        p_ticket_id: ticket.id, p_payment_id: payment.id, p_order_id: order.id,
+        p_customer_id: order.customer_id, p_requested_amount_cents: requestedAmount,
+        p_reason: message,
+      });
+      if (refundError || !reservedRefundId) throw refundError ?? new Error("Could not reserve the refund request.");
+      refundRequestId = reservedRefundId;
       await admin.from("support_messages").insert({
         ticket_id: ticket.id, sender_type: "system",
         body: "Refund request received. It is pending human review. No refund has been issued.",
