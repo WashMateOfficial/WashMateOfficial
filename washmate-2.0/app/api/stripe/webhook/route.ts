@@ -154,7 +154,8 @@ export async function POST(request: Request) {
           }
         }
         const { error: orderUpdateError } = await admin.from("orders").update({
-          status: "placed",
+          // Paid orders without a reserved pickup time remain out of dispatch.
+          status: pickupHold ? "placed" : "pending_payment",
           tax_cents: actualTax,
           total_cents: actualTotal,
           updated_at: now,
