@@ -25,6 +25,15 @@ function normalizeUsState(value: unknown): string {
   return US_STATE_CODES[state] ?? state;
 }
 
+function normalizePhoneForSquare(value: string): string | null {
+  const trimmed = value.trim();
+  if (/^\\+[1-9]\\d{7,14}$/.test(trimmed)) return trimmed;
+  const digits = trimmed.replace(/\\D/g, "");
+  if (digits.length === 10) return "+1" + digits;
+  if (digits.length === 11 && digits.startsWith("1")) return "+" + digits;
+  return null;
+}
+
 const DEFAULT_SERVICE_AREA_COUNTIES = [
   "MO:Bates","MO:Caldwell","MO:Cass","MO:Clay","MO:Clinton","MO:Jackson","MO:Lafayette","MO:Platte","MO:Ray",
   "KS:Johnson","KS:Leavenworth","KS:Linn","KS:Miami","KS:Wyandotte",
@@ -199,6 +208,7 @@ export async function POST(request: Request) {
     }
 
     const mobileReturn = body.platform === "mobile";
+    const squarePhone = normalizePhoneForSquare(contact.phone);
     const baseUrl = new URL(request.url).origin;
     const redirectUrl = new URL("/checkout/success", baseUrl);
     redirectUrl.searchParams.set("payment_id", order.payment_id);
@@ -244,7 +254,7 @@ export async function POST(request: Request) {
           },
           pre_populated_data: {
             buyer_email: contact.email,
-            buyer_phone_number: contact.phone,
+            ...(squarePhone ? { buyer_phone_number: squarePhone } : {}),
           },
           payment_note: "WashMate order #" + order.order_number,
         }),
