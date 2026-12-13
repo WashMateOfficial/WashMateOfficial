@@ -134,6 +134,25 @@ export async function POST(request: Request) {
           updated_at: now,
         }).eq("id", payment.id);
         if (paymentUpdateError) throw paymentUpdateError;
+        const { data: pickupHold, error: pickupHoldLookupError } = await admin.from("pickup_window_holds")
+          .select("id").eq("order_id", payment.order_id).maybeSingle();
+        if (pickupHoldLookupError) throw pickupHoldLookupError;
+        let pickupHoldStatus: string | null = null;
+        if (pickupHold) {
+          const { data: confirmedStatus, error: confirmHoldError } = await admin.rpc("wm_confirm_pickup_window_hold", {
+            p_order_id: payment.order_id,
+            p_customer_id: payment.customer_id,
+          });
+          if (confirmHoldError) throw confirmHoldError;
+          pickupHoldStatus = String(confirmedStatus ?? "");
+          if (pickupHoldStatus === "manual_review") {
+            // Payment is real, but the temporary reservation expired before Stripe's
+            // success webhook arrived. Keep it out of dispatch for manual resolution.
+            console.error("WashMate paid order requires pickup-window review", payment.order_id);
+          } else if (pickupHoldStatus !== "confirmed") {
+            throw new Error("Pickup window could not be confirmed after payment.");
+          }
+        }
         const { error: orderUpdateError } = await admin.from("orders").update({
           status: "placed",
           tax_cents: actualTax,
@@ -143,7 +162,7 @@ export async function POST(request: Request) {
         if (orderUpdateError) throw orderUpdateError;
 
         const { data: order, error: orderLookupError } = await admin.from("orders")
-          .select("order_number,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at")
+          .select("order_number,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at,requested_pickup_window_start,requested_pickup_window_end")
           .eq("id", payment.order_id).single();
         if (orderLookupError || !order) throw new Error("The paid WashMate order could not be loaded for receipt creation.");
 
@@ -256,6 +275,15 @@ export async function POST(request: Request) {
       const session = event.data.object as Stripe.Checkout.Session;
       // The payments.status constraint allows cancelled, not expired.
       const nextStatus = event.type === "checkout.session.expired" ? "cancelled" : "failed";
+      const { data: pendingPayment, error: paymentLookupError } = await admin.from("payments")
+        .select("order_id").eq("stripe_checkout_session_id", session.id).maybeSingle();
+      if (paymentLookupError) throw paymentLookupError;
+      if (pendingPayment?.order_id) {
+        const { error: releaseError } = await admin.rpc("wm_release_pickup_window_hold", {
+          p_order_id: pendingPayment.order_id,
+        });
+        if (releaseError) throw releaseError;
+      }
       const { error } = await admin.from("payments").update({ status: nextStatus, updated_at: new Date().toISOString() })
         .eq("stripe_checkout_session_id", session.id).eq("status", "pending");
       if (error) throw error;
