@@ -293,6 +293,12 @@ export async function POST(request: Request) {
       const { error } = await admin.from("payments").update({ status: nextStatus, updated_at: new Date().toISOString() })
         .eq("stripe_checkout_session_id", session.id).eq("status", "pending");
       if (error) throw error;
+      if (pendingPayment?.order_id) {
+        const { error: cancelOrderError } = await admin.from("orders")
+          .update({ status: "cancelled", updated_at: new Date().toISOString() })
+          .eq("id", pendingPayment.order_id).eq("status", "pending_payment");
+        if (cancelOrderError) throw cancelOrderError;
+      }
     }
 
     const { error: eventUpdateError } = await admin.from("payment_webhook_events").update({

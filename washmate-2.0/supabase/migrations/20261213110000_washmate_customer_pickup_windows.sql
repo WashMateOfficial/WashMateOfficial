@@ -222,6 +222,27 @@ grant execute on function public.wm_confirm_pickup_window_hold(uuid,uuid) to ser
 revoke all on function public.wm_release_pickup_window_hold(uuid) from public, anon, authenticated;
 grant execute on function public.wm_release_pickup_window_hold(uuid) to service_role;
 
+CREATE OR REPLACE FUNCTION private.order_has_confirmed_pickup_hold(p_order_id uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null or not private.provider_can_handle_order(auth.uid(), p_order_id) then
+    return false;
+  end if;
+  return exists (
+    select 1 from public.pickup_window_holds h
+    where h.order_id = p_order_id and h.status = 'confirmed'
+  );
+end;
+$function$;
+
+REVOKE ALL ON FUNCTION private.order_has_confirmed_pickup_hold(uuid) FROM public, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.order_has_confirmed_pickup_hold(uuid) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.available_pickup_orders()
  RETURNS TABLE(order_id uuid, order_number bigint, pickup_address jsonb, distance_from_washer_miles double precision, effective_radius_miles numeric, cluster_key text, created_at timestamp with time zone)
  LANGUAGE plpgsql
@@ -254,7 +275,7 @@ begin
   where o.provider_id is null and o.status = 'placed'
     and o.pickup_latitude is not null and o.pickup_longitude is not null
     and public.distance_miles(v_lat, v_lon, o.pickup_latitude, o.pickup_longitude) <= v_base
-    and (o.requested_pickup_window_start is null or exists (select 1 from public.pickup_window_holds h where h.order_id=o.id and h.status='confirmed'));
+    and (o.requested_pickup_window_start is null or private.order_has_confirmed_pickup_hold(o.id));
   v_radius := case when v_backlog >= v_threshold then v_expanded else v_base end;
 
   return query
@@ -267,7 +288,7 @@ begin
   where o.provider_id is null and o.status = 'placed'
     and o.pickup_latitude is not null and o.pickup_longitude is not null
     and public.distance_miles(v_lat, v_lon, o.pickup_latitude, o.pickup_longitude) <= v_radius
-    and (o.requested_pickup_window_start is null or exists (select 1 from public.pickup_window_holds h where h.order_id=o.id and h.status='confirmed'))
+    and (o.requested_pickup_window_start is null or private.order_has_confirmed_pickup_hold(o.id))
     and private.provider_can_handle_order(v_provider_id, o.id)
   order by 4, o.created_at;
 end;

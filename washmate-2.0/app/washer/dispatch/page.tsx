@@ -105,7 +105,7 @@ export default function WasherDispatchPage() {
     });
     if (error) setNotice(error.message);
     else {
-      setNotice("Pickup route claimed. Customers now have the one-hour pickup window.");
+      setNotice("Pickup route claimed. Customers now have a one-hour arrival window inside their requested two-hour window.");
       setSelected([]);
       await refresh(userId);
     }
@@ -134,7 +134,7 @@ export default function WasherDispatchPage() {
       <section className="booking-page-intro wrap">
         <span className="eyebrow"><span className="eyebrow-dot" /> WASHER DISPATCH</span>
         <h1>Nearby orders.<br /><em>Smarter routes.</em></h1>
-        <p>Claim a small group of nearby pickups and give every customer a clear one-hour arrival window.</p>
+        <p>Claim nearby pickups and confirm a one-hour arrival window inside each customer's requested two-hour pickup window.</p>
       </section>
       <section className="dispatch-content wrap">
         {loading ? <p className="dispatch-empty">Loading your washer dispatch…</p> : !isProvider ? (
@@ -157,8 +157,8 @@ export default function WasherDispatchPage() {
                 </section>
               )) : <p className="dispatch-empty">No eligible orders are currently available near your service address.</p>}
               <div className="dispatch-claim-row">
-                <label className="form-field"><span>ONE-HOUR PICKUP WINDOW START</span><input type="datetime-local" value={windowStart} min={localDateTimeValue(new Date(Date.now() + 60000))} onChange={(event) => setWindowStart(event.target.value)} /></label>
-                <div className="dispatch-window-note">Customer window ends one hour after this start time.</div>
+                <label className="form-field"><span>ONE-HOUR ARRIVAL WINDOW START</span><input type="datetime-local" value={windowStart} min={localDateTimeValue(new Date(Date.now() + 60000))} onChange={(event) => setWindowStart(event.target.value)} /></label>
+                <div className="dispatch-window-note">This one-hour arrival window must fit inside each customer's selected two-hour window.</div>
               </div>
               <button className="button button-dark dispatch-claim-button" type="button" onClick={() => void claimSelected()} disabled={busy || selected.length === 0 || !windowStart}>
                 {busy ? "Working…" : `Claim ${selected.length || ""} selected order${selected.length === 1 ? "" : "s"} →`}

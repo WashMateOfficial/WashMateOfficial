@@ -59,3 +59,14 @@ Supabase Auth leaked-password protection remains disabled. Enable it in the Supa
 - Customer receipt page: `/account/receipts`. Internal archive: `/admin/receipts`.
 
 The customer and internal receipt records are separate database tables and separate private storage buckets. Receipt generation is triggered only after Stripe reports a verified paid Checkout session.
+
+
+## Customer pickup-window scheduling (2026-12-13)
+
+- Added `20261213110000_washmate_customer_pickup_windows.sql` for customer-selected two-hour pickup windows, atomic capacity checks, 30-minute holds, and post-payment confirmation/release.
+- Daily windows: 8–10 AM, 10 AM–12 PM, 12–2 PM, 2–4 PM, and 4–6 PM Central.
+- The initial `max_bookings_per_window` setting is five. This is a configurable test default and requires owner confirmation before production rollout.
+- Added a server-side helper that exposes only confirmed holds to eligible washers; the hold table remains inaccessible to customer browser roles.
+- Washer dispatch continues to use a one-hour arrival window, constrained to fit within each customer's requested two-hour window.
+- A successful Stripe payment after a hold expires is preserved as paid but flagged for operations review; it is not released to washer dispatch automatically.
+- The isolated test project `tkjmgxiyajbioxgzjglp` has this schema installed with synthetic test data only. No production customer or financial rows were copied.
