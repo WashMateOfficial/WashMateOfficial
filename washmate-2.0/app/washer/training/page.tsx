@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { createClient } from "../../../lib/supabase/client";
 
+type StripeStatus = { connected: boolean; status: "not_started" | "onboarding" | "review" | "ready" | "restricted"; detailsSubmitted?: boolean; payoutsEnabled?: boolean; transfersEnabled?: boolean };
+
 type AppState = {
   screening_status: string;
   authorization_revoked_at: string | null;
@@ -29,7 +31,7 @@ export default function WasherTrainingPage() {
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState("");
   const [result,setResult] = useState<any>(null);
-  const [stripeStatus,setStripeStatus] = useState<any>(null);
+  const [stripeStatus,setStripeStatus] = useState<StripeStatus|null>(null);
   const videoUrl = process.env.NEXT_PUBLIC_WASHER_TRAINING_VIDEO_URL;
   const refresh = useCallback(async () => {
     const {data:{user}} = await db.auth.getUser();
