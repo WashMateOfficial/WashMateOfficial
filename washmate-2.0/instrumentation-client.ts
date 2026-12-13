@@ -11,7 +11,7 @@ if (token) {
     capture_pageview: "history_change",
     autocapture: false,
     disable_session_recording: true,
-    capture_pageleave: false,
+    capture_pageleave: true,
     debug: process.env.NODE_ENV === "development",
   });
 } else if (process.env.NODE_ENV === "development") {
