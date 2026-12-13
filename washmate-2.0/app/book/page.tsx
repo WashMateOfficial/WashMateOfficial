@@ -222,10 +222,11 @@ export default function BookingPage() {
               {windowsLoading ? <p role="status">Checking available pickup windows…</p> : windowsError ? <p role="alert" style={{ color: "#8f3028" }}>{windowsError}</p> : (
                 <div className="service-choice-grid" style={{ marginTop: 12 }}>
                   {pickupWindows.map((slot) => {
+                    const normalizedStart = slot.start.slice(0, 5);
                     const startLabel = new Date(`2000-01-01T${slot.start}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
                     const endLabel = new Date(`2000-01-01T${slot.end}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
-                    return <label key={slot.start} className={pickupWindow === slot.start && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : 0.5 }}>
-                      <input type="radio" name="pickupWindow" value={slot.start} checked={pickupWindow === slot.start} disabled={!slot.available} onChange={() => setPickupWindow(slot.start)} />
+                    return <label key={slot.start} className={pickupWindow === normalizedStart && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : 0.5 }}>
+                      <input type="radio" name="pickupWindow" value={normalizedStart} checked={pickupWindow === normalizedStart} disabled={!slot.available} onChange={() => setPickupWindow(normalizedStart)} />
                       <span className="choice-radio" />
                       <span className="choice-label">{startLabel}–{endLabel} · {slot.available ? `${slot.remaining} spots left` : "Full or unavailable"}</span>
                     </label>;
