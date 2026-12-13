@@ -50,7 +50,7 @@ CREATE OR REPLACE FUNCTION public.wm_get_pickup_window_availability(p_pickup_dat
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$;
+AS $function$
 declare
   v_capacity integer;
 begin
@@ -94,7 +94,7 @@ CREATE OR REPLACE FUNCTION public.wm_create_checkout_order_with_pickup(p_custome
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$;
+AS $function$
 declare
   v_order record;
   v_capacity integer;
@@ -168,7 +168,7 @@ CREATE OR REPLACE FUNCTION public.wm_confirm_pickup_window_hold(p_order_id uuid,
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$;
+AS $function$
 declare
   v_status text;
 begin
@@ -198,7 +198,7 @@ CREATE OR REPLACE FUNCTION public.wm_release_pickup_window_hold(p_order_id uuid)
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$;
+AS $function$
 declare
   v_updated integer;
 begin
@@ -227,7 +227,7 @@ CREATE OR REPLACE FUNCTION public.available_pickup_orders()
  LANGUAGE plpgsql
  STABLE
  SET search_path TO ''
-AS $function$;
+AS $function$
 declare
   v_provider_id uuid := auth.uid();
   v_lat double precision;
@@ -279,7 +279,7 @@ CREATE OR REPLACE FUNCTION private.claim_pickup_batch_impl(p_order_ids uuid[], p
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$;
+AS $function$
 declare
   v_provider_id uuid := auth.uid();
   v_batch_id uuid;
