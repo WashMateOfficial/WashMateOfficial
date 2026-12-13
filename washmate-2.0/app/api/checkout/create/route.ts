@@ -184,6 +184,44 @@ export async function POST(request: Request) {
         // The reservation also expires automatically after 30 minutes.
       }
     };
+    // Apply the member discount server-side. It reduces only the laundry
+    // service line; pickup/delivery fees and Stripe-calculated taxes are excluded.
+    let checkoutLaundryCents = Math.max(2500, Math.round(Number(order.estimated_weight_lbs) * 189));
+    const { data: membership, error: membershipLookupError } = await admin.from("customer_memberships")
+      .select("status,current_period_end,discount_percent")
+      .eq("customer_id", user.id).maybeSingle();
+    if (membershipLookupError) {
+      await releaseCreatedOrder();
+      return fail("We couldn't verify your membership discount. Please try again.", 503);
+    }
+    const membershipInGoodStanding = membership &&
+      ["active", "trialing"].includes(membership.status) &&
+      (!membership.current_period_end || new Date(membership.current_period_end).getTime() > Date.now());
+    const discountPercent = membershipInGoodStanding ? 10 : 0;
+    const discountCents = discountPercent ? Math.round(checkoutLaundryCents * discountPercent / 100) : 0;
+    checkoutLaundryCents -= discountCents;
+    const discountedOrderTotal = Number(order.amount_cents) - discountCents;
+    if (discountCents > 0) {
+      const [orderUpdate, paymentUpdate] = await Promise.all([
+        admin.from("orders").update({
+          subtotal_cents: checkoutLaundryCents,
+          total_cents: discountedOrderTotal,
+          membership_discount_cents: discountCents,
+          membership_discount_percent: 10,
+          updated_at: new Date().toISOString(),
+        }).eq("id", order.order_id).eq("customer_id", user.id),
+        admin.from("payments").update({
+          amount_cents: discountedOrderTotal,
+          updated_at: new Date().toISOString(),
+        }).eq("id", order.payment_id).eq("customer_id", user.id).eq("status", "pending"),
+      ]);
+      if (orderUpdate.error || paymentUpdate.error) {
+        await releaseCreatedOrder();
+        return fail("We couldn't apply your membership discount safely. Please try again.", 500);
+      }
+      order.amount_cents = discountedOrderTotal;
+    }
+
     // Mark this newly created payment as Stripe-owned before attaching its
     // Checkout Session. Historical Square payments remain unchanged.
     const { data: providerPayment, error: providerUpdateError } = await admin.from("payments").update({
@@ -198,7 +236,7 @@ export async function POST(request: Request) {
     stage = "stripe_session_creation";
     const stripe = new Stripe(stripeSecretKey);
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
-    const laundryCents = Math.max(2500, Math.round(Number(order.estimated_weight_lbs) * 189));
+    const laundryCents = checkoutLaundryCents;
     const amountCents = Number(order.amount_cents);
     const distanceCents = amountCents - laundryCents;
     if (!Number.isSafeInteger(amountCents) || !Number.isSafeInteger(laundryCents) || laundryCents < 1 || !Number.isSafeInteger(distanceCents) || distanceCents < 1) {
@@ -215,6 +253,8 @@ export async function POST(request: Request) {
         payment_id: order.payment_id,
         customer_id: user.id,
         posthog_session_id: analyticsSessionId ?? "",
+        membership_discount_percent: discountPercent ? "10" : "0",
+        membership_discount_cents: String(discountCents),
       },
       custom_text: { submit: { message: "After payment, choose your preferred and second-choice two-hour pickup windows from dates within the next 7 days (Central Time). One-time bookings cannot be scheduled farther ahead; ongoing future pickups require a recurring plan (weekly, every two weeks, or monthly). Recurring plans are not yet enabled—contact WashMate if you need help with a future date." } },
       expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
