@@ -16,7 +16,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     .select("id,ticket_id,payment_id,order_id,requested_amount_cents,status,stripe_refund_id")
     .eq("id", id).maybeSingle();
   if (error || !refund) return NextResponse.json({ error: "Refund request not found." }, { status: 404 });
-  if (refund.status !== "approved") return NextResponse.json({ error: "Only a human-approved refund can be issued." }, { status: 409 });
+  if (!["approved","failed"].includes(refund.status)) return NextResponse.json({ error: "Only a human-approved refund can be issued." }, { status: 409 });
   if (refund.stripe_refund_id) return NextResponse.json({ error: "A Stripe refund has already been created for this request." }, { status: 409 });
 
   const secret = process.env.STRIPE_SECRET_KEY?.trim();
