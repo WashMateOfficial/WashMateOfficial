@@ -42,7 +42,7 @@ begin
   from public.orders o
   join public.payments p on p.order_id=o.id
   where o.id=p_order_id and o.customer_id=p_customer_id
-    and o.status='placed' and p.status='succeeded' and p.payment_provider='stripe'
+    and o.status='pending_payment' and p.status='succeeded' and p.payment_provider='stripe'
   for update of o;
   if not found then
     raise exception 'A verified Stripe payment is required before choosing a pickup time';
@@ -90,7 +90,10 @@ begin
   set requested_pickup_window_start=v_start_at,
       requested_pickup_window_end=v_end_at,
       updated_at=now()
-  where id=p_order_id and customer_id=p_customer_id;
+  where id=p_order_id and customer_id=p_customer_id and status='pending_payment';
+
+  update public.orders set status='placed',updated_at=now()
+  where id=p_order_id and customer_id=p_customer_id and status='pending_payment';
 
   return jsonb_build_object('status','confirmed','pickup_date',p_pickup_date,'window_start',p_window_start,'window_end',v_window_end);
 end;
