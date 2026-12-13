@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { Link, useLocalSearchParams } from "expo-router";
 import { supabase } from "../../lib/supabase";
 
-const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-2-0-preview-tpt9.onrender.com").replace(/\/+$/, "");
+const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-stripe-test.onrender.com").replace(/\/+$/, "");
 
 type CheckoutStatus = {
   paymentStatus?: string;
