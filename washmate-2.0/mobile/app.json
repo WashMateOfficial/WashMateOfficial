@@ -17,6 +17,10 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "android": {
+      "package": "com.washmate.customer",
+      "versionCode": 1
     }
   }
 }
