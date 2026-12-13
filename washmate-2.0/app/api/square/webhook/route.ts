@@ -292,9 +292,18 @@ export async function POST(request: Request) {
           }
         } else if ((squarePayment?.status === "FAILED" || squarePayment?.status === "CANCELED") && squarePayment.order_id) {
           const nextStatus = squarePayment.status === "CANCELED" ? "cancelled" : "failed";
+          const { data: failedPayment, error: failedLookupError } = await admin.from("payments")
+            .select("order_id").eq("payment_provider", "square").eq("square_order_id", squarePayment.order_id).maybeSingle();
+          if (failedLookupError) throw failedLookupError;
           const { error } = await admin.from("payments").update({ status: nextStatus, updated_at: new Date().toISOString() })
             .eq("payment_provider", "square").eq("square_order_id", squarePayment.order_id).eq("status", "pending");
           if (error) throw error;
+          if (failedPayment) {
+            const { error: orderError } = await admin.from("orders").update({
+              status: "cancelled", updated_at: new Date().toISOString(),
+            }).eq("id", failedPayment.order_id).eq("status", "pending_payment");
+            if (orderError) throw orderError;
+          }
         } else if (squarePayment?.order_id) {
           const { error } = await admin.from("payments").update({ status: "processing", updated_at: new Date().toISOString() })
             .eq("payment_provider", "square").eq("square_order_id", squarePayment.order_id).eq("status", "pending");
