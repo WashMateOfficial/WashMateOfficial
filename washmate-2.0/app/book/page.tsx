@@ -78,6 +78,8 @@ export default function BookingPage() {
     const form = event.currentTarget;
     const data = new FormData(form);
     setCheckoutLoading(true);
+    let failureTracked = false;
+    trackAnalyticsEvent("checkout_attempted", { platform: "web", service_type: service });
     try {
       const response = await fetch("/api/checkout/create", {
         method: "POST",
@@ -106,7 +108,16 @@ export default function BookingPage() {
           includesComforter,
         }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.url) {
+        const failureCode = response.status === 401 ? "authentication_required"
+          : response.status === 503 ? "checkout_configuration_or_service_unavailable"
+          : response.status === 400 ? "booking_validation_failed"
+          : response.status === 502 ? "payment_provider_unavailable"
+          : "checkout_request_failed";
+        trackAnalyticsEvent("checkout_failed", { platform: "web", service_type: service, failure_code: failureCode, http_status: response.status });
+        failureTracked = true;
+      }
       if (response.status === 401) {
         setNeedsSignIn(true);
         setCheckoutError("Sign in or create a WashMate customer account to continue. Your booking details will remain on this page.");
@@ -116,6 +127,7 @@ export default function BookingPage() {
       trackAnalyticsEvent("checkout_started", { service_type: service, order_number: result.orderNumber });
       window.location.assign(result.url);
     } catch (error) {
+      if (!failureTracked) trackAnalyticsEvent("checkout_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
       setCheckoutError(error instanceof Error ? error.message : "We could not start checkout. Please try again.");
     } finally {
       setCheckoutLoading(false);
@@ -206,7 +218,7 @@ export default function BookingPage() {
             <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The pickup and delivery fee is currently $7.99. Stripe shows the estimated checkout total and any applicable tax before you pay. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount.</p></div>
           </section>}
 
-          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "You’ll review the amount and pay securely through Stripe. Your order is confirmed only after payment verification."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Opening secure checkout…" : step === 1 ? "Continue to price estimate" : "Continue to secure checkout"} <span>→</span></button></div></div>{checkoutError && <p role="alert" style={{ color: "#9a342b", fontSize: 13, margin: "10px 0" }}>{checkoutError}</p>}
+          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "You’ll review the amount and pay securely through Stripe. Your order is confirmed only after payment verification."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Opening secure checkout…" : step === 1 ? "Continue to price estimate" : "Continue to secure checkout"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Checkout didn’t open.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try secure checkout again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. You have not been charged unless Stripe displayed and completed a payment.</p></div>}
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
 
