@@ -243,7 +243,7 @@ export async function POST(request: Request) {
             if (orderUpdateError) throw orderUpdateError;
             await createReceipts(admin, payment, order, event.event_id, squarePayment, squareOrder);
           }
-        } else if (squarePayment?.status === "FAILED" || squarePayment?.status === "CANCELED") {
+        } else if ((squarePayment?.status === "FAILED" || squarePayment?.status === "CANCELED") && squarePayment.order_id) {
           const nextStatus = squarePayment.status === "CANCELED" ? "cancelled" : "failed";
           const { error } = await admin.from("payments").update({ status: nextStatus, updated_at: new Date().toISOString() })
             .eq("payment_provider", "square").eq("square_order_id", squarePayment.order_id).eq("status", "pending");
