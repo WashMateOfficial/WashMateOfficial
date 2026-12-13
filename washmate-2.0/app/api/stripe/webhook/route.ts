@@ -9,6 +9,10 @@ export async function POST(request: Request) {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const isPreviewHost = new URL(request.url).hostname === "washmate-2-0-preview-tpt9.onrender.com";
+  if (isPreviewHost && !secretKey?.startsWith("sk_test_")) {
+    return NextResponse.json({ error: "The WashMate preview accepts test-mode Stripe webhooks only." }, { status: 503 });
+  }
   if (!secretKey || (!secretKey.startsWith("sk_test_") && !secretKey.startsWith("sk_live_")) || !webhookSecret || !supabaseUrl || !serviceRoleKey) {
     return NextResponse.json({ error: "Webhook is not configured." }, { status: 503 });
   }
