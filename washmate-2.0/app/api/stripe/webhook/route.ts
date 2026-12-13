@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { createClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
-async function reconcileStripeRefund(admin: ReturnType<typeof createClient>, stripeRefund: Stripe.Refund, eventId: string) {
+async function reconcileStripeRefund(admin: ReturnType<typeof createAdminClient>, stripeRefund: Stripe.Refund, eventId: string) {
   const requestId = stripeRefund.metadata?.washmate_refund_request_id;
   let lookup = admin.from("refund_requests")
     .select("id,payment_id,order_id,ticket_id")
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid Stripe signature." }, { status: 400 });
   }
 
-  const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const admin = createAdminClient();
   const { data: existingEvent, error: existingError } = await admin.from("payment_webhook_events")
     .select("processing_status").eq("stripe_event_id", event.id).maybeSingle();
   if (existingError) return NextResponse.json({ error: "Could not inspect webhook event." }, { status: 500 });
