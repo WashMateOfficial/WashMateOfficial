@@ -10,22 +10,13 @@ export default function AnalyticsIdentity() {
     const apiHost = process.env.NEXT_PUBLIC_POSTHOG_HOST;
     if (!projectToken || !apiHost) return;
 
-    // Initialize once before sending identity or authentication events.
-    posthog.init(projectToken, {
-      api_host: apiHost,
-      autocapture: false,
-      capture_pageview: false,
-      capture_pageleave: true,
-      person_profiles: "identified_only",
-    });
-
+    // PostHog is initialized once in instrumentation-client.ts, before React mounts.
     if (window.location.search.includes("signed_out=1")) {
       posthog.capture("auth_signed_out", { method: "email" });
       posthog.reset();
       window.history.replaceState({}, "", "/auth");
     }
 
-    // Analytics can still initialize when Supabase auth configuration is absent.
     if (
       !process.env.NEXT_PUBLIC_SUPABASE_URL ||
       !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -36,10 +27,20 @@ export default function AnalyticsIdentity() {
       if (session?.user) {
         posthog.identify(session.user.id);
         if (event === "SIGNED_IN") {
-          posthog.capture("auth_signed_in", { method: "email" });
+          const createdAt = Date.parse(session.user.created_at ?? "");
+          const ageMs = Date.now() - createdAt;
+          const isNewAccount = Number.isFinite(createdAt) && ageMs >= 0 && ageMs <= 15 * 60 * 1000;
+          const method = String(session.user.app_metadata?.provider ?? "unknown");
+          if (isNewAccount) {
+            posthog.capture("customer_signup_completed", {
+              method,
+              $insert_id: `washmate-signup-${session.user.id}`,
+            });
+          }
+          posthog.capture("auth_signed_in", { method });
         }
       } else if (event === "SIGNED_OUT") {
-        posthog.capture("auth_signed_out", { method: "email" });
+        posthog.capture("auth_signed_out", { method: "unknown" });
         posthog.reset();
       }
     });
