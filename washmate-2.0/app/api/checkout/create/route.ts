@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { createClient } from "@/lib/supabase/server";
+import { createRequestClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 function jsonError(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
@@ -16,8 +16,7 @@ export async function POST(request: Request) {
     const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
     const stripeMode = stripeSecretKey?.startsWith("sk_live_") ? "live" : stripeSecretKey?.startsWith("sk_test_") ? "test" : null;
     if (!stripeSecretKey || !stripeMode) return jsonError("Secure checkout is not configured. Please contact WashMate if this continues.", 503);
-    const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { supabase, user, error: authError } = await createRequestClient(request);
     if (authError || !user) return jsonError("Please sign in or create a WashMate account before checkout.", 401);
 
     const body = await request.json();
@@ -81,7 +80,12 @@ export async function POST(request: Request) {
     const stripe = new Stripe(stripeSecretKey);
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
     const laundryCents = Math.max(2500, Math.round(Number(order.estimated_weight_lbs) * 189));
-    const distanceCents = order.amount_cents - laundryCents;
+    const amountCents = Number(order.amount_cents);
+    const distanceCents = amountCents - laundryCents;
+    if (!Number.isSafeInteger(amountCents) || !Number.isSafeInteger(laundryCents) || laundryCents < 1 || !Number.isSafeInteger(distanceCents) || distanceCents < 1) {
+      return jsonError("The saved order estimate could not be verified. Please review your booking and try again.", 500);
+    }
+    const mobileReturn = body.platform === "mobile";
     const session = await stripe.checkout.sessions.create({
       mode: "payment", customer_email: contact.email, billing_address_collection: "required",
       automatic_tax: { enabled: true }, phone_number_collection: { enabled: true },
@@ -91,8 +95,8 @@ export async function POST(request: Request) {
       ],
       metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id },
       payment_intent_data: { metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id } },
-      success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/book?checkout=cancelled`,
+      success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}${mobileReturn ? "&platform=mobile" : ""}`,
+      cancel_url: `${baseUrl}/book?checkout=cancelled${mobileReturn ? "&platform=mobile" : ""}`,
     }, { idempotencyKey: `washmate-checkout-${order.order_id}` });
     const { error: attachError } = await supabase.rpc("wm_attach_checkout_session", { p_order_id: order.order_id, p_session_id: session.id });
     if (attachError) {
