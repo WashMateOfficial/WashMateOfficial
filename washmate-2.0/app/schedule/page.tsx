@@ -20,6 +20,7 @@ export default function SchedulePickupPage() {
   const [date, setDate] = useState(centralDateString);
   const [windows, setWindows] = useState<WindowOption[]>([]);
   const [selected, setSelected] = useState("");
+  const [selectedBackup, setSelectedBackup] = useState("");
   const [loadingWindows, setLoadingWindows] = useState(false);
   const [availabilityError, setAvailabilityError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -52,7 +53,7 @@ export default function SchedulePickupPage() {
     let active = true;
     setLoadingWindows(true); setAvailabilityError(""); setSelected("");
     fetch(`/api/pickup-windows?date=${encodeURIComponent(date)}`, { cache: "no-store" })
-      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Pickup availability is unavailable."); if (active) setWindows(data.windows ?? []); })
+      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Pickup availability is unavailable."); if (active) setWindows(data.windows ?? []); setSelected(""); setSelectedBackup(""); })
       .catch((e) => { if (active) { setWindows([]); setAvailabilityError(e instanceof Error ? e.message : "Pickup availability is unavailable."); } })
       .finally(() => { if (active) setLoadingWindows(false); });
     return () => { active = false; };
@@ -61,7 +62,7 @@ export default function SchedulePickupPage() {
     if (!sessionId || !selected || saving) return;
     setSaving(true); setError("");
     try {
-      const response = await fetch("/api/pickup-windows/reserve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId, pickupDate: date, windowStart: selected }) });
+      const response = await fetch("/api/pickup-windows/reserve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId, pickupDate: date, windowStart: selected, backupWindowStart: selectedBackup }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "That pickup time could not be reserved.");
       const statusResponse = await fetch(`/api/checkout/status?session_id=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
@@ -77,19 +78,29 @@ export default function SchedulePickupPage() {
     <nav className="nav wrap"><Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link><Link className="booking-back" href="/account">My account</Link></nav>
     <section className="wrap" style={{ maxWidth: 720, padding: "56px 20px 100px" }}><div style={{ background: "#fff", borderRadius: 24, padding: "clamp(24px, 5vw, 44px)", boxShadow: "0 18px 60px rgba(27,45,37,.08)" }}>
       <span className="mini-label">PAYMENT VERIFIED · PICKUP SCHEDULING</span>
-      <h1 style={{ margin: "14px 0", fontSize: "clamp(32px, 6vw, 48px)" }}>{checkingPayment ? "Verifying your payment…" : reserved || existingLabel ? "Your pickup is scheduled." : payment?.confirmed ? "Choose your pickup time." : "Payment confirmation pending"}</h1>
+      <h1 style={{ margin: "14px 0", fontSize: "clamp(32px, 6vw, 48px)" }}>{checkingPayment ? "Verifying your payment…" : reserved || existingLabel ? "Your pickup is scheduled." : payment?.confirmed ? "Choose your pickup windows." : "Payment confirmation pending"}</h1>
       {checkingPayment ? <p>We’re confirming your payment with Stripe. Keep this page open for a moment.</p> :
         !payment?.confirmed ? <><p>{payment?.error || "We could not verify a completed payment yet. Please do not pay again."}</p><p>Check your WashMate account or contact washmate56@gmail.com with your checkout details.</p></> :
         existingLabel || reserved ? <><p>Your pickup window is confirmed. Your order is now ready for WashMate dispatch.</p>{existingLabel && <p><strong>{existingLabel}</strong></p>}<p>Order reference: #{payment.orderNumber ?? "—"}</p><p>A confirmation will also be available in your WashMate account.</p></> :
-        <><p>Thank you for your payment. Your order is paid; now choose an available two-hour pickup window within the next 7 days. All times are Central Time. For service farther in the future, WashMate will offer recurring pickup plans.</p>
+        <><p>Thank you for your payment. Choose your preferred pickup window and a different backup window within the next 7 days. All times are Central Time. For service farther in the future, recurring service plans will be required.</p>
           <label className="form-field" style={{ maxWidth: 280, marginTop: 22 }}><span>PICKUP DATE</span><input type="date" value={date} min={centralDateString()} max={(() => { const max = new Date(centralDateString() + "T00:00:00.000Z"); max.setUTCDate(max.getUTCDate() + 7); return max.toISOString().slice(0, 10); })()} onChange={(e) => setDate(e.target.value)} /></label>
           {loadingWindows ? <p role="status">Checking available times…</p> : availabilityError ? <p role="alert">{availabilityError}</p> :
-            <div className="service-choice-grid" style={{ marginTop: 14 }}>{windows.map((slot) => <label key={slot.start} className={selected === slot.start && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : .5 }}>
-              <input type="radio" name="pickupWindow" value={slot.start} checked={selected === slot.start} disabled={!slot.available} onChange={() => setSelected(slot.start)} /><span className="choice-radio" /><span className="choice-label">{formatTime(slot.start)}–{formatTime(slot.end)} · {slot.available ? `${slot.remaining} spots left` : "Full or unavailable"}</span>
-            </label>)}</div>}
+            <div style={{ marginTop: 18 }}>
+            <strong>1. Preferred pickup window</strong>
+            <div className="service-choice-grid" style={{ marginTop: 10 }}>{windows.map((slot) => <label key={slot.start} className={selected === slot.start && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : .5 }}>
+              <input type="radio" name="preferredPickupWindow" value={slot.start} checked={selected === slot.start} disabled={!slot.available} onChange={() => { setSelected(slot.start); if (selectedBackup === slot.start) setSelectedBackup(""); }} /><span className="choice-radio" /><span className="choice-label">{formatTime(slot.start)}–{formatTime(slot.end)} · {slot.available ? `${slot.remaining} spots left` : "Full or unavailable"}</span>
+            </label>)}</div>
+          </div>
+          <div style={{ marginTop: 22 }}>
+            <strong>2. Second-choice pickup window</strong>
+            <p style={{ color: "#69756d", fontSize: 12, margin: "6px 0 0" }}>Choose a different available window on the same date. We’ll use this as your backup if your preferred window needs manual review.</p>
+            <div className="service-choice-grid" style={{ marginTop: 10 }}>{windows.filter((slot) => slot.start !== selected).map((slot) => <label key={slot.start} className={selectedBackup === slot.start && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : .5 }}>
+              <input type="radio" name="backupPickupWindow" value={slot.start} checked={selectedBackup === slot.start} disabled={!slot.available} onChange={() => setSelectedBackup(slot.start)} /><span className="choice-radio" /><span className="choice-label">{formatTime(slot.start)}–{formatTime(slot.end)} · {slot.available ? `${slot.remaining} spots left` : "Full or unavailable"}</span>
+            </label>)}</div>
+          </div>}
           {windows.length > 0 && windows.every((w) => !w.available) && <p>No times remain on this date. Choose another date; your payment remains recorded and you will not be charged again.</p>}
           {error && <p role="alert" style={{ color: "#8f3028", marginTop: 14 }}>{error}</p>}
-          <button className="button button-dark" type="button" disabled={!selected || saving || loadingWindows} onClick={reservePickup} style={{ marginTop: 22 }}>{saving ? "Reserving pickup…" : "Confirm pickup time →"}</button>
+          <button className="button button-dark" type="button" disabled={!selected || !selectedBackup || saving || loadingWindows} onClick={reservePickup} style={{ marginTop: 22 }}>{saving ? "Reserving pickup…" : "Confirm pickup time →"}</button>
         </>}
       <div style={{ marginTop: 28 }}><Link className="button button-light" href="/account">Go to my account</Link></div>
     </div></section>
