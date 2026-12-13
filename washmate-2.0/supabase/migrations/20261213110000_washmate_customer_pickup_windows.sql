@@ -50,7 +50,7 @@ CREATE OR REPLACE FUNCTION public.wm_get_pickup_window_availability(p_pickup_dat
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$
+AS $function$;
 declare
   v_capacity integer;
 begin
@@ -86,7 +86,7 @@ begin
   ) h on true
   order by s.start_at;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.wm_create_checkout_order_with_pickup(p_customer_id uuid, p_service_type text, p_bag_count integer, p_bag_fill text, p_contact jsonb, p_pickup_address jsonb, p_estimated_latitude double precision, p_estimated_longitude double precision, p_pickup_notes text, p_laundry_notes text, p_includes_bedding boolean, p_includes_comforter boolean, p_pickup_date date, p_window_start time without time zone)
@@ -94,7 +94,7 @@ CREATE OR REPLACE FUNCTION public.wm_create_checkout_order_with_pickup(p_custome
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$
+AS $function$;
 declare
   v_order record;
   v_capacity integer;
@@ -160,7 +160,7 @@ begin
   return query select v_order.order_id,v_order.payment_id,v_order.order_number,
     v_order.amount_cents,v_order.estimated_weight_lbs;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.wm_confirm_pickup_window_hold(p_order_id uuid, p_customer_id uuid)
@@ -168,7 +168,7 @@ CREATE OR REPLACE FUNCTION public.wm_confirm_pickup_window_hold(p_order_id uuid,
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$
+AS $function$;
 declare
   v_status text;
 begin
@@ -190,7 +190,7 @@ begin
   if not found then raise exception 'Pickup window hold was not found for this order'; end if;
   return v_status;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.wm_release_pickup_window_hold(p_order_id uuid)
@@ -198,7 +198,7 @@ CREATE OR REPLACE FUNCTION public.wm_release_pickup_window_hold(p_order_id uuid)
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$
+AS $function$;
 declare
   v_updated integer;
 begin
@@ -210,7 +210,7 @@ begin
   get diagnostics v_updated=row_count;
   return v_updated=1;
 end;
-$function$
+$function$;
 
 
 revoke all on function public.wm_get_pickup_window_availability(date) from public, anon, authenticated;
@@ -227,7 +227,7 @@ CREATE OR REPLACE FUNCTION public.available_pickup_orders()
  LANGUAGE plpgsql
  STABLE
  SET search_path TO ''
-AS $function$
+AS $function$;
 declare
   v_provider_id uuid := auth.uid();
   v_lat double precision;
@@ -271,7 +271,7 @@ begin
     and private.provider_can_handle_order(v_provider_id, o.id)
   order by 4, o.created_at;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.claim_pickup_batch_impl(p_order_ids uuid[], p_window_start timestamp with time zone)
@@ -279,7 +279,7 @@ CREATE OR REPLACE FUNCTION private.claim_pickup_batch_impl(p_order_ids uuid[], p
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO ''
-AS $function$
+AS $function$;
 declare
   v_provider_id uuid := auth.uid();
   v_batch_id uuid;
@@ -353,5 +353,5 @@ begin
   if v_updated <> cardinality(p_order_ids) then raise exception 'Could not claim every selected order; please refresh dispatch'; end if;
   return v_batch_id;
 end;
-$function$
+$function$;
 
