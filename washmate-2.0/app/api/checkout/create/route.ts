@@ -32,7 +32,6 @@ async function squareRequest(base: string, token: string, path: string, init: Re
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       "Square-Version": "2025-10-16",
-      ...(init.headers ?? {}),
     },
     cache: "no-store",
   });
