@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import Stripe from "stripe";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const paymentId = String(body.paymentId ?? "");
+    const sessionId = String(body.sessionId ?? "");
     const pickupDate = String(body.pickupDate ?? "");
     const windowStart = String(body.windowStart ?? "");
     const backupWindowStart = String(body.backupWindowStart ?? "");
@@ -34,16 +36,34 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Choose a pickup date within the next 7 days. Future dates require a recurring service plan." }, { status: 400 });
     }
 
-    if (!paymentId) return NextResponse.json({ error: "Missing WashMate payment reference." }, { status: 400 });
     const admin = createAdminClient();
-    const { data: payment, error: paymentError } = await admin.from("payments")
-      .select("id,order_id,customer_id,status,payment_provider")
-      .eq("id", paymentId).eq("customer_id", user.id).eq("payment_provider", "square").maybeSingle();
-    if (paymentError) throw paymentError;
-    if (!payment || payment.status !== "succeeded") {
-      return NextResponse.json({ error: "A completed Square payment for this WashMate account is required before scheduling." }, { status: 403 });
+    let orderId = "";
+    if (paymentId) {
+      const { data: payment, error: paymentError } = await admin.from("payments")
+        .select("id,order_id,customer_id,status,payment_provider")
+        .eq("id", paymentId).eq("customer_id", user.id).eq("payment_provider", "square").maybeSingle();
+      if (paymentError) throw paymentError;
+      if (!payment || payment.status !== "succeeded") {
+        return NextResponse.json({ error: "A completed Square payment for this WashMate account is required before scheduling." }, { status: 403 });
+      }
+      orderId = payment.order_id;
+    } else if (sessionId) {
+      // Compatibility only for a Stripe checkout that was already in progress before migration.
+      const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+      const stripeMode = secretKey?.startsWith("sk_live_") ? "live" : secretKey?.startsWith("sk_test_") ? "test" : null;
+      const expectedPrefix = stripeMode === "live" ? "cs_live_" : "cs_test_";
+      if (!secretKey || !stripeMode || !sessionId.startsWith(expectedPrefix)) {
+        return NextResponse.json({ error: "The legacy checkout reference could not be verified." }, { status: 503 });
+      }
+      const stripe = new Stripe(secretKey);
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+      if (session.payment_status !== "paid" || session.metadata?.customer_id !== user.id || !session.metadata?.order_id) {
+        return NextResponse.json({ error: "A completed payment for this WashMate account is required before scheduling." }, { status: 403 });
+      }
+      orderId = session.metadata.order_id;
+    } else {
+      return NextResponse.json({ error: "Missing WashMate payment reference." }, { status: 400 });
     }
-    const orderId = payment.order_id;
 
     const { data: backupAvailability, error: backupAvailabilityError } = await admin.rpc("wm_get_pickup_window_availability", { p_pickup_date: pickupDate });
     if (backupAvailabilityError) return NextResponse.json({ error: "We could not verify your backup pickup window. Please try again." }, { status: 503 });
