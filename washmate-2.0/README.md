@@ -31,7 +31,9 @@ Open http://localhost:3000.
 
 ## Current status
 
-The initial responsive Next.js application shell and customer-facing concept page are in place. Service cards can be selected and the ZIP field accepts input, but there is no live ZIP lookup, authentication, database, order submission, provider portal, admin portal, or payment integration yet. Do not treat the displayed historical starting price as an approved price.
+The development application includes a responsive Next.js customer experience, Supabase authentication and database integration, customer booking and estimate flow, server-side Stripe Checkout, payment webhook/status handling, and an Expo customer-app foundation with booking, checkout return, and order-history screens. Admin and provider capabilities remain subject to their own verification. A successful source build does not prove live checkout, fulfillment, or production readiness; run the documented end-to-end tests against the deployed preview before accepting customers.
+
+The current booking price disclosures and supported service types are defined in the application. Do not promise automated post-pickup weight adjustments, recurring membership billing, provider dispatch, or pickup-slot scheduling until those features are implemented and tested.
 
 ## Initial MVP scope
 
@@ -49,9 +51,9 @@ The initial responsive Next.js application shell and customer-facing concept pag
 - [Architecture decisions](ARCHITECTURE.md)
 - [Build milestones](MILESTONES.md)
 
-## Safety boundary
+## Deployment and safety boundary
 
-No live payments, production deployment, DNS changes, production environment changes, or edits to the legacy production app are part of this build step.
+The Render service for the development preview is configured to deploy the `washmate-2.0-foundation` branch. Use test-mode Stripe credentials in the preview and verify the active Stripe mode before testing checkout. Never expose Stripe secret keys or the Supabase service-role key to browser or mobile code. Do not alter production payment settings, DNS, or the legacy production app as part of preview testing. Production release requires a separate approval and a completed end-to-end acceptance test.
 
 ## Analytics setup
 
