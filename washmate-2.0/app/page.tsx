@@ -27,7 +27,7 @@ export default function Home() {
           <div className="eyebrow"><span className="eyebrow-dot" /> LAUNDRY DAY, MADE LIGHTER</div>
           <h1>More living.<br /><em>Less laundry.</em></h1>
           <p className="hero-lede">Your laundry, picked up and taken care of by local pros. A little more room in your day starts here.</p>
-          <div className="hero-actions"><a className="button button-dark" href="/book">Schedule a pickup <span>→</span></a><a className="text-link" href="#how">See how it works</a></div>
+          <div className="hero-actions"><a className="button button-dark" href="/auth?mode=signup&next=%2Fbook">Create customer account <span>→</span></a><a className="text-link" href="/auth">Already have an account? Sign in</a></div>
           <div className="trust-row"><span className="avatar-stack"><i>J</i><i>M</i><i>A</i></span><span>Making laundry day feel lighter, one load at a time.</span></div>
         </div>
         <div className="hero-art" aria-label="Illustration of a fresh laundry basket">
@@ -37,6 +37,19 @@ export default function Home() {
           <div className="basket"><div className="basket-rim" /><div className="basket-body"><span /><span /><span /><span /><span /><span /><span /></div></div>
           <div className="art-note"><span>✦</span><div><strong>Fresh start</strong><small>Right at your doorstep</small></div></div>
         </div>
+      </section>
+
+      <section className="section wrap" id="get-started">
+        <div className="section-heading"><div><span className="mini-label">GET STARTED WITH WASHMATE</span><h2>How would you like<br /><em>to use WashMate?</em></h2></div><p>Choose the path that fits. Customer accounts and washer applications have separate onboarding processes.</p></div>
+        <div className="service-grid">
+          <a className="service-card" href="/auth?mode=signup&next=%2Fbook" style={{ textDecoration: "none" }}>
+            <span className="service-icon">⌂</span><span className="service-title">I'm a Customer</span><span className="service-detail">Create your account first, then book laundry pickup, choose a time, and track your orders.</span><span className="service-bottom"><strong>Customer sign up</strong><span className="circle-arrow">↗</span></span>
+          </a>
+          <a className="service-card" href="/auth?mode=signup&next=%2Fwashers" style={{ textDecoration: "none" }}>
+            <span className="service-icon">✳</span><span className="service-title">I'm a Washer</span><span className="service-detail">Create a secure login, submit your washer application, and complete review and screening before approval.</span><span className="service-bottom"><strong>Washer application</strong><span className="circle-arrow">↗</span></span>
+          </a>
+        </div>
+        <p className="selection-note"><span className="selection-check">✓</span><span>Washer sign-up does not automatically grant provider access. Every washer application is reviewed separately.</span></p>
       </section>
 
       <section className="booking-strip" id="book">
