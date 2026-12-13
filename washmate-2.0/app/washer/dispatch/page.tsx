@@ -19,6 +19,16 @@ type ClaimedOrder = {
   pickup_address: Record<string, unknown>;
   pickup_window_start: string | null;
   pickup_window_end: string | null;
+  estimated_weight_lbs: number | null;
+};
+type Workload = {
+  current_lbs: number;
+  selected_lbs: number;
+  projected_lbs: number;
+  daily_limit_lbs: number;
+  hard_ceiling_lbs: number;
+  can_claim: boolean;
+  message: string;
 };
 
 function localDateTimeValue(date: Date) {
@@ -38,6 +48,8 @@ export default function WasherDispatchPage() {
   const [loading, setLoading] = useState(true);
   const [available, setAvailable] = useState<AvailableOrder[]>([]);
   const [claimed, setClaimed] = useState<ClaimedOrder[]>([]);
+  const [workload, setWorkload] = useState<Workload | null>(null);
+  const [workloadLoading, setWorkloadLoading] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [windowStart, setWindowStart] = useState(() => {
     const nextHour = new Date();
@@ -51,7 +63,7 @@ export default function WasherDispatchPage() {
     const [availableResult, claimedResult] = await Promise.all([
       supabase.rpc("available_pickup_orders"),
       supabase.from("orders")
-        .select("id,order_number,pickup_address,pickup_window_start,pickup_window_end")
+        .select("id,order_number,pickup_address,pickup_window_start,pickup_window_end,estimated_weight_lbs")
         .eq("provider_id", id)
         .eq("status", "pickup_scheduled")
         .order("pickup_window_start", { ascending: true }),
@@ -81,6 +93,27 @@ export default function WasherDispatchPage() {
     void initialize();
     return () => { active = false; };
   }, [supabase, refresh]);
+
+  useEffect(() => {
+    if (!userId || !isProvider || !windowStart) return;
+    let active = true;
+    setWorkloadLoading(true);
+    supabase.rpc("wm_get_washer_daily_workload", {
+      p_pickup_date: windowStart.slice(0, 10),
+      p_order_ids: selected,
+    }).then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        setWorkload(null);
+        setNotice(error.message);
+      } else {
+        const row = Array.isArray(data) ? data[0] : data;
+        setWorkload(row as Workload);
+      }
+      setWorkloadLoading(false);
+    });
+    return () => { active = false; };
+  }, [userId, isProvider, windowStart, selected, supabase]);
 
   const groups = useMemo(() => {
     const map = new Map<string, AvailableOrder[]>();
@@ -160,7 +193,19 @@ export default function WasherDispatchPage() {
                 <label className="form-field"><span>ONE-HOUR ARRIVAL WINDOW START</span><input type="datetime-local" value={windowStart} min={localDateTimeValue(new Date(Date.now() + 60000))} onChange={(event) => setWindowStart(event.target.value)} /></label>
                 <div className="dispatch-window-note">This one-hour arrival window must fit inside each customer&apos;s selected two-hour window.</div>
               </div>
-              <button className="button button-dark dispatch-claim-button" type="button" onClick={() => void claimSelected()} disabled={busy || selected.length === 0 || !windowStart}>
+              <div className="dispatch-workload" role="status">
+                <div className="dispatch-panel-heading"><div><span className="mini-label">DAILY WORKLOAD CHECK</span><h3>Washer capacity</h3></div><span className="dispatch-count">{workloadLoading ? "Checking…" : workload ? `${workload.projected_lbs} / ${workload.daily_limit_lbs} lb` : "Unavailable"}</span></div>
+                {workload ? <>
+                  <div className="dispatch-workload-stats">
+                    <span>Already committed <strong>{workload.current_lbs} lb</strong></span>
+                    <span>Selected orders <strong>{workload.selected_lbs} lb</strong></span>
+                    <span>Projected total <strong>{workload.projected_lbs} lb</strong></span>
+                  </div>
+                  <p className={workload.can_claim ? "dispatch-workload-ok" : "dispatch-workload-blocked"}>{workload.message}</p>
+                  <p className="dispatch-footnote">Standard daily limit: 120 lb. An administrator may approve a documented exception up to the absolute 200 lb ceiling.</p>
+                </> : <p className="dispatch-workload-blocked">Workload could not be verified. Refresh before claiming orders.</p>}
+              </div>
+              <button className="button button-dark dispatch-claim-button" type="button" onClick={() => void claimSelected()} disabled={busy || workloadLoading || !workload || !workload.can_claim || selected.length === 0 || !windowStart}>
                 {busy ? "Working…" : `Claim ${selected.length || ""} selected order${selected.length === 1 ? "" : "s"} →`}
               </button>
               <p className="dispatch-footnote">A route can include up to five orders, all within your permitted radius and within five miles of the first pickup. Claims are atomic: if an order has already been taken, the entire claim is rejected.</p>
