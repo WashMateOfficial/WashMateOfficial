@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createRequestClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 function jsonError(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
     const { supabase, user, error: authError } = await createRequestClient(request);
     if (authError || !user) return jsonError("Please sign in or create a WashMate account before checkout.", 401);
 
+    const admin = createAdminClient();
     const body = await request.json();
     const serviceType = String(body.serviceType ?? "");
     const bagCount = Number(body.bagCount);
@@ -66,7 +68,8 @@ export async function POST(request: Request) {
 
     const [lon, lat] = match.geometry?.coordinates ?? [];
     const validCoordinates = Number.isFinite(lat) && Number.isFinite(lon) && lat >= 35 && lat <= 42 && lon >= -97 && lon <= -93;
-    const { data: orderRows, error: orderError } = await supabase.rpc("wm_create_checkout_order", {
+    const { data: orderRows, error: orderError } = await admin.rpc("wm_create_checkout_order", {
+      p_customer_id: user.id,
       p_service_type: serviceType, p_bag_count: bagCount, p_bag_fill: bagFill, p_contact: contact,
       p_pickup_address: pickup, p_estimated_latitude: validCoordinates ? lat : null,
       p_estimated_longitude: validCoordinates ? lon : null,
@@ -98,7 +101,7 @@ export async function POST(request: Request) {
       success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}${mobileReturn ? "&platform=mobile" : ""}`,
       cancel_url: `${baseUrl}/book?checkout=cancelled${mobileReturn ? "&platform=mobile" : ""}`,
     }, { idempotencyKey: `washmate-checkout-${order.order_id}` });
-    const { error: attachError } = await supabase.rpc("wm_attach_checkout_session", { p_order_id: order.order_id, p_session_id: session.id });
+    const { error: attachError } = await admin.rpc("wm_attach_checkout_session", { p_order_id: order.order_id, p_session_id: session.id, p_customer_id: user.id });
     if (attachError) {
       await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
       return jsonError("Your secure checkout could not be linked to the order. No payment was taken.", 500);
