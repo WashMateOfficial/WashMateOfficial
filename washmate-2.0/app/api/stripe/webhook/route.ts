@@ -85,6 +85,112 @@ export async function POST(request: Request) {
           updated_at: now,
         }).eq("id", payment.order_id).eq("status", "pending_payment");
         if (orderUpdateError) throw orderUpdateError;
+
+        const { data: order, error: orderLookupError } = await admin.from("orders")
+          .select("order_number,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at")
+          .eq("id", payment.order_id).single();
+        if (orderLookupError || !order) throw new Error("The paid WashMate order could not be loaded for receipt creation.");
+
+        const booking = (order.booking_details ?? {}) as Record<string, unknown>;
+        const contact = (booking.contact ?? {}) as Record<string, unknown>;
+        const pickup = (order.pickup_address ?? {}) as Record<string, unknown>;
+        const customerName = [contact.firstName, contact.lastName].filter(Boolean).join(" ").trim();
+        const pickupAddress = [pickup.address, pickup.unit, pickup.city, pickup.state, pickup.zip].filter(Boolean).join(", ");
+        const paidAt = new Date().toISOString();
+        const receiptSnapshot = {
+          receiptNumber: null,
+          orderNumber: order.order_number,
+          customerName,
+          customerEmail: contact.email ?? session.customer_details?.email ?? session.customer_email ?? "",
+          pickupAddress,
+          serviceType: order.service_type ?? "wash-fold",
+          estimatedBagCount: order.estimated_bag_count,
+          estimatedWeightLbs: order.estimated_weight_lbs,
+          subtotalCents: order.subtotal_cents,
+          distanceFeeCents: order.distance_fee_cents ?? 0,
+          taxCents: actualTax,
+          totalCents: actualTotal,
+          currency: "usd",
+          paymentStatus: "paid",
+          paymentIntentId,
+          checkoutSessionId: session.id,
+          paidAt,
+        };
+
+        // Allocate the receipt number once in WashMate's internal archive. The
+        // unique order constraint makes webhook retries idempotent.
+        let { data: internalReceipt, error: internalLookupError } = await admin.from("washmate_receipts")
+          .select("receipt_number").eq("order_id", payment.order_id).maybeSingle();
+        if (internalLookupError) throw internalLookupError;
+        if (!internalReceipt) {
+          const { data: insertedInternal, error: insertInternalError } = await admin.from("washmate_receipts").insert({
+            payment_id: payment.id,
+            order_id: payment.order_id,
+            customer_id: payment.customer_id,
+            amount_cents: actualTotal,
+            tax_cents: actualTax,
+            currency: "usd",
+            receipt_snapshot: { ...receiptSnapshot, bookingDetails: booking, pickupAddressRaw: pickup },
+            stripe_event_id: event.id,
+            stripe_payment_intent_id: paymentIntentId,
+            stripe_checkout_session_id: session.id,
+          }).select("receipt_number").single();
+          if (insertInternalError) {
+            if (insertInternalError.code !== "23505") throw insertInternalError;
+            const retryLookup = await admin.from("washmate_receipts").select("receipt_number").eq("order_id", payment.order_id).single();
+            if (retryLookup.error || !retryLookup.data) throw insertInternalError;
+            internalReceipt = retryLookup.data;
+          } else {
+            internalReceipt = insertedInternal;
+          }
+        }
+        const receiptNumber = Number(internalReceipt.receipt_number);
+        const customerSnapshot = { ...receiptSnapshot, receiptNumber };
+        const internalSnapshot = { ...receiptSnapshot, receiptNumber, bookingDetails: booking, pickupAddressRaw: pickup, stripeEventId: event.id };
+
+        const { error: customerReceiptError } = await admin.from("customer_receipts").upsert({
+          receipt_number: receiptNumber,
+          order_id: payment.order_id,
+          payment_id: payment.id,
+          customer_id: payment.customer_id,
+          amount_cents: actualTotal,
+          tax_cents: actualTax,
+          currency: "usd",
+          receipt_snapshot: customerSnapshot,
+        }, { onConflict: "order_id" });
+        if (customerReceiptError) throw customerReceiptError;
+
+        const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+        })[char] ?? char);
+        const money = (cents: unknown) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(cents ?? 0) / 100);
+        const receiptHtml = (label: string, snapshot: Record<string, unknown>) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WashMate ${label} receipt #${escapeHtml(snapshot.receiptNumber)}</title>
+<style>body{font:16px/1.55 Arial,sans-serif;color:#1c2c24;max-width:760px;margin:40px auto;padding:0 24px}header{border-bottom:3px solid #d8e6dd;padding-bottom:18px}h1{font-size:30px;margin:0}small,.muted{color:#627168}.ref{font-size:14px;letter-spacing:.08em;text-transform:uppercase}.panel{background:#f4f7f4;padding:18px;border-radius:12px;margin:22px 0}.line{display:flex;justify-content:space-between;gap:20px;padding:8px 0;border-bottom:1px solid #e5ebe6}.total{font-size:21px;font-weight:bold}.foot{margin-top:34px;font-size:12px;color:#627168}</style></head>
+<body><header><div class="ref">WashMate · ${escapeHtml(label)} receipt</div><h1>Payment receipt</h1><p class="muted">Receipt #${escapeHtml(snapshot.receiptNumber)} · Order #${escapeHtml(snapshot.orderNumber)}</p></header>
+<div class="panel"><strong>${escapeHtml(snapshot.customerName)}</strong><br>${escapeHtml(snapshot.customerEmail)}<br>${escapeHtml(snapshot.pickupAddress)}</div>
+<div class="line"><span>Service · ${escapeHtml(snapshot.serviceType)}</span><strong>${escapeHtml(snapshot.estimatedBagCount)} bags</strong></div>
+<div class="line"><span>Estimated laundry service</span><strong>${money(snapshot.subtotalCents)}</strong></div>
+<div class="line"><span>Pickup &amp; delivery fee</span><strong>${money(snapshot.distanceFeeCents)}</strong></div>
+<div class="line"><span>Tax</span><strong>${money(snapshot.taxCents)}</strong></div>
+<div class="line total"><span>Total paid</span><strong>${money(snapshot.totalCents)}</strong></div>
+<p class="muted">Payment status: Paid · ${escapeHtml(snapshot.paidAt)}</p>
+<p class="foot">Keep this receipt for your records. Final laundry weight and any separately approved adjustments are handled according to WashMate's disclosed service terms.</p></body></html>`;
+
+        const customerPath = `${payment.customer_id}/WM-${receiptNumber}.html`;
+        const internalPath = `${new Date().getUTCFullYear()}/${String(new Date().getUTCMonth() + 1).padStart(2, "0")}/WM-${receiptNumber}.html`;
+        const [customerFile, internalFile] = await Promise.all([
+          admin.storage.from("washmate-customer-receipts").upload(customerPath, receiptHtml("Customer", customerSnapshot), { contentType: "text/html; charset=utf-8", upsert: true, cacheControl: "0" }),
+          admin.storage.from("washmate-internal-records").upload(internalPath, receiptHtml("Internal archive", internalSnapshot), { contentType: "text/html; charset=utf-8", upsert: true, cacheControl: "0" }),
+        ]);
+        if (customerFile.error) throw customerFile.error;
+        if (internalFile.error) throw internalFile.error;
+        const [customerPathUpdate, internalPathUpdate] = await Promise.all([
+          admin.from("customer_receipts").update({ storage_path: customerPath }).eq("order_id", payment.order_id),
+          admin.from("washmate_receipts").update({ storage_path: internalPath }).eq("order_id", payment.order_id),
+        ]);
+        if (customerPathUpdate.error) throw customerPathUpdate.error;
+        if (internalPathUpdate.error) throw internalPathUpdate.error;
       }
     } else if (event.type === "checkout.session.async_payment_failed" || event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
