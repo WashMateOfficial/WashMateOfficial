@@ -29,14 +29,23 @@ export async function GET(request: Request) {
       .maybeSingle();
     if (orderError) throw orderError;
     let pickupWindowStatus: string | null = null;
+    let savedPaymentStatus: string | null = null;
     if (order) {
       const admin = createAdminClient();
       const { data: hold, error: holdError } = await admin.from("pickup_window_holds")
         .select("status").eq("order_id", session.metadata.order_id).eq("customer_id", user.id).maybeSingle();
       if (holdError) throw holdError;
       pickupWindowStatus = hold?.status ?? null;
+      if (session.metadata.payment_id) {
+        const { data: payment, error: paymentError } = await admin.from("payments")
+          .select("status").eq("id", session.metadata.payment_id).eq("order_id", session.metadata.order_id)
+          .eq("customer_id", user.id).maybeSingle();
+        if (paymentError) throw paymentError;
+        savedPaymentStatus = payment?.status ?? null;
+      }
     }
-    const awaitingPickupScheduling = session.payment_status === "paid" && order?.status === "pending_payment" && !order?.requested_pickup_window_start;
+    const awaitingPickupScheduling = session.payment_status === "paid" && savedPaymentStatus === "succeeded"
+      && order?.status === "pending_payment" && !order?.requested_pickup_window_start;
     const effectiveOrderStatus = awaitingPickupScheduling ? "awaiting_pickup_scheduling" : order?.status ?? "awaiting_record";
     return NextResponse.json({
       paymentStatus: session.payment_status,
