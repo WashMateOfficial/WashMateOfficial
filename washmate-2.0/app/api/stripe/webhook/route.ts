@@ -4,6 +4,62 @@ import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 
+async function reconcileStripeRefund(admin: ReturnType<typeof createClient>, stripeRefund: Stripe.Refund, eventId: string) {
+  const requestId = stripeRefund.metadata?.washmate_refund_request_id;
+  let lookup = admin.from("refund_requests")
+    .select("id,payment_id,order_id,ticket_id")
+    .eq("stripe_refund_id", stripeRefund.id);
+  if (requestId) lookup = admin.from("refund_requests")
+    .select("id,payment_id,order_id,ticket_id")
+    .eq("id", requestId);
+  const { data: refundRequest, error: lookupError } = await lookup.maybeSingle();
+  if (lookupError) throw lookupError;
+  // Ignore Stripe refunds that were not created by WashMate; this endpoint may
+  // receive other account-level refund events.
+  if (!refundRequest) return;
+
+  const status = stripeRefund.status === "succeeded" ? "succeeded"
+    : ["failed", "canceled"].includes(stripeRefund.status ?? "") ? "failed" : "processing";
+  const { error: updateError } = await admin.from("refund_requests").update({
+    status,
+    stripe_refund_id: stripeRefund.id,
+    updated_at: new Date().toISOString(),
+  }).eq("id", refundRequest.id);
+  if (updateError) throw updateError;
+
+  if (status === "succeeded") {
+    const { data: payment, error: paymentError } = await admin.from("payments")
+      .select("amount_cents,payment_provider").eq("id", refundRequest.payment_id).single();
+    if (paymentError) throw paymentError;
+    if (payment.payment_provider !== "stripe") throw new Error("Stripe refund is linked to a non-Stripe payment.");
+    const { data: completed, error: completedError } = await admin.from("refund_requests")
+      .select("requested_amount_cents").eq("payment_id", refundRequest.payment_id).eq("status", "succeeded");
+    if (completedError) throw completedError;
+    const refunded = (completed ?? []).reduce((sum, row) => sum + Number(row.requested_amount_cents), 0);
+    const paymentStatus = refunded >= Number(payment.amount_cents) ? "refunded" : "partially_refunded";
+    const { error: paymentUpdateError } = await admin.from("payments").update({
+      status: paymentStatus, updated_at: new Date().toISOString(),
+    }).eq("id", refundRequest.payment_id).eq("payment_provider", "stripe");
+    if (paymentUpdateError) throw paymentUpdateError;
+    if (paymentStatus === "refunded") {
+      const { error: orderError } = await admin.from("orders").update({
+        status: "refunded", updated_at: new Date().toISOString(),
+      }).eq("id", refundRequest.order_id).neq("status", "refunded");
+      if (orderError) throw orderError;
+    }
+  }
+
+  const { error: messageError } = await admin.from("support_messages").insert({
+    ticket_id: refundRequest.ticket_id,
+    sender_type: "system",
+    body: status === "succeeded" ? "Stripe confirmed that your approved refund was successful."
+      : status === "failed" ? "Stripe could not complete your approved refund. WashMate staff will review the result."
+      : "Your approved refund is still processing with Stripe.",
+    metadata: { stripe_refund_id: stripeRefund.id, stripe_event_id: eventId, refund_status: status },
+  });
+  if (messageError) throw messageError;
+}
+
 export async function POST(request: Request) {
   const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
@@ -54,8 +110,8 @@ export async function POST(request: Request) {
       const session = event.data.object as Stripe.Checkout.Session;
       if (session.payment_status === "paid") {
         const { data: payment, error: paymentLookupError } = await admin.from("payments")
-          .select("id,order_id,customer_id,amount_cents,tax_cents,status")
-          .eq("stripe_checkout_session_id", session.id).single();
+          .select("id,order_id,customer_id,amount_cents,tax_cents,status,payment_provider")
+          .eq("payment_provider", "stripe").eq("stripe_checkout_session_id", session.id).single();
         if (paymentLookupError || !payment) throw new Error("Matching pending payment record was not found.");
         const expectedBase = payment.amount_cents - (payment.tax_cents ?? 0);
         const actualTotal = session.amount_total ?? 0;
@@ -193,6 +249,9 @@ export async function POST(request: Request) {
         if (customerPathUpdate.error) throw customerPathUpdate.error;
         if (internalPathUpdate.error) throw internalPathUpdate.error;
       }
+    } else if (event.type === "refund.updated" || event.type === "refund.failed") {
+      const stripeRefund = event.data.object as Stripe.Refund;
+      await reconcileStripeRefund(admin, stripeRefund, event.id);
     } else if (event.type === "checkout.session.async_payment_failed" || event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
       // The payments.status constraint allows cancelled, not expired.
