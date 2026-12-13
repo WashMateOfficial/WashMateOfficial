@@ -171,7 +171,15 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
 export async function POST(request: Request) {
   const signatureKey = process.env.SQUARE_WEBHOOK_SIGNATURE_KEY?.trim();
   const notificationUrl = process.env.SQUARE_WEBHOOK_NOTIFICATION_URL?.trim();
-  if (!signatureKey || !notificationUrl) return NextResponse.json({ error: "Square webhook is not configured." }, { status: 503 });
+  const environment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
+  if (!signatureKey || !notificationUrl || !["sandbox", "production"].includes(environment ?? "")) {
+    return NextResponse.json({ error: "Square webhook is not configured." }, { status: 503 });
+  }
+  const eventEnvironment = request.headers.get("square-environment")?.trim().toLowerCase();
+  const expectedEnvironment = environment === "sandbox" ? "sandbox" : "production";
+  if (eventEnvironment && eventEnvironment !== expectedEnvironment) {
+    return NextResponse.json({ error: "Square webhook environment does not match this service." }, { status: 401 });
+  }
 
   const signature = request.headers.get("x-square-hmacsha256-signature");
   if (!signature) return NextResponse.json({ error: "Missing Square webhook signature." }, { status: 400 });
