@@ -29,6 +29,7 @@ export default function BookingPage() {
   const [submitted, setSubmitted] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
 
   useEffect(() => {
@@ -65,6 +66,7 @@ export default function BookingPage() {
       return;
     }
     setCheckoutError("");
+    setNeedsSignIn(false);
     if (service !== "wash-fold" && service !== "mixed") {
       setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
       return;
@@ -102,7 +104,8 @@ export default function BookingPage() {
       });
       const result = await response.json();
       if (response.status === 401) {
-        window.location.href = "/auth?mode=signup&next=%2Fbook";
+        setNeedsSignIn(true);
+        setCheckoutError("Sign in or create a WashMate customer account to continue. Your booking details will remain on this page.");
         return;
       }
       if (!response.ok || !result.url) throw new Error(result.error || "Secure checkout could not be started.");
@@ -196,10 +199,11 @@ export default function BookingPage() {
               <label className="equipment-check"><input type="checkbox" checked={includesComforter} onChange={(event) => setIncludesComforter(event.target.checked)} /><span><strong>This load includes one or more comforters</strong><small>We’ll require a washer that has specifically listed comforter capability.</small></span></label>
             </div>
             <label className="form-field"><span>ANYTHING ELSE WE SHOULD KNOW?</span><textarea name="laundryNotes" rows={3} placeholder="For example: two comforters, king-size bedding, stain treatment, fragrance preferences…" /></label>
-            <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The distance fee starts at $7.99 and may change after we verify the pickup and delivery route. We’ll show you any adjustment and ask for your approval before collecting payment. Laundry weight is also confirmed before the final charge.</p></div>
+            <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The pickup and delivery fee is currently $7.99. Stripe shows the estimated checkout total and any applicable tax before you pay. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount.</p></div>
           </section>}
 
           <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "You’ll review the amount and pay securely through Stripe. Your order is confirmed only after payment verification."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Opening secure checkout…" : step === 1 ? "Continue to price estimate" : "Continue to secure checkout"} <span>→</span></button></div></div>{checkoutError && <p role="alert" style={{ color: "#9a342b", fontSize: 13, margin: "10px 0" }}>{checkoutError}</p>}
+            {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
 
         <aside className="booking-summary">
