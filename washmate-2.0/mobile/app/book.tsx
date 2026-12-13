@@ -106,6 +106,11 @@ export default function BookingScreen() {
       setError("Enter a complete pickup address with a Missouri or Kansas state code and 5-digit ZIP code.");
       return;
     }
+    if (includesBedding || includesComforter) {
+      setError("Bedding, bulky items, and comforters need a custom quote. Please contact WashMate before booking.");
+      return;
+    }
+
     if (!Number.isInteger(Number(bagCount)) || bags < 1 || bags > 20) {
       setError("Choose between 1 and 20 bags.");
       return;
