@@ -24,7 +24,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: "A Stripe refund has already been created for this request." }, { status: 409 });
   }
   if (refund.square_refund_id) {
-    return NextResponse.json({ error: "This request already has a Square refund reference. Reconcile the historical Square refund instead of issuing a second refund through Stripe." }, { status: 409 });
+    return NextResponse.json({ error: "This request already has a Square refund reference. Reconcile it in Square instead of issuing another refund." }, { status: 409 });
   }
 
   const { data: providerPayment, error: providerPaymentError } = await admin.from("payments")
