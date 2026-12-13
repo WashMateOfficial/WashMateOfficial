@@ -27,6 +27,7 @@ export async function POST(request: Request) {
     const bagFill = String(body.bagFill ?? "");
     if (!Number.isInteger(bagCount) || bagCount < 1 || bagCount > 20) return jsonError("Choose between 1 and 20 bags.");
     if (!["wash-fold", "mixed"].includes(serviceType)) return jsonError("This laundry type needs a custom quote before payment.");
+    if (Boolean(body.includesBedding) || Boolean(body.includesComforter)) return jsonError("Bedding, bulky items, and comforters require a custom quote before payment. Please contact WashMate.");
     const contact = {
       firstName: String(body.contact?.firstName ?? "").trim().slice(0, 80),
       lastName: String(body.contact?.lastName ?? "").trim().slice(0, 80),
