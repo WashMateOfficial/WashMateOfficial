@@ -14,10 +14,15 @@ export default async function AccountPage() {
     .eq("id", user.id)
     .maybeSingle();
 
-  const { data: pickupOrders } = await supabase.from("orders")
+  const { data: orderRows } = await supabase.from("orders")
     .select("id,order_number,status,pickup_window_start,pickup_window_end")
-    .eq("customer_id", user.id).in("status", ["placed","pickup_scheduled","picked_up","processing","ready","out_for_delivery","delivered"])
+    .eq("customer_id", user.id).in("status", ["pending_payment","placed","pickup_scheduled","picked_up","processing","ready","out_for_delivery","delivered"])
     .order("created_at", { ascending: false }).limit(10);
+  const { data: paidPayments } = await supabase.from("payments")
+    .select("order_id,stripe_checkout_session_id")
+    .eq("customer_id", user.id).eq("status", "succeeded");
+  const paidSessionByOrder = new Map((paidPayments ?? []).map((payment) => [payment.order_id, payment.stripe_checkout_session_id]));
+  const pickupOrders = (orderRows ?? []).filter((order) => order.status !== "pending_payment" || paidSessionByOrder.has(order.id));
 
   const { data: notifications } = await supabase.from("customer_notifications")
     .select("id,order_id,notification_type,title,message,read_at,created_at,pickup_window_start,pickup_window_end")
@@ -47,7 +52,7 @@ export default async function AccountPage() {
             {profile?.role === "admin" && <><Link className="button button-light" href="/admin/dispatch">Open dispatch center <span>→</span></Link><Link className="button button-light" href="/admin/support">Customer service inbox <span>→</span></Link><Link className="button button-light" href="/admin/receipts">Private receipt archive <span>→</span></Link><Link className="button button-light" href="/admin/laundromats">Review laundromat applications <span>→</span></Link></>}
           </div>
           <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Paid orders appear below after Stripe verifies payment. Provider matching and dispatch are separate steps; washer dispatch is available only to approved provider accounts.</p>
-          {pickupOrders?.length ? <section className="account-order-windows"><span className="mini-label">YOUR ORDERS</span><h2>Pickup and order status</h2>{pickupOrders.map((order) => <article className="account-order-window" key={order.id}><div><strong>WashMate #{order.order_number}</strong><small>{String(order.status).replaceAll("_", " ")}</small></div>{order.pickup_window_start && <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}</article>)}</section> : null}
+          {pickupOrders?.length ? <section className="account-order-windows"><span className="mini-label">YOUR ORDERS</span><h2>Pickup and order status</h2>{pickupOrders.map((order) => <article className="account-order-window" key={order.id}><div><strong>WashMate #{order.order_number}</strong><small>{order.status === "pending_payment" ? "awaiting pickup scheduling" : String(order.status).replaceAll("_", " ")}</small></div>{order.pickup_window_start ? <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p> : order.status === "pending_payment" && paidSessionByOrder.get(order.id) ? <p><Link href={`/schedule?session_id=${encodeURIComponent(paidSessionByOrder.get(order.id) ?? "")}`} style={{ color: "#2878C8", fontWeight: 700 }}>Choose your pickup time →</Link></p> : null}</article>)}</section> : null}
           <CustomerNotifications customerId={user.id} initialNotifications={notifications ?? []} />
         </div>
       </section>
