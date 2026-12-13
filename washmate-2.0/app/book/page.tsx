@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
+import { createClient } from "../../lib/supabase/client";
 
 const serviceOptions = [
   { value: "wash-fold", label: "Everyday wash & fold" },
@@ -82,9 +83,24 @@ export default function BookingPage() {
     let failureTracked = false;
     trackAnalyticsEvent("checkout_attempted", { platform: "web", service_type: service });
     try {
+      // Read the current browser session immediately before checkout. Sending the
+      // access token explicitly avoids relying on a recently refreshed cookie alone.
+      const supabase = createClient();
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.access_token) {
+        setNeedsSignIn(true);
+        setCheckoutError("Please sign in to your WashMate account, then return here and try checkout again.");
+        return;
+      }
+
       const response = await fetch("/api/checkout/create", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: JSON.stringify({
           serviceType: service,
           bagCount: Number(bagCount),
