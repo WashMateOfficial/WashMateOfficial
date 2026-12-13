@@ -74,6 +74,15 @@ export default function WasherTrainingPage() {
       window.location.assign(data.url);
     } catch { setNotice("Unable to open secure Stripe onboarding. Please try again."); setBusy(false); }
   }
+  async function openStripeDashboard(){
+    setBusy(true);setNotice("");
+    try {
+      const response = await fetch("/api/washer/stripe-dashboard", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok || !data.url) { setNotice(data.error ?? "Unable to open your Stripe dashboard."); setBusy(false); return; }
+      window.location.assign(data.url);
+    } catch { setNotice("Unable to open your secure Stripe dashboard. Please try again."); setBusy(false); }
+  }
   async function submitPaperwork(){
     setBusy(true);setNotice("");
     const {error}=await db.rpc("wm_submit_washer_contractor_paperwork");
@@ -101,10 +110,10 @@ export default function WasherTrainingPage() {
         <section className="dispatch-group"><h3>3. Stripe identity, tax &amp; payout setup</h3>
           <p className="dispatch-help">WashMate uses Stripe Connect to securely collect the identity and payout details needed to pay you. Sensitive tax and bank information is entered directly with Stripe, not stored in WashMate.</p>
           {stripeStatus?.status === "ready" ? <p className="dispatch-workload-ok">Stripe account connected and payouts enabled.</p> : <><p className="dispatch-help">{stripeStatus?.status === "review" ? "Stripe has received your information and is reviewing your account." : stripeStatus?.status === "onboarding" ? "Your Stripe setup is in progress. Continue or finish the secure form." : "Connect your secure Stripe account to provide required identity and payout information."}</p><button className="button button-dark" type="button" disabled={busy} onClick={()=>void startStripeOnboarding()}>{busy?"Opening Stripe…":stripeStatus?.connected?"Continue Stripe setup →":"Set up secure Stripe payouts →"}</button></>}
-          <p className="dispatch-help">Stripe tax-form availability depends on WashMate enabling Connect tax reporting and 1099 delivery in its Stripe Dashboard. WashMate will confirm tax information and filing status before final approval.</p>
+          <p className="dispatch-help">After onboarding, use your Stripe Express dashboard to manage eligible tax forms and payout details. WashMate must first enable its Connect tax-reporting settings; access to tax forms is not guaranteed until Stripe approves that feature.</p>{stripeStatus?.connected && stripeStatus.detailsSubmitted ? <button className="button button-light" type="button" disabled={busy} onClick={()=>void openStripeDashboard()}>{busy?"Opening Stripe…":"Open Stripe Express dashboard →"}</button> : null}
         </section>
         <section className="dispatch-group"><h3>4. Tax information confirmation</h3>
-          <p className="dispatch-help">Stripe securely collects the identity and tax information needed for platform reporting. WashMate does not collect or store your Social Security number, W-9, or bank details. After Stripe setup is ready, submit this step so WashMate can confirm the tax paperwork status in Stripe before approval.</p>
+          <p className="dispatch-help">WashMate does not collect or store your Social Security number, W-9, or bank details in this app. Stripe identity and payout onboarding is separate from confirming tax-form collection. Once WashMate enables Stripe Connect tax reporting, use the Stripe Express dashboard to complete or confirm any tax forms Stripe makes available.</p>
           {app.contractor_paperwork_status==="verified"?<p className="dispatch-workload-ok">Tax paperwork verified by WashMate.</p>:app.contractor_paperwork_status==="submitted"?<p className="dispatch-help">Submitted for WashMate tax-information verification.</p>:stripeStatus?.status==="ready"?<button className="button button-light" type="button" disabled={busy} onClick={()=>void submitPaperwork()}>Submit tax information for WashMate review</button>:<p className="dispatch-help">Finish Stripe identity and payout setup first. This step unlocks after Stripe confirms your account is ready.</p>}
         </section>
         <section className="dispatch-group"><h3>5. Final WashMate approval</h3><p className="dispatch-help">A WashMate administrator verifies your screening, video, quiz, and contractor paperwork. Only after approval will your account be granted access to claim nearby orders.</p>{app.training_quiz_passed_at&&app.contractor_paperwork_status==="verified"?<p className="dispatch-workload-ok">Your onboarding requirements are complete and awaiting final review.</p>:null}</section>
