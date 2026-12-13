@@ -26,6 +26,10 @@ export default function AuthPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [nextPath, setNextPath] = useState("/account");
+  const [authMethod, setAuthMethod] = useState<"email" | "phone">("email");
+  const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -43,6 +47,19 @@ export default function AuthPage() {
     setMessage("");
     try {
       const supabase = createClient();
+      if (authMethod === "phone" && mode !== "forgot") {
+        if (!otpSent) {
+          const { error: otpError } = await supabase.auth.signInWithOtp({ phone: phone.trim(), options: { shouldCreateUser: mode === "signup", data: mode === "signup" ? { full_name: name.trim() } : undefined } });
+          if (otpError) throw otpError;
+          setOtpSent(true);
+          setMessage("A verification code was sent by text. Enter it below to finish signing in.");
+        } else {
+          const { error: verifyError } = await supabase.auth.verifyOtp({ phone: phone.trim(), token: otp.trim(), type: "sms" });
+          if (verifyError) throw verifyError;
+          router.push(nextPath); router.refresh();
+        }
+        return;
+      }
       if (mode === "forgot") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: `${window.location.origin}/auth/callback?next=/auth/reset`,
@@ -94,21 +111,32 @@ export default function AuthPage() {
       </section>
       <section className="wrap" style={{ maxWidth: 620, paddingBottom: 100 }}>
         <div className="customer-form" style={{ background: "#fff", borderRadius: 24, padding: "clamp(24px, 5vw, 48px)", boxShadow: "0 18px 60px rgba(27,45,37,.08)" }}>
-          <div style={{ display: "flex", gap: 10, marginBottom: 28 }}>
-            <button type="button" className={mode === "signin" ? "button button-dark" : "button button-light"} onClick={() => { setMode("signin"); setError(""); setMessage(""); }}>Sign in</button>
-            <button type="button" className={mode === "signup" ? "button button-dark" : "button button-light"} onClick={() => { setMode("signup"); setError(""); setMessage(""); }}>Create account</button>
+          <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
+            <button type="button" className={mode === "signin" ? "button button-dark" : "button button-light"} onClick={() => { setMode("signin"); setOtpSent(false); setOtp(""); setError(""); setMessage(""); }}>Sign in</button>
+            <button type="button" className={mode === "signup" ? "button button-dark" : "button button-light"} onClick={() => { setMode("signup"); setOtpSent(false); setOtp(""); setError(""); setMessage(""); }}>Create account</button>
           </div>
+          {mode !== "forgot" && <div style={{ display: "flex", gap: 10, marginBottom: 22 }}>
+            <button type="button" className={authMethod === "email" ? "button button-dark" : "button button-light"} onClick={() => { setAuthMethod("email"); setOtpSent(false); setError(""); setMessage(""); }}>Email</button>
+            <button type="button" className={authMethod === "phone" ? "button button-dark" : "button button-light"} onClick={() => { setAuthMethod("phone"); setOtpSent(false); setError(""); setMessage(""); }}>Phone verification</button>
+          </div>}
+          {mode !== "forgot" && <button type="button" className="button button-light" onClick={continueWithGoogle} disabled={busy} style={{ width: "100%", marginBottom: 20 }}>Continue with Google</button>}
           <form onSubmit={submit}>
-            {mode === "signup" && <label className="form-field"><span>FULL NAME *</span><input autoComplete="name" value={name} onChange={e => setName(e.target.value)} required placeholder="Your full name" /></label>}
-            <label className="form-field"><span>EMAIL ADDRESS *</span><input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@example.com" /></label>
-            {mode !== "forgot" && <label className="form-field"><span>PASSWORD *</span><input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} value={password} onChange={e => setPassword(e.target.value)} required placeholder="At least 8 characters" /></label>}
+            {authMethod === "phone" && mode === "signup" && <label className="form-field"><span>FULL NAME *</span><input autoComplete="name" value={name} onChange={e => setName(e.target.value)} required placeholder="Your full name" /></label>}
+            {authMethod === "phone" && mode !== "forgot" ? <>
+              <label className="form-field"><span>PHONE NUMBER *</span><input type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} required placeholder="+1 555 555 0123" /></label>
+              {otpSent && <label className="form-field"><span>TEXT MESSAGE VERIFICATION CODE *</span><input inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={e => setOtp(e.target.value)} required placeholder="Enter the code we texted you" /></label>}
+            </> : <>
+              {mode === "signup" && <label className="form-field"><span>FULL NAME *</span><input autoComplete="name" value={name} onChange={e => setName(e.target.value)} required placeholder="Your full name" /></label>}
+              <label className="form-field"><span>EMAIL ADDRESS *</span><input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@example.com" /></label>
+              {mode !== "forgot" && <label className="form-field"><span>PASSWORD *</span><input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} value={password} onChange={e => setPassword(e.target.value)} required placeholder="At least 8 characters" /></label>}
+            </>}
             {mode === "signin" && <button type="button" className="booking-back" onClick={() => {setMode("forgot");setError("");setMessage("");}}>Forgot password?</button>}
             {mode === "forgot" && <button type="button" className="booking-back" onClick={() => {setMode("signin");setError("");setMessage("");}}>Back to sign in</button>}
             {error && <p role="alert" style={{ color: "#a12c25", margin: "16px 0" }}>{error}</p>}
             {message && <p role="status" style={{ color: "#24634b", margin: "16px 0" }}>{message}</p>}
-            <button className="button button-dark form-submit" type="submit" disabled={busy} style={{ marginTop: 22, width: "100%" }}>{busy ? "Please wait…" : mode === "signup" ? "Create my account" : mode === "forgot" ? "Send reset link" : "Sign in"} <span>→</span></button>
+            <button className="button button-dark form-submit" type="submit" disabled={busy} style={{ marginTop: 22, width: "100%" }}>{busy ? "Please wait…" : authMethod === "phone" && otpSent ? "Verify phone number" : authMethod === "phone" ? "Text me a verification code" : mode === "signup" ? "Create my account" : mode === "forgot" ? "Send reset link" : "Sign in"} <span>→</span></button>
           </form>
-          <p style={{ color: "#69756d", fontSize: 13, lineHeight: 1.6, marginTop: 22 }}>New accounts start with customer access. Provider and administrator permissions are assigned through a trusted review process, never by choosing a role here.</p>
+          <p style={{ color: "#69756d", fontSize: 13, lineHeight: 1.6, marginTop: 22 }}>Phone verification requires SMS authentication to be enabled in Supabase, and Google sign-in requires the Google provider to be configured. New accounts start with customer access. Provider and administrator permissions are assigned through a trusted review process, never by choosing a role here.</p>
         </div>
       </section>
     </main>
