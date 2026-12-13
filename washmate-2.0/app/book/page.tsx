@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 import { createClient } from "../../lib/supabase/client";
 
@@ -32,6 +32,7 @@ export default function BookingPage() {
   const [checkoutError, setCheckoutError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
+  const formRef = useRef<HTMLFormElement>(null);
 
 
   useEffect(() => {
@@ -47,6 +48,38 @@ export default function BookingPage() {
   }, []);
 
 
+  useEffect(() => {
+    let active = true;
+    async function loadSavedCustomerDetails() {
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !active) return;
+        const [{ data: profile }, { data: address }] = await Promise.all([
+          supabase.from("profiles").select("full_name,phone").eq("id", user.id).maybeSingle(),
+          supabase.from("customer_addresses").select("recipient_name,phone,address_line1,address_line2,city,state,postal_code,delivery_instructions").eq("customer_id", user.id).eq("is_default", true).maybeSingle(),
+        ]);
+        if (!active || !formRef.current) return;
+        const setField = (name: string, value: string | null | undefined) => {
+          const field = formRef.current?.elements.namedItem(name);
+          if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = value ?? "";
+        };
+        const nameParts = String(profile?.full_name ?? address?.recipient_name ?? "").trim().split(/\\s+/);
+        setField("firstName", nameParts.shift() ?? "");
+        setField("lastName", nameParts.join(" "));
+        setField("email", user.email ?? "");
+        setField("phone", profile?.phone ?? address?.phone ?? user.phone ?? "");
+        setField("address", address?.address_line1);
+        setField("unit", address?.address_line2);
+        setField("city", address?.city);
+        setField("state", address?.state);
+        setField("zip", address?.postal_code);
+        setField("pickupNotes", address?.delivery_instructions);
+      } catch { /* Saved details are optional; customers can still enter them manually. */ }
+    }
+    void loadSavedCustomerDetails();
+    return () => { active = false; };
+  }, []);
   const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);
 
   useEffect(() => {
@@ -63,8 +96,28 @@ export default function BookingPage() {
     event.preventDefault();
     if (checkoutLoading) return;
     if (step === 1) {
-      trackAnalyticsEvent("booking_details_completed", { platform: "web" });
-      setStep(2);
+      setCheckoutError("");
+      try {
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        const supabase = createClient();
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError) throw userError;
+        if (!user) { setNeedsSignIn(true); setCheckoutError("Please sign in or create a customer account before continuing. Your entries will remain on this page."); return; }
+        const fullName = (String(data.get("firstName") ?? "").trim() + " " + String(data.get("lastName") ?? "").trim()).trim();
+        const phone = String(data.get("phone") ?? "").trim();
+        const { data: existingProfile, error: profileReadError } = await supabase.from("profiles").select("id").eq("id", user.id).maybeSingle();
+        if (profileReadError) throw profileReadError;
+        const profileWrite = existingProfile ? await supabase.from("profiles").update({ full_name: fullName, phone }).eq("id", user.id) : await supabase.from("profiles").insert({ id: user.id, role: "customer", full_name: fullName, phone });
+        if (profileWrite.error) throw profileWrite.error;
+        const { data: savedAddress, error: addressReadError } = await supabase.from("customer_addresses").select("id").eq("customer_id", user.id).eq("is_default", true).maybeSingle();
+        if (addressReadError) throw addressReadError;
+        const addressDetails = { customer_id: user.id, label: "Home", recipient_name: fullName, phone, address_line1: String(data.get("address") ?? "").trim(), address_line2: String(data.get("unit") ?? "").trim() || null, city: String(data.get("city") ?? "").trim(), state: String(data.get("state") ?? "").trim(), postal_code: String(data.get("zip") ?? "").trim(), delivery_instructions: String(data.get("pickupNotes") ?? "").trim() || null, is_default: true, updated_at: new Date().toISOString() };
+        const addressWrite = savedAddress ? await supabase.from("customer_addresses").update(addressDetails).eq("id", savedAddress.id).eq("customer_id", user.id) : await supabase.from("customer_addresses").insert(addressDetails);
+        if (addressWrite.error) throw addressWrite.error;
+        trackAnalyticsEvent("booking_details_completed", { platform: "web" });
+        setStep(2);
+      } catch (error) { setCheckoutError(error instanceof Error ? error.message : "We could not save your customer details. Please check your information and try again."); }
       return;
     }
     setCheckoutError("");
@@ -166,7 +219,7 @@ export default function BookingPage() {
       </section>
 
       <section className="booking-form-wrap wrap">
-        <form className="customer-form" onSubmit={handleSubmit}>
+        <form ref={formRef} className="customer-form" onSubmit={handleSubmit}>
           <section className="form-section">
             <div className="form-section-heading"><span>01</span><div><h2>Your contact details</h2><p>How can your laundry pro reach you?</p></div></div>
             <div className="form-grid">
