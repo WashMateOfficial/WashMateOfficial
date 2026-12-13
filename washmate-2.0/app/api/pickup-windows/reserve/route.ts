@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     const expectedPrefix = stripeMode === "live" ? "cs_live_" : "cs_test_";
     if (!sessionId.startsWith(expectedPrefix)) return NextResponse.json({ error: "Invalid Stripe checkout session." }, { status: 400 });
     const validWindows = ["08:00", "10:00", "12:00", "14:00", "16:00"];
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(pickupDate) || !validWindows.includes(windowStart) || !validWindows.includes(backupWindowStart) || backupWindowStart === windowStart) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !validWindows.includes(windowStart) || !validWindows.includes(backupWindowStart) || backupWindowStart === windowStart) {
       return NextResponse.json({ error: "Choose two different pickup windows on the selected date." }, { status: 400 });
     }
 
