@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 type WindowOption = { start: string; end: string; remaining: number; available: boolean };
-type PaymentStatus = { paymentStatus?: string; orderStatus?: string; confirmed?: boolean; pickupWindowStart?: string | null; pickupWindowEnd?: string | null; orderNumber?: string | number | null; error?: string };
+type PaymentStatus = { paymentStatus?: string; orderStatus?: string; confirmed?: boolean; pickupWindowStart?: string | null; pickupWindowEnd?: string | null; backupPickupOption?: { pickupDate?: string; windowStart?: string; windowEnd?: string } | null; orderNumber?: string | number | null; error?: string };
 function centralDateString() {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
@@ -81,7 +81,7 @@ export default function SchedulePickupPage() {
       <h1 style={{ margin: "14px 0", fontSize: "clamp(32px, 6vw, 48px)" }}>{checkingPayment ? "Verifying your payment…" : reserved || existingLabel ? "Your pickup is scheduled." : payment?.confirmed ? "Choose your pickup windows." : "Payment confirmation pending"}</h1>
       {checkingPayment ? <p>We’re confirming your payment with Stripe. Keep this page open for a moment.</p> :
         !payment?.confirmed ? <><p>{payment?.error || "We could not verify a completed payment yet. Please do not pay again."}</p><p>Check your WashMate account or contact washmate56@gmail.com with your checkout details.</p></> :
-        existingLabel || reserved ? <><p>Your pickup window is confirmed. Your order is now ready for WashMate dispatch.</p>{existingLabel && <p><strong>{existingLabel}</strong></p>}<p>Order reference: #{payment.orderNumber ?? "—"}</p><p>A confirmation will also be available in your WashMate account.</p></> :
+        existingLabel || reserved ? <><p>Your pickup window is confirmed. Your order is now ready for WashMate dispatch.</p>{existingLabel && <p><strong>Preferred:</strong> {existingLabel}</p>}{payment?.backupPickupOption?.windowStart && <p><strong>Second choice:</strong> {payment.backupPickupOption.pickupDate} · {formatTime(payment.backupPickupOption.windowStart)}–{formatTime(payment.backupPickupOption.windowEnd ?? "")} CT</p>}<p>Order reference: #{payment.orderNumber ?? "—"}</p><p>A confirmation will also be available in your WashMate account.</p></> :
         <><p>Thank you for your payment. Choose your preferred pickup window and a different backup window within the next 7 days. All times are Central Time. For service farther in the future, recurring service plans will be required.</p>
           <label className="form-field" style={{ maxWidth: 280, marginTop: 22 }}><span>PICKUP DATE</span><input type="date" value={date} min={centralDateString()} max={(() => { const max = new Date(centralDateString() + "T00:00:00.000Z"); max.setUTCDate(max.getUTCDate() + 7); return max.toISOString().slice(0, 10); })()} onChange={(e) => setDate(e.target.value)} /></label>
           {loadingWindows ? <p role="status">Checking available times…</p> : availabilityError ? <p role="alert">{availabilityError}</p> :
