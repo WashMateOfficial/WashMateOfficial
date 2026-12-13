@@ -4,11 +4,40 @@ import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
+const US_STATE_CODES: Record<string, string> = {
+  ALABAMA:"AL",AL:"AL",ALASKA:"AK",AK:"AK",ARIZONA:"AZ",AZ:"AZ",ARKANSAS:"AR",AR:"AR",
+  CALIFORNIA:"CA",CA:"CA",COLORADO:"CO",CO:"CO",CONNECTICUT:"CT",CT:"CT",DELAWARE:"DE",DE:"DE",
+  FLORIDA:"FL",FL:"FL",GEORGIA:"GA",GA:"GA",HAWAII:"HI",HI:"HI",IDAHO:"ID",ID:"ID",
+  ILLINOIS:"IL",IL:"IL",INDIANA:"IN",IN:"IN",IOWA:"IA",IA:"IA",KANSAS:"KS",KS:"KS",
+  KENTUCKY:"KY",KY:"KY",LOUISIANA:"LA",LA:"LA",MAINE:"ME",ME:"ME",MARYLAND:"MD",MD:"MD",
+  MASSACHUSETTS:"MA",MA:"MA",MICHIGAN:"MI",MI:"MI",MINNESOTA:"MN",MN:"MN",MISSISSIPPI:"MS",MS:"MS",
+  MISSOURI:"MO",MO:"MO",MONTANA:"MT",MT:"MT",NEBRASKA:"NE",NE:"NE",NEVADA:"NV",NV:"NV",
+  "NEW HAMPSHIRE":"NH",NH:"NH","NEW JERSEY":"NJ",NJ:"NJ","NEW MEXICO":"NM",NM:"NM",
+  "NEW YORK":"NY",NY:"NY","NORTH CAROLINA":"NC",NC:"NC","NORTH DAKOTA":"ND",ND:"ND",
+  OHIO:"OH",OH:"OH",OKLAHOMA:"OK",OK:"OK",OREGON:"OR",OR:"OR",PENNSYLVANIA:"PA",PA:"PA",
+  "RHODE ISLAND":"RI",RI:"RI","SOUTH CAROLINA":"SC",SC:"SC","SOUTH DAKOTA":"SD",SD:"SD",
+  TENNESSEE:"TN",TN:"TN",TEXAS:"TX",TX:"TX",UTAH:"UT",UT:"UT",VERMONT:"VT",VT:"VT",
+  VIRGINIA:"VA",VA:"VA",WASHINGTON:"WA",WA:"WA","WEST VIRGINIA":"WV",WV:"WV",
+  WISCONSIN:"WI",WI:"WI",WYOMING:"WY",WY:"WY","DISTRICT OF COLUMBIA":"DC",DC:"DC",
+};
 function normalizeUsState(value: unknown): string {
   const state = String(value ?? "").trim().toUpperCase();
-  if (state === "MISSOURI" || state === "MO") return "MO";
-  if (state === "KANSAS" || state === "KS") return "KS";
-  return state;
+  return US_STATE_CODES[state] ?? state;
+}
+
+const DEFAULT_SERVICE_AREA_COUNTIES = [
+  "MO:Bates","MO:Caldwell","MO:Cass","MO:Clay","MO:Clinton","MO:Jackson","MO:Lafayette","MO:Platte","MO:Ray",
+  "KS:Johnson","KS:Leavenworth","KS:Linn","KS:Miami","KS:Wyandotte",
+];
+
+function configuredServiceAreaCounties(): Set<string> {
+  const configured = process.env.WASHMATE_SERVICE_AREA_COUNTIES;
+  const entries = configured === undefined ? DEFAULT_SERVICE_AREA_COUNTIES : configured.split(",");
+  return new Set(entries.map((entry) => {
+    const [state, ...countyParts] = entry.split(":");
+    const county = countyParts.join(":").trim().toLowerCase().replace(/\\s+county$/i, "");
+    return `${normalizeUsState(state)}:${county}`;
+  }).filter((entry) => /^[A-Z]{2}:.+$/.test(entry)));
 }
 
 export async function POST(request: Request) {
@@ -73,8 +102,7 @@ export async function POST(request: Request) {
       zip: String(body.pickup?.zip ?? "").trim().slice(0, 10),
       county: "",
     };
-    if (!pickup.address || !pickup.city || !pickup.state || !/^\d{5}$/.test(pickup.zip)) return fail("Please complete the pickup address.");
-    if (!["MO", "KS"].includes(pickup.stateCode)) return fail("Please enter Missouri (MO) or Kansas (KS) as your state.");
+    if (!pickup.address || !pickup.city || !pickup.state || !/^[A-Z]{2}$/.test(pickup.stateCode) || !/^\\d{5}$/.test(pickup.zip)) return fail("Please enter a complete U.S. pickup address, including a valid two-letter state or full state name.");
 
     stage = "address_verification";
     const fullAddress = [pickup.address, pickup.unit, pickup.city, pickup.state, pickup.zip, "USA"].filter(Boolean).join(", ");
@@ -86,17 +114,17 @@ export async function POST(request: Request) {
     // Photon supplies a full state name; statecode is retained as a defensive fallback.
     const matchedState = normalizeUsState(properties.state ?? properties.statecode);
     pickup.county = String(properties.county ?? "").trim();
-    if (!match || matchedState !== pickup.stateCode || !pickup.county) return fail("We couldn't confirm this address within the Kansas City service area. Please check the street, city, state, and ZIP code.");
+    if (!match || matchedState !== pickup.stateCode || !pickup.county) return fail("We couldn't verify this U.S. pickup address. Please check the street, city, state, and ZIP code.");
 
-    const allowed = pickup.stateCode === "MO"
-      ? ["bates", "caldwell", "cass", "clay", "clinton", "jackson", "lafayette", "platte", "ray"]
-      : ["johnson", "leavenworth", "linn", "miami", "wyandotte"];
-    const normalizedCounty = pickup.county.toLowerCase().replace(/\s+county$/i, "").trim();
-    if (!allowed.includes(normalizedCounty)) return fail(`${pickup.county}, ${pickup.stateCode} is outside WashMate’s current Kansas City service area.`);
+    const normalizedCounty = pickup.county.toLowerCase().replace(/\\s+county$/i, "").trim();
+    const serviceAreaKey = `${pickup.stateCode}:${normalizedCounty}`;
+    if (!configuredServiceAreaCounties().has(serviceAreaKey)) {
+      return fail(`${pickup.county}, ${pickup.stateCode} is not an active WashMate service area yet. You can still create an account; paid bookings open as local washer coverage becomes available.`);
+    }
 
     stage = "order_creation";
     const [lon, lat] = match.geometry?.coordinates ?? [];
-    const validCoordinates = Number.isFinite(lat) && Number.isFinite(lon) && lat >= 35 && lat <= 42 && lon >= -97 && lon <= -93;
+    const validCoordinates = Number.isFinite(lat) && Number.isFinite(lon) && lat >= 17 && lat <= 72 && lon >= -180 && lon <= -60;
     const { data: orderRows, error: orderError } = await admin.rpc("wm_create_checkout_order", {
       p_customer_id: user.id,
       p_service_type: serviceType, p_bag_count: bagCount, p_bag_fill: bagFill, p_contact: contact,
