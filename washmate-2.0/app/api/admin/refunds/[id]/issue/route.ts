@@ -20,8 +20,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (refund.stripe_refund_id) return NextResponse.json({ error: "A Stripe refund has already been created for this request." }, { status: 409 });
 
   const secret = process.env.STRIPE_SECRET_KEY?.trim();
+  const isPreviewHost = new URL(request.url).hostname === "washmate-2-0-preview-tpt9.onrender.com";
   if (!secret || (!secret.startsWith("sk_test_") && !secret.startsWith("sk_live_"))) {
     return NextResponse.json({ error: "Stripe refunds are not configured. The approved request remains on hold." }, { status: 503 });
+  }
+  if (isPreviewHost && !secret.startsWith("sk_test_")) {
+    return NextResponse.json({ error: "The WashMate preview can issue test-mode refunds only. No live refund was attempted." }, { status: 503 });
   }
   const { data: payment, error: paymentError } = await admin.from("payments")
     .select("stripe_payment_intent_id,amount_cents,status").eq("id", refund.payment_id).single();
