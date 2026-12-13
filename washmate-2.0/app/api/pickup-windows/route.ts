@@ -3,6 +3,17 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
+function centralDateString() {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+function maxPickupDate() {
+  const max = new Date(centralDateString() + "T00:00:00.000Z");
+  max.setUTCDate(max.getUTCDate() + 7);
+  return max.toISOString().slice(0, 10);
+}
+
 export async function GET(request: Request) {
   const date = new URL(request.url).searchParams.get("date") ?? "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -11,6 +22,9 @@ export async function GET(request: Request) {
   const parsedDate = new Date(`${date}T00:00:00.000Z`);
   if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
     return NextResponse.json({ error: "Choose a valid pickup date." }, { status: 400 });
+  }
+  if (date < centralDateString() || date > maxPickupDate()) {
+    return NextResponse.json({ error: "Choose a pickup date within the next 7 days." }, { status: 400 });
   }
   try {
     const admin = createAdminClient();
