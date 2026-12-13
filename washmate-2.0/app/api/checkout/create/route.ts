@@ -35,7 +35,7 @@ function configuredServiceAreaCounties(): Set<string> {
   const entries = configured === undefined ? DEFAULT_SERVICE_AREA_COUNTIES : configured.split(",");
   return new Set(entries.map((entry) => {
     const [state, ...countyParts] = entry.split(":");
-    const county = countyParts.join(":").trim().toLowerCase().replace(/\\s+county$/i, "");
+    const county = countyParts.join(":").trim().toLowerCase().replace(/\s+county$/i, "");
     return `${normalizeUsState(state)}:${county}`;
   }).filter((entry) => /^[A-Z]{2}:.+$/.test(entry)));
 }
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
       zip: String(body.pickup?.zip ?? "").trim().slice(0, 10),
       county: "",
     };
-    if (!pickup.address || !pickup.city || !pickup.state || !/^[A-Z]{2}$/.test(pickup.stateCode) || !/^\\d{5}$/.test(pickup.zip)) return fail("Please enter a complete U.S. pickup address, including a valid two-letter state or full state name.");
+    if (!pickup.address || !pickup.city || !pickup.state || !/^[A-Z]{2}$/.test(pickup.stateCode) || !/^\d{5}$/.test(pickup.zip)) return fail("Please enter a complete U.S. pickup address, including a valid two-letter state or full state name.");
 
     stage = "address_verification";
     const fullAddress = [pickup.address, pickup.unit, pickup.city, pickup.state, pickup.zip, "USA"].filter(Boolean).join(", ");
@@ -116,7 +116,7 @@ export async function POST(request: Request) {
     pickup.county = String(properties.county ?? "").trim();
     if (!match || matchedState !== pickup.stateCode || !pickup.county) return fail("We couldn't verify this U.S. pickup address. Please check the street, city, state, and ZIP code.");
 
-    const normalizedCounty = pickup.county.toLowerCase().replace(/\\s+county$/i, "").trim();
+    const normalizedCounty = pickup.county.toLowerCase().replace(/\s+county$/i, "").trim();
     const serviceAreaKey = `${pickup.stateCode}:${normalizedCounty}`;
     if (!configuredServiceAreaCounties().has(serviceAreaKey)) {
       return fail(`${pickup.county}, ${pickup.stateCode} is not an active WashMate service area yet. You can still create an account; paid bookings open as local washer coverage becomes available.`);
