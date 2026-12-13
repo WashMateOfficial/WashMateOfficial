@@ -26,7 +26,7 @@ export default function Home() {
         <div className="hero-copy">
           <div className="eyebrow"><span className="eyebrow-dot" /> LAUNDRY DAY, MADE LIGHTER</div>
           <h1>More living.<br /><em>Less laundry.</em></h1>
-          <p className="hero-lede">Your laundry, picked up and taken care of by local pros. A little more room in your day starts here.</p>
+          <p className="hero-lede">Create an account from anywhere in the U.S. When local washer coverage is active, you can book pickup and delivery in your area.</p>
           <div className="hero-actions"><a className="button button-dark" href="/auth?mode=signup&next=%2Fbook">Create customer account <span>→</span></a><a className="text-link" href="/auth">Already have an account? Sign in</a></div>
           <div className="trust-row"><span className="avatar-stack"><i>J</i><i>M</i><i>A</i></span><span>Making laundry day feel lighter, one load at a time.</span></div>
         </div>
@@ -40,7 +40,7 @@ export default function Home() {
       </section>
 
       <section className="section wrap" id="get-started">
-        <div className="section-heading"><div><span className="mini-label">GET STARTED WITH WASHMATE</span><h2>How would you like<br /><em>to use WashMate?</em></h2></div><p>Choose the path that fits. Customer accounts and washer applications have separate onboarding processes.</p></div>
+        <div className="section-heading"><div><span className="mini-label">GET STARTED WITH WASHMATE</span><h2>How would you like<br /><em>to use WashMate?</em></h2></div><p>Create a WashMate account anywhere in the U.S. Actual pickup and delivery bookings open market by market as local washer coverage becomes available.</p></div>
         <div className="service-grid">
           <a className="service-card" href="/auth?mode=signup&next=%2Fbook" style={{ textDecoration: "none" }}>
             <span className="service-icon">⌂</span><span className="service-title">I'm a Customer</span><span className="service-detail">Create your account first, then book laundry pickup, choose a time, and track your orders.</span><span className="service-bottom"><strong>Customer sign up</strong><span className="circle-arrow">↗</span></span>
@@ -61,7 +61,7 @@ export default function Home() {
             <label className="zip-field"><span>YOUR ZIP CODE</span><input name="zip" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{5}" maxLength={5} required placeholder="Enter 5-digit ZIP" value={zip} onChange={(event) => setZip(event.target.value.replace(/\D/g, "").slice(0, 5))} /></label>
             <button className="button button-light" type="submit" disabled={zip.length !== 5}>Find my service <span>→</span></button>
           </form>
-          <p className="booking-note">{zip.length === 5 ? "ZIP entered. Select Find my service to continue to your booking details." : "Enter all 5 digits of your ZIP code to continue."}</p>
+          <p className="booking-note">{zip.length === 5 ? "ZIP entered. Continue to create your account; we’ll confirm booking availability for your area." : "Create your account from anywhere in the U.S. Booking opens when local washer coverage is active."}</p>
         </div>
       </section>
 
