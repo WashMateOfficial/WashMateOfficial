@@ -141,7 +141,11 @@ export async function POST(request: Request) {
     const laundryCents = Math.max(2500, Math.round(Number(order.estimated_weight_lbs) * 189));
     const amountCents = Number(order.amount_cents);
     const distanceCents = amountCents - laundryCents;
-    if (!Number.isSafeInteger(amountCents) || !Number.isSafeInteger(laundryCents) || laundryCents < 1 || !Number.isSafeInteger(distanceCents) || distanceCents < 1) {
+    // WashMate's 2% platform fee is calculated on the laundry-service amount
+    // before tax. It is a separate customer-facing line item and does not
+    // reduce the washer/provider's agreed service payout.
+    const platformFeeCents = Math.round(laundryCents * 0.02);
+    if (!Number.isSafeInteger(amountCents) || !Number.isSafeInteger(laundryCents) || laundryCents < 1 || !Number.isSafeInteger(distanceCents) || distanceCents < 1 || !Number.isSafeInteger(platformFeeCents) || platformFeeCents < 0) {
       await releaseCreatedOrder();
       return fail("The saved order estimate could not be verified. Please review your booking and try again.", 500);
     }
@@ -155,6 +159,7 @@ export async function POST(request: Request) {
       line_items: [
         { quantity: 1, price_data: { currency: "usd", unit_amount: laundryCents, tax_behavior: "exclusive", product_data: { name: "WashMate wash & fold", description: `${order.estimated_weight_lbs} estimated lb · ${bagCount} bag(s) · final weight may be confirmed after pickup` } } },
         { quantity: 1, price_data: { currency: "usd", unit_amount: distanceCents, tax_behavior: "exclusive", product_data: { name: "Pickup & delivery distance fee", description: "Starting estimate for the selected service area" } } },
+        { quantity: 1, price_data: { currency: "usd", unit_amount: platformFeeCents, tax_behavior: "exclusive", product_data: { name: "WashMate service fee (2%)", description: "2% of the laundry service amount, calculated before tax" } } },
       ],
       metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id, pickup_date: pickupDate, pickup_window_start: pickupWindowStart },
       payment_intent_data: { metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id, pickup_date: pickupDate, pickup_window_start: pickupWindowStart } },
