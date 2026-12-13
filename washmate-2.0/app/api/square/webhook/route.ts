@@ -55,7 +55,7 @@ async function createReceipts(
   squareOrder: SquareOrder,
 ) {
   const { data: existingInternal, error: existingError } = await admin.from("washmate_receipts")
-    .select("receipt_number").eq("order_id", localPayment.order_id).maybeSingle();
+    .select("receipt_number").eq("order_id", payment.order_id).maybeSingle();
   if (existingError) throw existingError;
 
   const booking = (order.booking_details ?? {}) as Record<string, unknown>;
@@ -89,8 +89,8 @@ async function createReceipts(
   let internalReceipt = existingInternal;
   if (!internalReceipt) {
     const { data: inserted, error: insertError } = await admin.from("washmate_receipts").insert({
-      payment_id: localPayment.id,
-      order_id: localPayment.order_id,
+      payment_id: payment.id,
+      order_id: payment.order_id,
       customer_id: payment.customer_id,
       amount_cents: amountCents,
       tax_cents: taxCents,
@@ -102,7 +102,7 @@ async function createReceipts(
     }).select("receipt_number").single();
     if (insertError) {
       if (insertError.code !== "23505") throw insertError;
-      const retry = await admin.from("washmate_receipts").select("receipt_number").eq("order_id", localPayment.order_id).single();
+      const retry = await admin.from("washmate_receipts").select("receipt_number").eq("order_id", payment.order_id).single();
       if (retry.error || !retry.data) throw insertError;
       internalReceipt = retry.data;
     } else {
@@ -115,8 +115,8 @@ async function createReceipts(
   const internalSnapshot = { ...receiptSnapshot, receiptNumber, bookingDetails: booking, pickupAddressRaw: pickup, squareEventId: eventId };
   const { error: customerReceiptError } = await admin.from("customer_receipts").upsert({
     receipt_number: receiptNumber,
-    order_id: localPayment.order_id,
-    payment_id: localPayment.id,
+    order_id: payment.order_id,
+    payment_id: payment.id,
     customer_id: payment.customer_id,
     amount_cents: amountCents,
     tax_cents: taxCents,
@@ -151,8 +151,8 @@ async function createReceipts(
   if (customerFile.error) throw customerFile.error;
   if (internalFile.error) throw internalFile.error;
   const [customerPathUpdate, internalPathUpdate] = await Promise.all([
-    admin.from("customer_receipts").update({ storage_path: customerPath }).eq("order_id", localPayment.order_id),
-    admin.from("washmate_receipts").update({ storage_path: internalPath }).eq("order_id", localPayment.order_id),
+    admin.from("customer_receipts").update({ storage_path: customerPath }).eq("order_id", payment.order_id),
+    admin.from("washmate_receipts").update({ storage_path: internalPath }).eq("order_id", payment.order_id),
   ]);
   if (customerPathUpdate.error) throw customerPathUpdate.error;
   if (internalPathUpdate.error) throw internalPathUpdate.error;
@@ -160,8 +160,9 @@ async function createReceipts(
 
 async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refund: SquareRefund | undefined, eventId: string) {
   if (!refund?.id) return;
-  const status = refund.status === "COMPLETED" ? "succeeded"
-    : ["FAILED", "REJECTED"].includes(refund.status) ? "failed" : "processing";
+  const squareStatus = refund.status ?? "";
+  const status = squareStatus === "COMPLETED" ? "succeeded"
+    : ["FAILED", "REJECTED"].includes(squareStatus) ? "failed" : "processing";
   const { data: refundRequest, error } = await admin.from("refund_requests").update({
     status,
     square_refund_id: refund.id,
@@ -177,7 +178,7 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
       .eq("payment_id", refundRequest.payment_id).eq("status", "succeeded");
     if (completedError) throw completedError;
     const refunded = (completed ?? []).reduce((sum, row) => sum + row.requested_amount_cents, 0);
-    const paymentStatus = refunded >= localPayment.amount_cents ? "refunded" : "partially_refunded";
+    const paymentStatus = refunded >= payment.amount_cents ? "refunded" : "partially_refunded";
     const { error: updateError } = await admin.from("payments").update({ status: paymentStatus, updated_at: new Date().toISOString() }).eq("id", refundRequest.payment_id);
     if (updateError) throw updateError;
     if (paymentStatus === "refunded") {
@@ -218,9 +219,9 @@ export async function POST(request: Request) {
 
   let event: SquareWebhookEvent;
   try { event = JSON.parse(rawBody) as SquareWebhookEvent; } catch { return NextResponse.json({ error: "Invalid webhook payload." }, { status: 400 }); }
-  if (!eventId || !eventType) return NextResponse.json({ error: "Invalid Square event." }, { status: 400 });
-  const eventId = eventId;
-  const eventType = eventType;
+  if (!event.event_id || !event.type) return NextResponse.json({ error: "Invalid Square event." }, { status: 400 });
+  const eventId = event.event_id;
+  const eventType = event.type;
 
   const admin = createAdminClient();
   const { data: existing, error: lookupError } = await admin.from("payment_webhook_events")
@@ -262,7 +263,8 @@ export async function POST(request: Request) {
             const paidAmount = Number(squarePayment.amount_money?.amount ?? -1);
             const orderTotal = Number(squareOrder.total_money?.amount ?? -2);
             const taxAmount = Number(squareOrder.total_tax_money?.amount ?? 0);
-            if (!Number.isSafeInteger(paidAmount) || paidAmount <= 0 || paidAmount !== orderTotal || orderTotal < Number(localPayment.amount_cents)) {
+            if (squarePayment.amount_money?.currency !== "USD" || squareOrder.total_money?.currency !== "USD" ||
+                !Number.isSafeInteger(paidAmount) || paidAmount <= 0 || paidAmount !== orderTotal || orderTotal < Number(localPayment.amount_cents)) {
               throw new Error("Square payment amount did not match the WashMate order.");
             }
             const now = new Date().toISOString();
