@@ -10,7 +10,7 @@ type InternalReceipt = {
   customer_id: string;
   amount_cents: number;
   tax_cents: number;
-  square_event_id: string;
+  square_event_id: string | null;
   storage_path: string | null;
   issued_at: string;
   receipt_snapshot: Record<string, unknown>;
