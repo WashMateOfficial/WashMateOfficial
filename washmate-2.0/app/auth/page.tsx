@@ -45,17 +45,17 @@ export default function AuthPage() {
           password,
           options: {
             data: { full_name: name.trim() },
-            emailRedirectTo: `${window.location.origin}/auth?confirmed=1&next=${encodeURIComponent(nextPath)}`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/auth?confirmed=1&next=${encodeURIComponent(nextPath)}`)}`,
           },
         });
         if (authError) throw authError;
-        trackAnalyticsEvent("customer_signup_submitted", { method: "email" });
+        try { trackAnalyticsEvent("customer_signup_submitted", { method: "email" }); } catch { /* Analytics must never block account creation. */ }
         if (data.session) {
-          trackAnalyticsEvent("customer_signup_completed", { method: "email" });
+          try { trackAnalyticsEvent("customer_signup_completed", { method: "email" }); } catch { /* Analytics must never block account creation. */ }
           router.push(nextPath);
           router.refresh();
         } else {
-          trackAnalyticsEvent("customer_signup_confirmation_required", { method: "email" });
+          try { trackAnalyticsEvent("customer_signup_confirmation_required", { method: "email" }); } catch { /* Analytics must never block account creation. */ }
           setMessage("Your account request was received. Check your email for the confirmation link, then return here to sign in.");
         }
       } else {
