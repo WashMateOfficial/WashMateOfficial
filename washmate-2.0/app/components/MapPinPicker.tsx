@@ -129,29 +129,34 @@ export default function MapPinPicker({ address, initialPosition, onPinChange }: 
     if (!ready || !mapRef.current || !nextAddress || nextAddress === lastAddressRef.current) return;
     lastAddressRef.current = nextAddress;
     let cancelled = false;
-    const geocode = async () => {
-      setStatus("Updating the map for the new pickup address…");
-      try {
-        const params = new URLSearchParams({ q: nextAddress, countrycode: "us", limit: "1", lang: "en" });
-        const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, { cache: "no-store" });
-        const data = response.ok ? await response.json() : null;
-        const coords = data?.features?.[0]?.geometry?.coordinates;
-        if (cancelled) return;
-        if (!coords || !mapRef.current || !markerRef.current) {
-          setStatus("We couldn't locate the updated address automatically. Please adjust the pin manually.");
-          return;
+    const debounce = window.setTimeout(() => {
+      const geocode = async () => {
+        setStatus("Updating the map for the new pickup address…");
+        try {
+          const params = new URLSearchParams({ q: nextAddress, countrycode: "us", limit: "1", lang: "en" });
+          const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, { cache: "no-store" });
+          const data = response.ok ? await response.json() : null;
+          const coords = data?.features?.[0]?.geometry?.coordinates;
+          if (cancelled) return;
+          if (!coords || !mapRef.current || !markerRef.current) {
+            setStatus("We couldn't locate the updated address automatically. Please adjust the pin manually.");
+            return;
+          }
+          const position = { lat: coords[1], lon: coords[0] };
+          mapRef.current.setView([position.lat, position.lon], 17);
+          markerRef.current.setLatLng([position.lat, position.lon]);
+          onChangeRef.current(position);
+          setStatus("Map updated for the new address. Please confirm the pickup pin.");
+        } catch {
+          if (!cancelled) setStatus("We couldn't update the map automatically. You can still adjust the pin manually.");
         }
-        const position = { lat: coords[1], lon: coords[0] };
-        mapRef.current.setView([position.lat, position.lon], 17);
-        markerRef.current.setLatLng([position.lat, position.lon]);
-        onChangeRef.current(position);
-        setStatus("Map updated for the new address. Please confirm the pickup pin.");
-      } catch {
-        if (!cancelled) setStatus("We couldn't update the map automatically. You can still adjust the pin manually.");
-      }
+      };
+      void geocode();
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(debounce);
     };
-    void geocode();
-    return () => { cancelled = true; };
   }, [address, ready]);
 
   useEffect(() => {
