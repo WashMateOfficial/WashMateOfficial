@@ -115,7 +115,7 @@ export async function POST(request: Request) {
   try {
     if (event.type === "checkout.session.completed" && (event.data.object as Stripe.Checkout.Session).mode === "subscription") {
       // WashMate membership enrollment is paused; do not create or synchronize memberships.
-else if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
+    } else if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       const session = event.data.object as Stripe.Checkout.Session;
       if (session.payment_status === "paid") {
         const { data: payment, error: paymentLookupError } = await admin.from("payments")
