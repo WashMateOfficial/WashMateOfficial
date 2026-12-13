@@ -17,6 +17,8 @@ export async function POST(request: Request) {
     const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
     const stripeMode = stripeSecretKey?.startsWith("sk_live_") ? "live" : stripeSecretKey?.startsWith("sk_test_") ? "test" : null;
     if (!stripeSecretKey || !stripeMode) return jsonError("Secure checkout is not configured. Please contact WashMate if this continues.", 503);
+    const isPreviewHost = new URL(request.url).hostname === "washmate-2-0-preview-tpt9.onrender.com";
+    if (isPreviewHost && stripeMode !== "test") return jsonError("The WashMate preview accepts test-mode payments only. No charge was started.", 503);
     const { user, error: authError } = await createRequestClient(request);
     if (authError || !user) return jsonError("Please sign in or create a WashMate account before checkout.", 401);
 
