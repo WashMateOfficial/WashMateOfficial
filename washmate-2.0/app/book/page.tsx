@@ -12,6 +12,18 @@ const serviceOptions = [
   { value: "special", label: "Special care / delicate items" },
 ];
 
+function centralDateString(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function formatPickupTime(value: string) {
+  const [hourText, minute] = value.slice(0, 5).split(":");
+  const hour = Number(hourText);
+  return `${hour % 12 || 12}:${minute} ${hour >= 12 ? "PM" : "AM"}`;
+}
+
 const BAG_ESTIMATES = [
   { value: "light", label: "Lightly filled", range: "10–12 lb", pounds: 11, detail: "Loose everyday clothes" },
   { value: "typical", label: "Typical full bag", range: "12–15 lb", pounds: 13.5, detail: "A normal mixed clothing load" },
@@ -31,7 +43,7 @@ export default function BookingPage() {
   const [checkoutError, setCheckoutError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
-  const [pickupDate, setPickupDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
+  const [pickupDate, setPickupDate] = useState(() => centralDateString());
   const [pickupWindow, setPickupWindow] = useState("");
   const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; available: boolean }[]>([]);
   const [windowsLoading, setWindowsLoading] = useState(false);
@@ -98,12 +110,8 @@ export default function BookingPage() {
       setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
       return;
     }
-    if (!pickupDate || !pickupWindow) {
-      setCheckoutError("Choose an available pickup date and two-hour window before continuing to secure checkout.");
-      return;
-    }
-    if (!pickupDate || !pickupWindow) {
-      setCheckoutError("Choose an available pickup date and two-hour window before continuing to secure checkout.");
+    if (!pickupDate || !pickupWindow || windowsLoading || windowsError || !pickupWindows.some((slot) => slot.start.slice(0, 5) === pickupWindow && slot.available)) {
+      setCheckoutError("Choose a currently available pickup date and two-hour window before continuing to secure checkout.");
       return;
     }
     if (includesBedding || includesComforter) {
@@ -182,7 +190,7 @@ export default function BookingPage() {
         <span className="eyebrow"><span className="eyebrow-dot" /> YOUR FRESH START BEGINS HERE</span>
         <h1>Let’s make laundry<br /><em>the easy part.</em></h1>
         <p>Tell us a little about your load and where to find you. We’ll use these details to prepare your service request.</p>
-        <div className="booking-progress"><span className="progress-active" /><span className={step === 2 ? "progress-active" : ""} /><span /><small>{step === 1 ? "STEP 1 OF 2 · YOUR DETAILS" : "STEP 2 OF 2 · YOUR ESTIMATE"}</small></div>
+        <div className="booking-progress"><span className="progress-active" /><span className={step === 2 ? "progress-active" : ""} /><span /><small>{step === 1 ? "STEP 1 OF 2 · CONTACT & PICKUP" : "STEP 2 OF 2 · LAUNDRY & ESTIMATE"}</small></div>
       </section>
 
       <section className="booking-form-wrap wrap">
@@ -210,21 +218,21 @@ export default function BookingPage() {
             <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Enter your complete pickup address. WashMate will check service-area availability before checkout.</p>
           </section>
 
-          {step === 2 && <section className="form-section">
-            <div className="form-section-heading"><span>03</span><div><h2>Tell us about your laundry</h2><p>Choose the type of service and approximate load size.</p></div></div>
-            <div className="form-field" style={{ marginTop: 20, padding: 18, border: "1px solid #dfe8df", borderRadius: 14, background: "#fbfcf8" }}>
+           <section className="form-section">
+             <div className="form-section-heading"><span>03</span><div><h2>Choose your pickup time</h2><p>Reserve a date and a two-hour window before continuing.</p></div></div>
+<div className="form-field" style={{ marginTop: 20, padding: 18, border: "1px solid #dfe8df", borderRadius: 14, background: "#fbfcf8" }}>
               <span>PICKUP DATE &amp; TWO-HOUR WINDOW *</span>
               <p style={{ margin: "7px 0 12px", color: "#66756c", fontSize: 13 }}>Choose a date and an available pickup window. Times are shown in Central Time.</p>
               <label className="form-field" style={{ maxWidth: 260 }}>
                 <span>PICKUP DATE</span>
-                <input type="date" value={pickupDate} min={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())} onChange={(event) => setPickupDate(event.target.value)} required />
+                <input type="date" value={pickupDate} min={centralDateString()} onChange={(event) => setPickupDate(event.target.value)} required />
               </label>
               {windowsLoading ? <p role="status">Checking available pickup windows…</p> : windowsError ? <p role="alert" style={{ color: "#8f3028" }}>{windowsError}</p> : (
                 <div className="service-choice-grid" style={{ marginTop: 12 }}>
                   {pickupWindows.map((slot) => {
                     const normalizedStart = slot.start.slice(0, 5);
-                    const startLabel = new Date(`2000-01-01T${slot.start}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
-                    const endLabel = new Date(`2000-01-01T${slot.end}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+                    const startLabel = formatPickupTime(slot.start);
+                    const endLabel = formatPickupTime(slot.end);
                     return <label key={slot.start} className={pickupWindow === normalizedStart && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : 0.5 }}>
                       <input type="radio" name="pickupWindow" value={normalizedStart} checked={pickupWindow === normalizedStart} disabled={!slot.available} onChange={() => setPickupWindow(normalizedStart)} />
                       <span className="choice-radio" />
@@ -234,6 +242,10 @@ export default function BookingPage() {
                 </div>
               )}
             </div>
+                       </section>
+
+          {step === 2 && <section className="form-section">
+            <div className="form-section-heading"><span>04</span><div><h2>Tell us about your laundry</h2><p>Choose the type of service and approximate load size.</p></div></div>
             <div className="form-field">
               <span>WHAT KIND OF LAUNDRY DO YOU HAVE? *</span>
               <div className="service-choice-grid">

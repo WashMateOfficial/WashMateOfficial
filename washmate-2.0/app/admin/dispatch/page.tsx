@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
+import WorkloadOverrideForm from "./WorkloadOverrideForm";
 
 type OrderRow = {
   id: string;
@@ -69,6 +70,7 @@ export default async function AdminDispatchPage() {
       <nav className="nav wrap"><Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link><div className="dispatch-nav-links"><Link className="booking-back" href="/admin/support">Customer service inbox</Link><Link className="booking-back" href="/admin/receipts">Private receipt archive</Link><Link className="booking-back" href="/account">My account</Link></div></nav>
       <section className="booking-page-intro wrap"><span className="eyebrow"><span className="eyebrow-dot" /> WASHMATE OPERATIONS</span><h1>Pickup <em>dispatch.</em></h1><p>Every paid pickup request is recorded here and made available to eligible washers in their nearby dispatch board.</p></section>
       <section className="dispatch-content wrap">
+        <WorkloadOverrideForm />
         <div className="dispatch-panel">
           <div className="dispatch-panel-heading"><div><span className="mini-label">LIVE OPERATIONS QUEUE</span><h2>Pickup requests</h2></div><span className="dispatch-count">{orders.length} orders</span></div>
           <div className="equipment-grid" style={{ marginBottom: 24 }}>
