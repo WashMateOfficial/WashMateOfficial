@@ -14,7 +14,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { id } = await context.params;
   const { data: refund, error } = await admin.from("refund_requests")
-    .select("id,ticket_id,payment_id,order_id,requested_amount_cents,status,stripe_refund_id")
+    .select("id,ticket_id,payment_id,order_id,requested_amount_cents,status,stripe_refund_id,square_refund_id")
     .eq("id", id).maybeSingle();
   if (error || !refund) return NextResponse.json({ error: "Refund request not found." }, { status: 404 });
   if (!["approved", "failed"].includes(refund.status)) {
@@ -22,6 +22,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
   if (refund.stripe_refund_id) {
     return NextResponse.json({ error: "A Stripe refund has already been created for this request." }, { status: 409 });
+  }
+  if (refund.square_refund_id) {
+    return NextResponse.json({ error: "This request already has a Square refund reference. Reconcile the historical Square refund instead of issuing a second refund through Stripe." }, { status: 409 });
   }
 
   const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
