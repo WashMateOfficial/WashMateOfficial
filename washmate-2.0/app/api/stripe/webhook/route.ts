@@ -114,43 +114,8 @@ export async function POST(request: Request) {
 
   try {
     if (event.type === "checkout.session.completed" && (event.data.object as Stripe.Checkout.Session).mode === "subscription") {
-      const session = event.data.object as Stripe.Checkout.Session;
-      const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
-      const customerId = session.metadata?.washmate_customer_id ?? session.client_reference_id;
-      if (!subscriptionId || !customerId) throw new Error("Membership checkout is missing its WashMate customer or subscription reference.");
-      const stripeCustomerId = typeof session.customer === "string" ? session.customer : session.customer?.id ?? null;
-      // The checkout completion confirms the 14-day trial subscription was created.
-      // Subsequent customer.subscription.* events provide the authoritative billing dates/status.
-      const { error: membershipError } = await admin.from("customer_memberships").upsert({
-        customer_id: customerId,
-        stripe_customer_id: stripeCustomerId,
-        stripe_subscription_id: subscriptionId,
-        status: "trialing",
-        current_period_end: null,
-        trial_end: null,
-        cancel_at_period_end: false,
-        discount_percent: 10,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "customer_id" });
-      if (membershipError) throw membershipError;
-    } else if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
-      const subscription = event.data.object as Stripe.Subscription;
-      const customerId = subscription.metadata?.washmate_customer_id;
-      if (customerId) {
-        const { error: membershipError } = await admin.from("customer_memberships").upsert({
-          customer_id: customerId,
-          stripe_customer_id: typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id,
-          stripe_subscription_id: subscription.id,
-          status: subscription.status,
-          current_period_end: null,
-          trial_end: subscription.trial_end ? new Date(subscription.trial_end * 1000).toISOString() : null,
-          cancel_at_period_end: subscription.cancel_at_period_end,
-          discount_percent: 10,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: "customer_id" });
-        if (membershipError) throw membershipError;
-      }
-    } else if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
+      // WashMate membership enrollment is paused; do not create or synchronize memberships.
+else if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       const session = event.data.object as Stripe.Checkout.Session;
       if (session.payment_status === "paid") {
         const { data: payment, error: paymentLookupError } = await admin.from("payments")
