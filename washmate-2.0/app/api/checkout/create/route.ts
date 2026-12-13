@@ -22,9 +22,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message, requestId }, { status });
   };
   try {
-    const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
+    const rawStripeSecretKey = process.env.STRIPE_SECRET_KEY;
+    const stripeSecretKey = rawStripeSecretKey?.trim();
     const stripeMode = stripeSecretKey?.startsWith("sk_live_") ? "live" : stripeSecretKey?.startsWith("sk_test_") ? "test" : null;
-    if (!stripeSecretKey || !stripeMode) return fail("Secure checkout is not configured. Please contact WashMate if this continues.", 503);
+    if (!stripeSecretKey || !stripeMode) {
+      // Safe diagnostics only: never log the key, a prefix fragment, or any secret material.
+      const keyState = !rawStripeSecretKey ? "missing" : !stripeSecretKey ? "empty_after_trim" :
+        stripeSecretKey.startsWith("sk_test_") ? "test_prefix" :
+        stripeSecretKey.startsWith("sk_live_") ? "live_prefix" : "unexpected_prefix";
+      console.error(JSON.stringify({
+        event: "washmate_stripe_config_invalid",
+        requestId,
+        keyState,
+        rawLength: rawStripeSecretKey?.length ?? 0,
+        trimmedLength: stripeSecretKey?.length ?? 0,
+        hasOuterWhitespace: Boolean(rawStripeSecretKey && rawStripeSecretKey !== rawStripeSecretKey.trim()),
+      }));
+      return fail("Secure checkout is not configured. Please contact WashMate if this continues.", 503);
+    }
     const isPreviewHost = new URL(request.url).hostname === "washmate-2-0-preview-tpt9.onrender.com";
     if (isPreviewHost && stripeMode !== "test") return fail("The WashMate preview accepts test-mode payments only. No charge was started.", 503);
     stage = "authentication";
