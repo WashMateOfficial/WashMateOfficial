@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { trackAnalyticsEvent } from "../../lib/analytics";
+import { getAnalyticsSessionId, trackAnalyticsEvent } from "../../lib/analytics";
 import { createClient } from "../../lib/supabase/client";
 
 const serviceOptions = [
@@ -147,12 +147,14 @@ export default function BookingPage() {
         return;
       }
 
+      const analyticsSessionId = getAnalyticsSessionId();
       const response = await fetch("/api/checkout/create", {
         method: "POST",
         credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.access_token}`,
+          ...(analyticsSessionId ? { "X-PostHog-Session-ID": analyticsSessionId } : {}),
         },
         body: JSON.stringify({
           serviceType: service,
@@ -194,7 +196,6 @@ export default function BookingPage() {
         return;
       }
       if (!response.ok || !result.url) throw new Error(result.error || "Secure checkout could not be started.");
-      trackAnalyticsEvent("checkout_started", { service_type: service, order_number: result.orderNumber });
       window.location.assign(result.url);
     } catch (error) {
       if (!failureTracked) trackAnalyticsEvent("checkout_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
