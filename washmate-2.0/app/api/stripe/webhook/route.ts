@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { captureServerAnalyticsEvent } from "@/lib/posthog-server";
 
 export const runtime = "nodejs";
 
@@ -29,7 +30,7 @@ async function reconcileStripeRefund(admin: ReturnType<typeof createAdminClient>
 
   if (status === "succeeded") {
     const { data: payment, error: paymentError } = await admin.from("payments")
-      .select("amount_cents,payment_provider").eq("id", refundRequest.payment_id).single();
+      .select("amount_cents,payment_provider,customer_id").eq("id", refundRequest.payment_id).single();
     if (paymentError) throw paymentError;
     if (payment.payment_provider !== "stripe") throw new Error("Stripe refund is linked to a non-Stripe payment.");
     const { data: completed, error: completedError } = await admin.from("refund_requests")
@@ -47,6 +48,12 @@ async function reconcileStripeRefund(admin: ReturnType<typeof createAdminClient>
       }).eq("id", refundRequest.order_id).neq("status", "refunded");
       if (orderError) throw orderError;
     }
+    await captureServerAnalyticsEvent("payment_refunded", payment.customer_id, {
+      $insert_id: "stripe-event-" + eventId,
+      refund_amount: Number(stripeRefund.amount ?? 0) / 100,
+      currency: String(stripeRefund.currency ?? "usd").toUpperCase(),
+      app_environment: process.env.NEXT_PUBLIC_APP_ENV ?? "unknown",
+    });
   }
 
   const { error: messageError } = await admin.from("support_messages").insert({
@@ -274,6 +281,14 @@ export async function POST(request: Request) {
         ]);
         if (customerPathUpdate.error) throw customerPathUpdate.error;
         if (internalPathUpdate.error) throw internalPathUpdate.error;
+        await captureServerAnalyticsEvent("payment_succeeded", payment.customer_id, {
+          $insert_id: "stripe-event-" + event.id,
+          $session_id: session.metadata?.posthog_session_id || undefined,
+          revenue: actualTotal / 100,
+          currency: String(session.currency ?? "usd").toUpperCase(),
+          service_type: String(order.service_type ?? "wash-fold"),
+          app_environment: process.env.NEXT_PUBLIC_APP_ENV ?? "unknown",
+        });
       }
     } else if (event.type === "refund.updated" || event.type === "refund.failed") {
       const stripeRefund = event.data.object as Stripe.Refund;
@@ -300,6 +315,15 @@ export async function POST(request: Request) {
           .eq("id", pendingPayment.order_id).eq("status", "pending_payment");
         if (cancelOrderError) throw cancelOrderError;
       }
+      await captureServerAnalyticsEvent(
+        event.type === "checkout.session.expired" ? "checkout_expired" : "checkout_payment_failed",
+        session.metadata?.customer_id ?? "",
+        {
+          $insert_id: "stripe-event-" + event.id,
+          $session_id: session.metadata?.posthog_session_id || undefined,
+          app_environment: process.env.NEXT_PUBLIC_APP_ENV ?? "unknown",
+        },
+      );
     }
 
     const { error: eventUpdateError } = await admin.from("payment_webhook_events").update({
