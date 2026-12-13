@@ -42,7 +42,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       reason: "requested_by_customer",
       metadata: { washmate_refund_request_id: refund.id, washmate_order_id: refund.order_id },
     }, { idempotencyKey: `washmate-refund-${refund.id}` });
-    const nextStatus = stripeRefund.status === "succeeded" ? "succeeded" : "processing";
+    const nextStatus = stripeRefund.status === "succeeded" ? "succeeded" : stripeRefund.status === "failed" ? "failed" : "processing";
     const { error: updateError } = await admin.from("refund_requests").update({
       status: nextStatus, stripe_refund_id: stripeRefund.id, updated_at: new Date().toISOString(),
     }).eq("id", refund.id);
