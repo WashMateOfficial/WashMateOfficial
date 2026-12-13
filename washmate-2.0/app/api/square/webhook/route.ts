@@ -4,13 +4,35 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
+type SquareMoney = { amount?: number; currency?: string };
+type SquarePayment = { id: string; status: string; order_id?: string; amount_money?: SquareMoney; updated_at?: string };
+type SquareOrder = { id: string; reference_id?: string; total_money?: SquareMoney; total_tax_money?: SquareMoney };
+type SquareRefund = { id: string; status?: string };
+type SquareWebhookEvent = {
+  event_id?: string;
+  type?: string;
+  data?: { object?: { payment?: { id?: string }; refund?: SquareRefund } };
+};
+type LocalPaymentRecord = { id: string; order_id: string; customer_id: string; amount_cents: number; status: string };
+type LocalOrderReceipt = {
+  order_number: number;
+  subtotal_cents: number;
+  distance_fee_cents: number | null;
+  estimated_weight_lbs: number | null;
+  estimated_bag_count: number | null;
+  service_type: string | null;
+  pickup_address: Record<string, unknown> | null;
+  booking_details: Record<string, unknown> | null;
+  created_at: string;
+};
+
 function safeEqual(a: string, b: string) {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-async function squareGet(path: string) {
+async function squareGet<T>(path: string): Promise<T> {
   const token = process.env.SQUARE_ACCESS_TOKEN?.trim();
   const environment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
   if (!token || !["sandbox", "production"].includes(environment ?? "")) throw new Error("Square API is not configured.");
@@ -21,12 +43,19 @@ async function squareGet(path: string) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error("Square resource lookup failed.");
-  return data;
+  return data as T;
 }
 
-async function createReceipts(admin: ReturnType<typeof createAdminClient>, payment: any, order: any, eventId: string, squarePayment: any, squareOrder: any) {
+async function createReceipts(
+  admin: ReturnType<typeof createAdminClient>,
+  payment: LocalPaymentRecord,
+  order: LocalOrderReceipt,
+  eventId: string,
+  squarePayment: SquarePayment,
+  squareOrder: SquareOrder,
+) {
   const { data: existingInternal, error: existingError } = await admin.from("washmate_receipts")
-    .select("receipt_number").eq("order_id", payment.order_id).maybeSingle();
+    .select("receipt_number").eq("order_id", localPayment.order_id).maybeSingle();
   if (existingError) throw existingError;
 
   const booking = (order.booking_details ?? {}) as Record<string, unknown>;
@@ -60,8 +89,8 @@ async function createReceipts(admin: ReturnType<typeof createAdminClient>, payme
   let internalReceipt = existingInternal;
   if (!internalReceipt) {
     const { data: inserted, error: insertError } = await admin.from("washmate_receipts").insert({
-      payment_id: payment.id,
-      order_id: payment.order_id,
+      payment_id: localPayment.id,
+      order_id: localPayment.order_id,
       customer_id: payment.customer_id,
       amount_cents: amountCents,
       tax_cents: taxCents,
@@ -73,7 +102,7 @@ async function createReceipts(admin: ReturnType<typeof createAdminClient>, payme
     }).select("receipt_number").single();
     if (insertError) {
       if (insertError.code !== "23505") throw insertError;
-      const retry = await admin.from("washmate_receipts").select("receipt_number").eq("order_id", payment.order_id).single();
+      const retry = await admin.from("washmate_receipts").select("receipt_number").eq("order_id", localPayment.order_id).single();
       if (retry.error || !retry.data) throw insertError;
       internalReceipt = retry.data;
     } else {
@@ -86,8 +115,8 @@ async function createReceipts(admin: ReturnType<typeof createAdminClient>, payme
   const internalSnapshot = { ...receiptSnapshot, receiptNumber, bookingDetails: booking, pickupAddressRaw: pickup, squareEventId: eventId };
   const { error: customerReceiptError } = await admin.from("customer_receipts").upsert({
     receipt_number: receiptNumber,
-    order_id: payment.order_id,
-    payment_id: payment.id,
+    order_id: localPayment.order_id,
+    payment_id: localPayment.id,
     customer_id: payment.customer_id,
     amount_cents: amountCents,
     tax_cents: taxCents,
@@ -122,14 +151,14 @@ async function createReceipts(admin: ReturnType<typeof createAdminClient>, payme
   if (customerFile.error) throw customerFile.error;
   if (internalFile.error) throw internalFile.error;
   const [customerPathUpdate, internalPathUpdate] = await Promise.all([
-    admin.from("customer_receipts").update({ storage_path: customerPath }).eq("order_id", payment.order_id),
-    admin.from("washmate_receipts").update({ storage_path: internalPath }).eq("order_id", payment.order_id),
+    admin.from("customer_receipts").update({ storage_path: customerPath }).eq("order_id", localPayment.order_id),
+    admin.from("washmate_receipts").update({ storage_path: internalPath }).eq("order_id", localPayment.order_id),
   ]);
   if (customerPathUpdate.error) throw customerPathUpdate.error;
   if (internalPathUpdate.error) throw internalPathUpdate.error;
 }
 
-async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refund: any, eventId: string) {
+async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refund: SquareRefund | undefined, eventId: string) {
   if (!refund?.id) return;
   const status = refund.status === "COMPLETED" ? "succeeded"
     : ["FAILED", "REJECTED"].includes(refund.status) ? "failed" : "processing";
@@ -148,7 +177,7 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
       .eq("payment_id", refundRequest.payment_id).eq("status", "succeeded");
     if (completedError) throw completedError;
     const refunded = (completed ?? []).reduce((sum, row) => sum + row.requested_amount_cents, 0);
-    const paymentStatus = refunded >= payment.amount_cents ? "refunded" : "partially_refunded";
+    const paymentStatus = refunded >= localPayment.amount_cents ? "refunded" : "partially_refunded";
     const { error: updateError } = await admin.from("payments").update({ status: paymentStatus, updated_at: new Date().toISOString() }).eq("id", refundRequest.payment_id);
     if (updateError) throw updateError;
     if (paymentStatus === "refunded") {
@@ -187,50 +216,53 @@ export async function POST(request: Request) {
   const expected = createHmac("sha256", signatureKey).update(notificationUrl + rawBody).digest("base64");
   if (!safeEqual(signature, expected)) return NextResponse.json({ error: "Invalid Square webhook signature." }, { status: 401 });
 
-  let event: any;
-  try { event = JSON.parse(rawBody); } catch { return NextResponse.json({ error: "Invalid webhook payload." }, { status: 400 }); }
-  if (!event?.event_id || !event?.type) return NextResponse.json({ error: "Invalid Square event." }, { status: 400 });
+  let event: SquareWebhookEvent;
+  try { event = JSON.parse(rawBody) as SquareWebhookEvent; } catch { return NextResponse.json({ error: "Invalid webhook payload." }, { status: 400 }); }
+  if (!eventId || !eventType) return NextResponse.json({ error: "Invalid Square event." }, { status: 400 });
+  const eventId = eventId;
+  const eventType = eventType;
 
   const admin = createAdminClient();
   const { data: existing, error: lookupError } = await admin.from("payment_webhook_events")
-    .select("processing_status").eq("square_event_id", event.event_id).maybeSingle();
+    .select("processing_status").eq("square_event_id", eventId).maybeSingle();
   if (lookupError) return NextResponse.json({ error: "Could not inspect webhook event." }, { status: 500 });
   if (existing?.processing_status === "processed") return NextResponse.json({ received: true, duplicate: true });
 
   if (!existing) {
     const { error } = await admin.from("payment_webhook_events").insert({
-      square_event_id: event.event_id,
+      square_event_id: eventId,
       provider: "square",
-      event_type: event.type,
+      event_type: eventType,
       processing_status: "processing",
     });
     if (error && error.code !== "23505") return NextResponse.json({ error: "Could not record webhook event." }, { status: 500 });
   } else {
     const { error } = await admin.from("payment_webhook_events").update({
       processing_status: "processing", error_message: null,
-    }).eq("square_event_id", event.event_id);
+    }).eq("square_event_id", eventId);
     if (error) return NextResponse.json({ error: "Could not retry webhook event." }, { status: 500 });
   }
 
   try {
-    if (event.type === "payment.updated" || event.type === "payment.created") {
+    if (eventType === "payment.updated" || eventType === "payment.created") {
       const paymentId = event.data?.object?.payment?.id;
       if (paymentId) {
-        const squareData = await squareGet(`/v2/payments/${encodeURIComponent(paymentId)}`);
+        const squareData = await squareGet<{ payment?: SquarePayment }>(`/v2/payments/${encodeURIComponent(paymentId)}`);
         const squarePayment = squareData.payment;
         if (squarePayment?.status === "COMPLETED" && squarePayment.order_id) {
           const { data: payment, error: paymentError } = await admin.from("payments")
             .select("id,order_id,customer_id,amount_cents,status")
             .eq("payment_provider", "square").eq("square_order_id", squarePayment.order_id).maybeSingle();
           if (paymentError) throw paymentError;
-          if (payment) {
-            const orderData = await squareGet(`/v2/orders/${encodeURIComponent(squarePayment.order_id)}`);
+          const localPayment = payment as LocalPaymentRecord | null;
+          if (localPayment) {
+            const orderData = await squareGet<{ order?: SquareOrder }>(`/v2/orders/${encodeURIComponent(squarePayment.order_id)}`);
             const squareOrder = orderData.order;
-            if (!squareOrder || squareOrder.reference_id !== payment.id) throw new Error("Square order did not match the WashMate payment reference.");
+            if (!squareOrder || squareOrder.reference_id !== localPayment.id) throw new Error("Square order did not match the WashMate payment reference.");
             const paidAmount = Number(squarePayment.amount_money?.amount ?? -1);
             const orderTotal = Number(squareOrder.total_money?.amount ?? -2);
             const taxAmount = Number(squareOrder.total_tax_money?.amount ?? 0);
-            if (!Number.isSafeInteger(paidAmount) || paidAmount <= 0 || paidAmount !== orderTotal || orderTotal < Number(payment.amount_cents)) {
+            if (!Number.isSafeInteger(paidAmount) || paidAmount <= 0 || paidAmount !== orderTotal || orderTotal < Number(localPayment.amount_cents)) {
               throw new Error("Square payment amount did not match the WashMate order.");
             }
             const now = new Date().toISOString();
@@ -239,17 +271,18 @@ export async function POST(request: Request) {
               amount_cents: paidAmount,
               square_payment_id: squarePayment.id,
               updated_at: now,
-            }).eq("id", payment.id).eq("payment_provider", "square");
+            }).eq("id", localPayment.id).eq("payment_provider", "square");
             if (paymentUpdateError) throw paymentUpdateError;
-            const { data: order, error: orderLookupError } = await admin.from("orders")
+            const { data: orderDataLocal, error: orderLookupError } = await admin.from("orders")
               .select("order_number,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at")
-              .eq("id", payment.order_id).single();
-            if (orderLookupError || !order) throw new Error("WashMate order was not found for the confirmed Square payment.");
+              .eq("id", localPayment.order_id).single();
+            if (orderLookupError || !orderDataLocal) throw new Error("WashMate order was not found for the confirmed Square payment.");
+            const localOrder = orderDataLocal as LocalOrderReceipt;
             const { error: orderUpdateError } = await admin.from("orders").update({
               status: "placed", tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
-            }).eq("id", payment.order_id).eq("status", "pending_payment");
+            }).eq("id", localPayment.order_id).eq("status", "pending_payment");
             if (orderUpdateError) throw orderUpdateError;
-            await createReceipts(admin, payment, order, event.event_id, squarePayment, squareOrder);
+            await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
           }
         } else if ((squarePayment?.status === "FAILED" || squarePayment?.status === "CANCELED") && squarePayment.order_id) {
           const nextStatus = squarePayment.status === "CANCELED" ? "cancelled" : "failed";
@@ -262,21 +295,21 @@ export async function POST(request: Request) {
           if (error) throw error;
         }
       }
-    } else if (event.type === "refund.updated") {
-      await reconcileRefund(admin, event.data?.object?.refund, event.event_id);
+    } else if (eventType === "refund.updated") {
+      await reconcileRefund(admin, event.data?.object?.refund, eventId);
     }
 
     const { error } = await admin.from("payment_webhook_events").update({
       processing_status: "processed", processed_at: new Date().toISOString(), error_message: null,
-    }).eq("square_event_id", event.event_id);
+    }).eq("square_event_id", eventId);
     if (error) throw error;
     return NextResponse.json({ received: true });
   } catch (error) {
-    console.error(JSON.stringify({ event: "washmate_square_webhook_processing_failed", squareEventId: event.event_id, errorType: error instanceof Error ? error.name : "UnknownError" }));
+    console.error(JSON.stringify({ event: "washmate_square_webhook_processing_failed", squareEventId: eventId, errorType: error instanceof Error ? error.name : "UnknownError" }));
     await admin.from("payment_webhook_events").update({
       processing_status: "failed",
       error_message: error instanceof Error ? error.message.slice(0, 500) : "Unknown processing error",
-    }).eq("square_event_id", event.event_id);
+    }).eq("square_event_id", eventId);
     return NextResponse.json({ error: "Square webhook processing failed; Square may retry." }, { status: 500 });
   }
 }
