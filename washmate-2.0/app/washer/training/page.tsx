@@ -29,6 +29,7 @@ export default function WasherTrainingPage() {
   const [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState("");
   const [result,setResult] = useState<any>(null);
+  const [stripeStatus,setStripeStatus] = useState<any>(null);
   const videoUrl = process.env.NEXT_PUBLIC_WASHER_TRAINING_VIDEO_URL;
   const refresh = useCallback(async () => {
     const {data:{user}} = await db.auth.getUser();
@@ -37,7 +38,13 @@ export default function WasherTrainingPage() {
       .select("screening_status,authorization_revoked_at,onboarding_due_at,training_video_completed_at,training_quiz_attempts,training_quiz_passed_at,training_quiz_locked_until,contractor_paperwork_status")
       .eq("user_id",user.id).maybeSingle();
     if(error) setNotice("Unable to load your onboarding status.");
-    else setApp(data as AppState|null);
+    else {
+      setApp(data as AppState|null);
+      if (data?.training_quiz_passed_at) {
+        const statusResponse = await fetch("/api/washer/stripe-onboarding", { cache: "no-store" });
+        if (statusResponse.ok) setStripeStatus(await statusResponse.json());
+      }
+    }
     setLoading(false);
   },[db]);
   useEffect(()=>{void refresh();},[refresh]);
