@@ -16,7 +16,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const status = ["open","in_review","awaiting_customer","resolved","closed"].includes(body.status) ? body.status : "in_review";
   const internal = body.internal === true;
   if (!message) return NextResponse.json({ error: "Enter a reply or internal note." }, { status: 400 });
-  const { data: ticket, error } = await admin.from("support_tickets").select("id").eq("id", id).maybeSingle();
+  const { data: ticket, error } = await admin.from("support_tickets").select("id,customer_email,ticket_number,subject").eq("id", id).maybeSingle();
   if (error || !ticket) return NextResponse.json({ error: "Support ticket not found." }, { status: 404 });
   const { error: insertError } = await admin.from("support_messages").insert({
     ticket_id: id, sender_type: "admin", sender_id: user.id, body: message, is_internal: internal,
@@ -26,5 +26,26 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     status, updated_at: new Date().toISOString(), last_message_at: new Date().toISOString(),
   }).eq("id", id);
   if (updateError) return NextResponse.json({ error: "Reply saved, but ticket status could not be updated." }, { status: 500 });
-  return NextResponse.json({ success: true });
+  let notificationSent = false;
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const fromAddress = process.env.RESEND_FROM_EMAIL?.trim();
+  if (!internal && resendKey && fromAddress) {
+    try {
+      const notification = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: [ticket.customer_email],
+          subject: `WashMate support update · Ticket #${ticket.ticket_number}`,
+          text: `WashMate has replied to your support ticket: ${ticket.subject}\\n\\n${message}\\n\\nSign in to your WashMate account to view the full support history.`,
+        }),
+      });
+      notificationSent = notification.ok;
+      if (!notification.ok) console.error("WashMate customer support email was not accepted", notification.status);
+    } catch (notificationError) {
+      console.error("WashMate customer support email failed", notificationError);
+    }
+  }
+  return NextResponse.json({ success: true, notificationSent });
 }
