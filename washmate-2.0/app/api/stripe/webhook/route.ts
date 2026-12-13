@@ -119,9 +119,10 @@ export async function POST(request: Request) {
 
         // Allocate the receipt number once in WashMate's internal archive. The
         // unique order constraint makes webhook retries idempotent.
-        let { data: internalReceipt, error: internalLookupError } = await admin.from("washmate_receipts")
+        const { data: existingInternalReceipt, error: internalLookupError } = await admin.from("washmate_receipts")
           .select("receipt_number").eq("order_id", payment.order_id).maybeSingle();
         if (internalLookupError) throw internalLookupError;
+        let internalReceipt = existingInternalReceipt;
         if (!internalReceipt) {
           const { data: insertedInternal, error: insertInternalError } = await admin.from("washmate_receipts").insert({
             payment_id: payment.id,
