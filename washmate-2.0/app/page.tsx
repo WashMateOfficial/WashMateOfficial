@@ -5,7 +5,7 @@ export default function Home() {
     <main className="booking-page" style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <nav className="nav wrap">
         <Link className="brand" href="/" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></Link>
-        <div style={{ display: "flex", gap: 16, alignItems: "center" }}><Link className="booking-back" href="/membership">Membership · 10% off</Link><Link className="booking-back" href="/auth">Sign in</Link></div>
+        <div style={{ display: "flex", gap: 16, alignItems: "center" }}><Link className="booking-back" href="/auth">Sign in</Link></div>
       </nav>
       <section className="wrap" style={{ flex: 1, width: "min(100% - 36px, 960px)", display: "flex", flexDirection: "column", justifyContent: "center", padding: "56px 0 90px" }}>
         <div style={{ textAlign: "center", marginBottom: 42 }}>
@@ -31,7 +31,7 @@ export default function Home() {
       </section>
       <footer className="footer"><div className="wrap footer-inner">
         <Link className="brand brand-footer" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link>
-        <span>Made for a lighter laundry day.</span><Link href="/help">Customer help</Link><Link href="/membership">Membership</Link><span>© {new Date().getFullYear()} WashMate</span>
+        <span>Made for a lighter laundry day.</span><Link href="/help">Customer help</Link><span>© {new Date().getFullYear()} WashMate</span>
       </div></footer>
     </main>
   );
