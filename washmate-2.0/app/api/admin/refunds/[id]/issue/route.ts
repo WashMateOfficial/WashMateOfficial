@@ -39,44 +39,62 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (lockError) return NextResponse.json({ error: "Could not reserve this approved refund for processing." }, { status: 500 });
   if (!locked) return NextResponse.json({ error: "Another staff action already changed this refund. Refresh the review queue." }, { status: 409 });
   const stripe = new Stripe(secret);
+  let stripeRefund: Stripe.Refund;
   try {
-    const stripeRefund = await stripe.refunds.create({
+    stripeRefund = await stripe.refunds.create({
       payment_intent: payment.stripe_payment_intent_id,
       amount: refund.requested_amount_cents,
       reason: "requested_by_customer",
       metadata: { washmate_refund_request_id: refund.id, washmate_order_id: refund.order_id },
     }, { idempotencyKey: `washmate-refund-${refund.id}` });
-    const nextStatus = stripeRefund.status === "succeeded" ? "succeeded" : stripeRefund.status === "failed" ? "failed" : "processing";
-    const { error: updateError } = await admin.from("refund_requests").update({
-      status: nextStatus, stripe_refund_id: stripeRefund.id, updated_at: new Date().toISOString(),
-    }).eq("id", refund.id);
-    if (updateError) throw updateError;
-    if (nextStatus === "succeeded") {
-      const { data: completedRefunds, error: completedError } = await admin.from("refund_requests")
-        .select("requested_amount_cents").eq("payment_id", refund.payment_id).eq("status", "succeeded");
-      if (completedError) throw completedError;
-      const refundedTotal = (completedRefunds ?? []).reduce((sum, row) => sum + row.requested_amount_cents, 0);
-      const paymentStatus = refundedTotal >= payment.amount_cents ? "refunded" : "partially_refunded";
-      const { error: paymentStatusError } = await admin.from("payments").update({
-        status: paymentStatus, updated_at: new Date().toISOString(),
-      }).eq("id", refund.payment_id);
-      if (paymentStatusError) throw paymentStatusError;
-      if (paymentStatus === "refunded") {
-        const { error: orderStatusError } = await admin.from("orders").update({
-          status: "refunded", updated_at: new Date().toISOString(),
-        }).eq("id", refund.order_id).neq("status", "refunded");
-        if (orderStatusError) throw orderStatusError;
-      }
-    }
-    await admin.from("support_messages").insert({
-      ticket_id: refund.ticket_id, sender_type: "system",
-      body: nextStatus === "succeeded" ? "WashMate issued the approved refund. Stripe confirmed it succeeded." : "WashMate submitted the approved refund to Stripe. It is processing and has not yet been confirmed complete.",
-      metadata: { refund_request_id: refund.id, stripe_refund_id: stripeRefund.id },
-    });
-    return NextResponse.json({ success: true, stripeRefundId: stripeRefund.id, status: nextStatus });
   } catch (caught) {
-    await admin.from("refund_requests").update({ status: "failed", updated_at: new Date().toISOString() }).eq("id", refund.id);
-    console.error("WashMate approved refund issue failed", caught);
+    await admin.from("refund_requests").update({ status: "failed", updated_at: new Date().toISOString() })
+      .eq("id", refund.id).eq("status", "processing");
+    console.error("WashMate approved refund API request failed", caught);
     return NextResponse.json({ error: "Stripe could not process the approved refund. Staff should review the Stripe Dashboard before retrying." }, { status: 502 });
   }
+
+  const nextStatus = stripeRefund.status === "succeeded" ? "succeeded" : stripeRefund.status === "failed" ? "failed" : "processing";
+  const { error: updateError } = await admin.from("refund_requests").update({
+    status: nextStatus, stripe_refund_id: stripeRefund.id, updated_at: new Date().toISOString(),
+  }).eq("id", refund.id);
+  if (updateError) {
+    console.error("Stripe refund exists but WashMate could not save its reference", stripeRefund.id, updateError);
+    return NextResponse.json({ error: "Stripe created a refund, but WashMate could not save its status. Staff must reconcile this refund in Stripe before taking further action.", stripeRefundId: stripeRefund.id }, { status: 500 });
+  }
+
+  if (nextStatus === "succeeded") {
+    const { data: completedRefunds, error: completedError } = await admin.from("refund_requests")
+      .select("requested_amount_cents").eq("payment_id", refund.payment_id).eq("status", "succeeded");
+    if (completedError) {
+      console.error("Could not total completed WashMate refunds", stripeRefund.id, completedError);
+      return NextResponse.json({ error: "The refund succeeded, but WashMate could not reconcile the payment totals. Staff review is required.", stripeRefundId: stripeRefund.id }, { status: 500 });
+    }
+    const refundedTotal = (completedRefunds ?? []).reduce((sum, row) => sum + row.requested_amount_cents, 0);
+    const paymentStatus = refundedTotal >= payment.amount_cents ? "refunded" : "partially_refunded";
+    const { error: paymentStatusError } = await admin.from("payments").update({
+      status: paymentStatus, updated_at: new Date().toISOString(),
+    }).eq("id", refund.payment_id);
+    if (paymentStatusError) {
+      console.error("Could not reconcile WashMate payment status after refund", stripeRefund.id, paymentStatusError);
+      return NextResponse.json({ error: "The refund succeeded, but WashMate could not update the payment record. Staff review is required.", stripeRefundId: stripeRefund.id }, { status: 500 });
+    }
+    if (paymentStatus === "refunded") {
+      const { error: orderStatusError } = await admin.from("orders").update({
+        status: "refunded", updated_at: new Date().toISOString(),
+      }).eq("id", refund.order_id).neq("status", "refunded");
+      if (orderStatusError) {
+        console.error("Could not update WashMate order after full refund", stripeRefund.id, orderStatusError);
+        return NextResponse.json({ error: "The refund succeeded, but WashMate could not update the order status. Staff review is required.", stripeRefundId: stripeRefund.id }, { status: 500 });
+      }
+    }
+  }
+
+  const { error: messageError } = await admin.from("support_messages").insert({
+    ticket_id: refund.ticket_id, sender_type: "system",
+    body: nextStatus === "succeeded" ? "WashMate issued the approved refund. Stripe confirmed it succeeded." : nextStatus === "failed" ? "Stripe could not complete the approved refund. WashMate staff will review the result." : "WashMate submitted the approved refund to Stripe. It is processing and has not yet been confirmed complete.",
+    metadata: { refund_request_id: refund.id, stripe_refund_id: stripeRefund.id },
+  });
+  if (messageError) console.error("Could not add refund status to support history", stripeRefund.id, messageError);
+  return NextResponse.json({ success: true, stripeRefundId: stripeRefund.id, status: nextStatus });
 }
