@@ -28,9 +28,15 @@ export default function SchedulePickupPage() {
   const [error, setError] = useState("");
   const [reserved, setReserved] = useState(false);
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("payment_id") ?? "";
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("payment_id") ?? "";
+    const legacySessionId = params.get("session_id") ?? "";
     setPaymentId(id);
-    if (!id) { setPayment({ error: "We could not find the completed Square payment. Open your WashMate account or contact support." }); setCheckingPayment(false); return; }
+    setSessionId(legacySessionId);
+    if (!id && !legacySessionId) { setPayment({ error: "We could not find the completed payment. Open your WashMate account or contact support." }); setCheckingPayment(false); return; }
+    const statusUrl = id
+      ? `/api/checkout/status?payment_id=${encodeURIComponent(id)}`
+      : `/api/checkout/status?session_id=${encodeURIComponent(legacySessionId)}`;
     let active = true;
     const verify = async () => {
       let latest: PaymentStatus | null = null;
