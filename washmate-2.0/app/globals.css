@@ -230,3 +230,5 @@
 .contact-note{font-size:10px;line-height:1.7;color:var(--muted)}
 .contact-note a{color:var(--green);font-weight:700;text-decoration:underline}
 @media(max-width:760px){.contact-wrap{grid-template-columns:1fr;gap:32px;padding:42px 0 65px}.contact-form{padding:22px}.contact-intro h1{font-size:52px}}
+
+@media(max-width:640px){.portal-choice-grid{grid-template-columns:1fr!important}}
