@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - washmate-2.0-foundation
+      - feature/customer-pickup-windows
     paths:
       - "washmate-2.0/mobile/**"
       - ".github/workflows/washmate-mobile-check.yml"
