@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 
-export function RefundActions({ id, status }: { id: string; status: string }) {
+export function RefundActions({ id, status, stripeRefundId }: { id: string; status: string; stripeRefundId: string | null }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function act(decision: "approve" | "reject") {
@@ -32,7 +32,7 @@ export function RefundActions({ id, status }: { id: string; status: string }) {
   }
   return <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
     {status === "pending_review" && <><button className="button button-dark" disabled={busy} onClick={()=>act("approve")}>Review & approve</button><button className="button button-light" disabled={busy} onClick={()=>act("reject")}>Reject</button></>}
-    {status === "approved" && <button className="button button-dark" disabled={busy} onClick={issue}>Issue approved refund</button>}
+    {(status === "approved" || (status === "failed" && !stripeRefundId)) && <button className="button button-dark" disabled={busy} onClick={issue}>{status === "approved" ? "Issue approved refund" : "Retry refund submission"}</button>}
     {message && <small role="status">{message}</small>}
   </div>;
 }
