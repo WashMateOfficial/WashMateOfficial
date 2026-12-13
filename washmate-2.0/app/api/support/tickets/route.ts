@@ -100,13 +100,20 @@ export async function POST(request: Request) {
         p_customer_id: order.customer_id, p_requested_amount_cents: requestedAmount,
         p_reason: message,
       });
-      if (refundError || !reservedRefundId) throw refundError ?? new Error("Could not reserve the refund request.");
+      if (refundError || !reservedRefundId) {
+        await admin.from("support_messages").insert({
+          ticket_id: ticket.id, sender_type: "system",
+          body: "WashMate received your message, but could not reserve the requested refund amount. Staff will need to review this ticket manually.",
+        });
+        return NextResponse.json({ error: "Your support ticket was saved, but the refund amount could not be reserved. WashMate staff will review ticket #" + ticket.ticket_number + "." , ticketNumber: ticket.ticket_number }, { status: 409 });
+      }
       refundRequestId = reservedRefundId;
-      await admin.from("support_messages").insert({
+      const { error: refundMessageError } = await admin.from("support_messages").insert({
         ticket_id: ticket.id, sender_type: "system",
         body: "Refund request received. It is pending human review. No refund has been issued.",
         metadata: { refund_request_id: refundRequestId },
       });
+      if (refundMessageError) throw refundMessageError;
     }
     let notificationSent = false;
     const resendKey = process.env.RESEND_API_KEY?.trim();
