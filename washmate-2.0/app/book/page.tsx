@@ -183,11 +183,11 @@ export default function BookingPage() {
               <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Street address" required /></label>
               <label className="form-field"><span>APARTMENT / UNIT</span><input name="unit" placeholder="Apt, suite, unit (optional)" /></label>
               <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" required /></label>
-              <label className="form-field"><span>STATE *</span><input name="state" autoComplete="address-level1" placeholder="State (MO or KS)" required /></label>
+              <label className="form-field"><span>STATE *</span><input name="state" autoComplete="address-level1" placeholder="State (e.g. MO or California)" required /></label>
               <label className="form-field"><span>ZIP CODE *</span><input id="zip" name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} placeholder="5-digit ZIP code" required /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
-            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Enter your complete pickup address. WashMate will check service-area availability before checkout.</p>
+            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Enter your complete pickup address. WashMate accepts U.S. addresses. Paid bookings are available only in active service areas with local washer coverage.</p>
           </section>
 
           {step === 2 && <section className="form-section">
