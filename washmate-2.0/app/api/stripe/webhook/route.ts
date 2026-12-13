@@ -225,6 +225,39 @@ export async function POST(request: Request) {
             if (orderStatusError) throw orderStatusError;
           }
         }
+        if (refundRequest) {
+          const statusMessage = refundStatus === "succeeded"
+            ? "Stripe confirmed that your approved refund was successful."
+            : refundStatus === "failed"
+              ? "Stripe could not complete your approved refund. WashMate staff will review the result."
+              : "Your approved refund is still processing with Stripe.";
+          const { error: statusMessageError } = await admin.from("support_messages").insert({
+            ticket_id: refundRequest.ticket_id, sender_type: "system", body: statusMessage,
+            metadata: { stripe_refund_id: stripeRefund.id, stripe_event_id: event.id, refund_status: refundStatus },
+          });
+          if (statusMessageError) throw statusMessageError;
+
+          if (refundStatus === "succeeded" || refundStatus === "failed") {
+            const { data: ticket, error: ticketError } = await admin.from("support_tickets")
+              .select("customer_email,ticket_number,subject").eq("id", refundRequest.ticket_id).single();
+            if (ticketError) throw ticketError;
+            const resendKey = process.env.RESEND_API_KEY?.trim();
+            const fromAddress = process.env.RESEND_FROM_EMAIL?.trim();
+            if (resendKey && fromAddress) {
+              const notification = await fetch("https://api.resend.com/emails", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  from: fromAddress,
+                  to: [ticket.customer_email],
+                  subject: `WashMate refund update · Ticket #${ticket.ticket_number}`,
+                  text: statusMessage + "\\n\\nSign in to WashMate to review your support ticket.",
+                }),
+              });
+              if (!notification.ok) console.error("WashMate refund status email was not accepted", notification.status);
+            }
+          }
+        }
       }
     } else if (event.type === "checkout.session.async_payment_failed" || event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
