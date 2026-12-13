@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import Stripe from "stripe";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { captureServerAnalyticsEvent } from "@/lib/posthog-server";
@@ -53,26 +52,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message, requestId }, { status });
   };
   try {
-    const rawStripeSecretKey = process.env.STRIPE_SECRET_KEY;
-    const stripeSecretKey = rawStripeSecretKey?.trim();
-    const stripeMode = stripeSecretKey?.startsWith("sk_live_") ? "live" : stripeSecretKey?.startsWith("sk_test_") ? "test" : null;
-    if (!stripeSecretKey || !stripeMode) {
-      // Safe diagnostics only: never log the key, a prefix fragment, or any secret material.
-      const keyState = !rawStripeSecretKey ? "missing" : !stripeSecretKey ? "empty_after_trim" :
-        stripeSecretKey.startsWith("sk_test_") ? "test_prefix" :
-        stripeSecretKey.startsWith("sk_live_") ? "live_prefix" : "unexpected_prefix";
-      console.error(JSON.stringify({
-        event: "washmate_stripe_config_invalid",
-        requestId,
-        keyState,
-        rawLength: rawStripeSecretKey?.length ?? 0,
-        trimmedLength: stripeSecretKey?.length ?? 0,
-        hasOuterWhitespace: Boolean(rawStripeSecretKey && rawStripeSecretKey !== rawStripeSecretKey.trim()),
-      }));
+    const squareToken = process.env.SQUARE_ACCESS_TOKEN?.trim();
+    const squareEnvironment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
+    const squareLocationId = process.env.SQUARE_LOCATION_ID?.trim();
+    if (!squareToken || !squareLocationId || !["sandbox", "production"].includes(squareEnvironment ?? "")) {
+      console.error(JSON.stringify({ event: "washmate_square_config_invalid", requestId, hasToken: Boolean(squareToken), hasLocation: Boolean(squareLocationId), environment: squareEnvironment ?? "missing" }));
       return fail("Secure checkout is not configured. Please contact WashMate if this continues.", 503);
     }
-    const isPreviewHost = new URL(request.url).hostname === "washmate-2-0-preview-tpt9.onrender.com";
-    if (isPreviewHost && stripeMode !== "test") return fail("The WashMate preview accepts test-mode payments only. No charge was started.", 503);
+    const hostname = new URL(request.url).hostname;
+    const isTestHost = hostname.includes("test") || hostname.includes("preview");
+    if (isTestHost && squareEnvironment !== "sandbox") return fail("WashMate testing accepts Square Sandbox payments only. No charge was started.", 503);
+    if (squareEnvironment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED?.trim() !== "true") {
+      return fail("Live checkout is temporarily unavailable while WashMate verifies its tax settings. No payment was started.", 503);
+    }
     stage = "authentication";
     const { user, error: authError } = await createRequestClient(request);
     if (authError || !user) return fail("Please sign in or create a WashMate account before checkout.", 401);
@@ -187,10 +179,9 @@ export async function POST(request: Request) {
     // Standard customer pricing: no paid membership or member discount is offered.
     const checkoutLaundryCents = Math.max(2500, Math.round(Number(order.estimated_weight_lbs) * 189));
 
-    // Mark this newly created payment as Stripe-owned before attaching its
-    // Checkout Session. Historical Square payments remain unchanged.
+    // Mark this newly created payment as Square-owned before creating the hosted link.
     const { data: providerPayment, error: providerUpdateError } = await admin.from("payments").update({
-      payment_provider: "stripe",
+      payment_provider: "square",
       updated_at: new Date().toISOString(),
     }).eq("id", order.payment_id).eq("customer_id", user.id).eq("status", "pending").select("id").maybeSingle();
     if (providerUpdateError || !providerPayment) {
@@ -198,9 +189,7 @@ export async function POST(request: Request) {
       return fail("We could not prepare your secure payment record. Please try again.", 500);
     }
 
-    stage = "stripe_session_creation";
-    const stripe = new Stripe(stripeSecretKey);
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+    stage = "square_payment_link_creation";
     const laundryCents = checkoutLaundryCents;
     const amountCents = Number(order.amount_cents);
     const distanceCents = amountCents - laundryCents;
@@ -208,51 +197,114 @@ export async function POST(request: Request) {
       await releaseCreatedOrder();
       return fail("The saved order estimate could not be verified. Please review your booking and try again.", 500);
     }
+
     const mobileReturn = body.platform === "mobile";
-    let session: Stripe.Checkout.Session;
+    const baseUrl = new URL(request.url).origin;
+    const redirectUrl = new URL("/checkout/success", baseUrl);
+    redirectUrl.searchParams.set("payment_id", order.payment_id);
+    if (mobileReturn) redirectUrl.searchParams.set("platform", "mobile");
+    const squareBaseUrl = squareEnvironment === "sandbox" ? "https://connect.squareupsandbox.com" : "https://connect.squareup.com";
+    let squareResult: {
+      payment_link?: { id?: string; order_id?: string; url?: string };
+      related_resources?: { orders?: Array<{ id?: string; total_money?: { amount?: number; currency?: string } }> };
+      errors?: Array<{ code?: string }>;
+    };
     try {
-      session = await stripe.checkout.sessions.create({
-      mode: "payment", customer_email: contact.email, billing_address_collection: "required",
-      metadata: {
-        order_id: order.order_id,
-        payment_id: order.payment_id,
-        customer_id: user.id,
-        posthog_session_id: analyticsSessionId ?? "",
-      },
-      custom_text: { submit: { message: "After payment, choose your preferred and second-choice two-hour pickup windows from dates within the next 7 days (Central Time). One-time bookings cannot be scheduled farther ahead; ongoing future pickups require a recurring plan (weekly, every two weeks, or monthly). Recurring plans are not yet enabled—contact WashMate if you need help with a future date." } },
-      expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
-      automatic_tax: { enabled: true }, phone_number_collection: { enabled: true },
-      line_items: [
-        { quantity: 1, price_data: { currency: "usd", unit_amount: laundryCents, tax_behavior: "exclusive", product_data: { name: "WashMate wash & fold", description: `${order.estimated_weight_lbs} estimated lb · ${bagCount} bag(s) · final weight may be confirmed after pickup` } } },
-        { quantity: 1, price_data: { currency: "usd", unit_amount: distanceCents, tax_behavior: "exclusive", product_data: { name: "Pickup & delivery distance fee", description: "Starting estimate for the selected service area" } } },
-      ],
-      success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}${mobileReturn ? "&platform=mobile" : ""}`,
-      cancel_url: `${baseUrl}/book?checkout=cancelled${mobileReturn ? "&platform=mobile" : ""}`,
-      }, { idempotencyKey: `washmate-checkout-${order.order_id}` });
+      const squareResponse = await fetch(squareBaseUrl + "/v2/online-checkout/payment-links", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + squareToken,
+          "Square-Version": "2026-11-18",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          idempotency_key: "washmate-checkout-" + order.order_id,
+          description: "WashMate order #" + order.order_number,
+          order: {
+            location_id: squareLocationId,
+            reference_id: order.payment_id,
+            line_items: [
+              {
+                name: "WashMate wash & fold",
+                quantity: "1",
+                base_price_money: { amount: laundryCents, currency: "USD" },
+                note: String(order.estimated_weight_lbs) + " estimated lb · " + bagCount + " bag(s)",
+              },
+              {
+                name: "Pickup & delivery distance fee",
+                quantity: "1",
+                base_price_money: { amount: distanceCents, currency: "USD" },
+              },
+            ],
+            pricing_options: { auto_apply_taxes: true },
+          },
+          checkout_options: {
+            redirect_url: redirectUrl.toString(),
+            merchant_support_email: "washmate56@gmail.com",
+          },
+          pre_populated_data: {
+            buyer_email: contact.email,
+            buyer_phone_number: contact.phone,
+          },
+          payment_note: "WashMate order #" + order.order_number,
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+      });
+      squareResult = await squareResponse.json().catch(() => ({}));
+      if (!squareResponse.ok || !squareResult.payment_link?.id || !squareResult.payment_link.order_id || !squareResult.payment_link.url) {
+        await releaseCreatedOrder();
+        console.error(JSON.stringify({ event: "washmate_square_checkout_failed", requestId, status: squareResponse.status, errorCodes: (squareResult.errors ?? []).map((item) => item.code).filter(Boolean) }));
+        return fail("Square could not create a secure checkout link. Please try again.", 502);
+      }
     } catch (error) {
       await releaseCreatedOrder();
-      throw error;
+      console.error(JSON.stringify({ event: "washmate_square_checkout_unavailable", requestId, errorType: error instanceof Error ? error.name : "UnknownError" }));
+      return fail("Square checkout is temporarily unavailable. Please try again.", 502);
     }
-    stage = "checkout_session_attachment";
-    const { error: attachError } = await admin.rpc("wm_attach_checkout_session", { p_order_id: order.order_id, p_session_id: session.id, p_customer_id: user.id });
+
+    const squareOrder = squareResult.related_resources?.orders?.find((item) => item.id === squareResult.payment_link?.order_id);
+    const squareOrderTotal = Number(squareOrder?.total_money?.amount ?? -1);
+    if (squareOrder?.total_money?.currency !== "USD" || !Number.isSafeInteger(squareOrderTotal) || squareOrderTotal < amountCents) {
+      const linkId = squareResult.payment_link.id;
+      await fetch(squareBaseUrl + "/v2/online-checkout/payment-links/" + encodeURIComponent(linkId), {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + squareToken, "Square-Version": "2026-11-18" },
+      }).catch(() => undefined);
+      await releaseCreatedOrder();
+      return fail("Square returned an order total that did not match the WashMate estimate. No payment was taken.", 502);
+    }
+
+    stage = "square_payment_attachment";
+    const { error: attachError } = await admin.from("payments").update({
+      square_payment_link_id: squareResult.payment_link.id,
+      square_order_id: squareResult.payment_link.order_id,
+      updated_at: new Date().toISOString(),
+    }).eq("id", order.payment_id).eq("customer_id", user.id).eq("status", "pending").eq("payment_provider", "square");
     if (attachError) {
-      await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
+      await fetch(squareBaseUrl + "/v2/online-checkout/payment-links/" + encodeURIComponent(squareResult.payment_link.id), {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + squareToken, "Square-Version": "2026-11-18" },
+      }).catch(() => undefined);
       await releaseCreatedOrder();
       return fail("Your secure checkout could not be linked to the order. No payment was taken.", 500);
     }
-    if (!session.url) {
-      await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
+
+    const checkoutUrl = new URL(squareResult.payment_link.url);
+    if (checkoutUrl.protocol !== "https:" || !(checkoutUrl.hostname === "square.link" || checkoutUrl.hostname.endsWith(".square.link") || checkoutUrl.hostname.endsWith(".squareup.com"))) {
       await releaseCreatedOrder();
-      return fail("Stripe did not return a checkout link. Please try again.", 502);
+      return fail("Square returned an unexpected checkout address. Please contact WashMate.", 502);
     }
     await captureServerAnalyticsEvent("checkout_started", user.id, {
-      $insert_id: "washmate-checkout-" + session.id,
+      $insert_id: "washmate-checkout-" + squareResult.payment_link.id,
       $session_id: analyticsSessionId,
       service_type: serviceType,
       bag_count: bagCount,
       app_environment: process.env.NEXT_PUBLIC_APP_ENV ?? "unknown",
+      payment_provider: "square",
     });
-    return NextResponse.json({ url: session.url, orderNumber: order.order_number });
+    return NextResponse.json({ url: squareResult.payment_link.url, orderNumber: order.order_number, paymentId: order.payment_id });
+
   } catch (error) {
     // Keep raw provider/DB errors out of logs; the error class is enough to correlate
     // operational failures with the request ID and current checkout stage.
