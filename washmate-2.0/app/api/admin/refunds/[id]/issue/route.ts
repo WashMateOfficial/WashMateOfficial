@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
+type SquareRefund = { id: string; status?: string };
+
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { user } = await createRequestClient(request);
   if (!user) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
@@ -48,7 +50,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!locked) return NextResponse.json({ error: "Another staff action already changed this refund. Refresh the review queue." }, { status: 409 });
 
   const base = environment === "sandbox" ? "https://connect.squareupsandbox.com" : "https://connect.squareup.com";
-  let squareRefund: any;
+  let squareRefund: SquareRefund;
   try {
     const response = await fetch(`${base}/v2/refunds`, {
       method: "POST",
@@ -65,7 +67,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       }),
       cache: "no-store",
     });
-    const data = await response.json().catch(() => ({}));
+    const data = await response.json().catch(() => ({})) as { refund?: SquareRefund };
     if (!response.ok || !data.refund?.id) {
       await admin.from("refund_requests").update({ status: "failed", updated_at: new Date().toISOString() })
         .eq("id", refund.id).eq("status", "processing");
@@ -80,8 +82,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ error: "Square could not process the approved refund. Staff review is required." }, { status: 502 });
   }
 
-  const nextStatus = squareRefund.status === "COMPLETED" ? "succeeded"
-    : ["FAILED", "REJECTED"].includes(squareRefund.status) ? "failed" : "processing";
+  const squareStatus = squareRefund.status ?? "";
+  const nextStatus = squareStatus === "COMPLETED" ? "succeeded"
+    : ["FAILED", "REJECTED"].includes(squareStatus) ? "failed" : "processing";
   const { error: updateError } = await admin.from("refund_requests").update({
     status: nextStatus,
     square_refund_id: squareRefund.id,
