@@ -199,6 +199,9 @@ export async function POST(request: Request) {
       if (requestId) {
         const refundStatus = stripeRefund.status === "succeeded" ? "succeeded"
           : stripeRefund.status === "failed" || event.type === "refund.failed" ? "failed" : "processing";
+        const { data: priorRefundRequest, error: priorRefundLookupError } = await admin.from("refund_requests")
+          .select("status").eq("id", requestId).maybeSingle();
+        if (priorRefundLookupError) throw priorRefundLookupError;
         const { data: refundRequest, error: refundUpdateError } = await admin.from("refund_requests").update({
           status: refundStatus,
           stripe_refund_id: stripeRefund.id,
@@ -225,7 +228,7 @@ export async function POST(request: Request) {
             if (orderStatusError) throw orderStatusError;
           }
         }
-        if (refundRequest) {
+        if (refundRequest && priorRefundRequest?.status !== refundStatus) {
           const statusMessage = refundStatus === "succeeded"
             ? "Stripe confirmed that your approved refund was successful."
             : refundStatus === "failed"
