@@ -2,6 +2,10 @@
 
 WashMate's web checkout now uses Square-hosted Payment Links. Card entry is handled by Square; WashMate does not collect or store card numbers or CVC values.
 
+## Square application permissions
+
+The Square application access token must be authorized for the Checkout, Orders, Payments, and Refunds operations used by WashMate. The required OAuth permissions are `ORDERS_READ`, `ORDERS_WRITE`, and `PAYMENTS_READ`, `PAYMENTS_WRITE`. The Square Checkout API documents `ORDERS_READ`, `ORDERS_WRITE`, and `PAYMENTS_WRITE` for creating hosted payment links; WashMate also reads payments/orders and issues approved refunds.
+
 ## Required server-only environment variables
 
 Set these on the WashMate server service (never use a `NEXT_PUBLIC_` prefix):
