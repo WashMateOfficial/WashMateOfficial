@@ -67,9 +67,6 @@ async function createReceipts(admin: ReturnType<typeof createAdminClient>, payme
       tax_cents: taxCents,
       currency: "usd",
       receipt_snapshot: { ...receiptSnapshot, bookingDetails: booking, pickupAddressRaw: pickup },
-      stripe_event_id: null,
-      stripe_payment_intent_id: null,
-      stripe_checkout_session_id: null,
       square_event_id: eventId,
       square_payment_id: squarePayment.id,
       square_order_id: squareOrder.id,
@@ -194,7 +191,6 @@ export async function POST(request: Request) {
 
   if (!existing) {
     const { error } = await admin.from("payment_webhook_events").insert({
-      stripe_event_id: null,
       square_event_id: event.event_id,
       provider: "square",
       event_type: event.type,
