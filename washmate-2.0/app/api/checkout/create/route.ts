@@ -174,6 +174,7 @@ export async function POST(request: Request) {
     try {
       session = await stripe.checkout.sessions.create({
       mode: "payment", customer_email: contact.email, billing_address_collection: "required",
+      custom_text: { submit: { message: "After payment, choose your preferred and second-choice two-hour pickup windows from dates within the next 7 days (Central Time). One-time bookings cannot be scheduled farther ahead; ongoing future pickups require a recurring plan (weekly, every two weeks, or monthly). Recurring plans are not yet enabled—contact WashMate if you need help with a future date." } },
       expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
       automatic_tax: { enabled: true }, phone_number_collection: { enabled: true },
       line_items: [
