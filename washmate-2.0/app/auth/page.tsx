@@ -6,6 +6,16 @@ import Link from "next/link";
 import { createClient } from "../../lib/supabase/client";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 
+function withTimeout<T>(promise: Promise<T>, milliseconds: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => reject(new Error(message)), milliseconds);
+    promise.then(
+      value => { window.clearTimeout(timeout); resolve(value); },
+      error => { window.clearTimeout(timeout); reject(error); }
+    );
+  });
+}
+
 export default function AuthPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
@@ -40,14 +50,14 @@ export default function AuthPage() {
         if (resetError) throw resetError;
         setMessage("If an account exists for that email, Supabase will send a secure password-reset link. Check your inbox and spam folder.");
       } else if (mode === "signup") {
-        const { data, error: authError } = await supabase.auth.signUp({
+        const { data, error: authError } = await withTimeout(supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
             data: { full_name: name.trim() },
             emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/auth?confirmed=1&next=${encodeURIComponent(nextPath)}`)}`,
           },
-        });
+        }), 15000, "Signup is taking longer than expected. Check your email before trying again; if no confirmation arrives, try again in a moment.");
         if (authError) throw authError;
         try { trackAnalyticsEvent("customer_signup_submitted", { method: "email" }); } catch { /* Analytics must never block account creation. */ }
         if (data.session) {
