@@ -130,11 +130,20 @@ export async function POST(request: Request) {
     const order = orderRows[0] as {
       order_id: string; payment_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number;
     };
+    const abandonPendingOrder = async () => {
+      await Promise.all([
+        admin.from("payments").update({ status: "failed", updated_at: new Date().toISOString() })
+          .eq("id", order.payment_id).eq("status", "pending"),
+        admin.from("orders").update({ status: "cancelled", updated_at: new Date().toISOString() })
+          .eq("id", order.order_id).eq("status", "pending_payment"),
+      ]);
+    };
     const laundryCents = Math.max(2500, Math.round(Number(order.estimated_weight_lbs) * 189));
     const amountCents = Number(order.amount_cents);
     const distanceCents = amountCents - laundryCents;
     if (!Number.isSafeInteger(amountCents) || !Number.isSafeInteger(laundryCents) || laundryCents < 1 ||
         !Number.isSafeInteger(distanceCents) || distanceCents < 1) {
+      await abandonPendingOrder();
       return fail("The saved order estimate could not be verified. Please review your booking and try again.", 500);
     }
 
@@ -142,7 +151,9 @@ export async function POST(request: Request) {
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
     const mobileReturn = body.platform === "mobile";
     const redirectUrl = `${baseUrl}/checkout/success?order_id=${encodeURIComponent(order.order_id)}${mobileReturn ? "&platform=mobile" : ""}`;
-    const squareResponse = await squareRequest(config.apiBase, config.token, "/v2/online-checkout/payment-links", {
+    let squareResponse: Response;
+    try {
+      squareResponse = await squareRequest(config.apiBase, config.token, "/v2/online-checkout/payment-links", {
       method: "POST",
       body: JSON.stringify({
         idempotency_key: `washmate-${order.order_id}`,
@@ -176,10 +187,18 @@ export async function POST(request: Request) {
           buyer_phone_number: contact.phone,
         },
       }),
-    });
+      });
+    } catch {
+      await abandonPendingOrder();
+      return fail("Square could not be reached to start secure checkout. No payment was taken; please try again.", 503);
+    }
     const squareData = await squareResponse.json().catch(() => ({}));
     const paymentLink = squareData.payment_link;
     if (!squareResponse.ok || !paymentLink?.id || !paymentLink?.url || !paymentLink?.order_id) {
+      if (paymentLink?.id) {
+        await squareRequest(config.apiBase, config.token, `/v2/online-checkout/payment-links/${encodeURIComponent(paymentLink.id)}`, { method: "DELETE" }).catch(() => undefined);
+      }
+      await abandonPendingOrder();
       console.error(JSON.stringify({ event: "washmate_square_checkout_create_failed", requestId, status: squareResponse.status }));
       return fail("Square could not start secure checkout. Your order was not submitted for payment. Please try again.", 502);
     }
@@ -193,6 +212,7 @@ export async function POST(request: Request) {
     }).eq("id", order.payment_id).eq("order_id", order.order_id).eq("status", "pending");
     if (attachError) {
       await squareRequest(config.apiBase, config.token, `/v2/online-checkout/payment-links/${encodeURIComponent(paymentLink.id)}`, { method: "DELETE" }).catch(() => undefined);
+      await abandonPendingOrder();
       return fail("Your secure Square checkout could not be linked to the order. No payment was taken.", 500);
     }
 
