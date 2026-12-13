@@ -15,6 +15,7 @@ function formatTime(value: string) {
 }
 export default function SchedulePickupPage() {
   const [paymentId, setPaymentId] = useState("");
+  const [sessionId, setSessionId] = useState("");
   const [payment, setPayment] = useState<PaymentStatus | null>(null);
   const [checkingPayment, setCheckingPayment] = useState(true);
   const [date, setDate] = useState(centralDateString);
@@ -35,7 +36,7 @@ export default function SchedulePickupPage() {
       let latest: PaymentStatus | null = null;
       for (let attempt = 0; attempt < 12 && active; attempt += 1) {
         try {
-          const response = await fetch(`/api/checkout/status?payment_id=${encodeURIComponent(id)}`, { cache: "no-store" });
+          const response = await fetch(statusUrl, { cache: "no-store" });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Payment status is unavailable.");
           latest = data as PaymentStatus;
@@ -59,13 +60,16 @@ export default function SchedulePickupPage() {
     return () => { active = false; };
   }, [date, payment?.confirmed, payment?.pickupWindowStart, reserved]);
   async function reservePickup() {
-    if (!paymentId || !selected || saving) return;
+    if ((!paymentId && !sessionId) || !selected || saving) return;
     setSaving(true); setError("");
     try {
-      const response = await fetch("/api/pickup-windows/reserve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId, pickupDate: date, windowStart: selected, backupWindowStart: selectedBackup }) });
+      const response = await fetch("/api/pickup-windows/reserve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId, sessionId, pickupDate: date, windowStart: selected, backupWindowStart: selectedBackup }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "That pickup time could not be reserved.");
-      const statusResponse = await fetch(`/api/checkout/status?payment_id=${encodeURIComponent(paymentId)}`, { cache: "no-store" });
+      const statusUrl = paymentId
+        ? `/api/checkout/status?payment_id=${encodeURIComponent(paymentId)}`
+        : `/api/checkout/status?session_id=${encodeURIComponent(sessionId)}`;
+      const statusResponse = await fetch(statusUrl, { cache: "no-store" });
       const statusData = await statusResponse.json();
       if (!statusResponse.ok) throw new Error(statusData.error || "Pickup was reserved, but its confirmation could not be loaded. Refresh this page.");
       setPayment(statusData as PaymentStatus);
