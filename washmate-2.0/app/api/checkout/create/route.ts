@@ -185,6 +185,8 @@ export async function POST(request: Request) {
           redirect_url: redirectUrl,
           ask_for_shipping_address: false,
           allow_tipping: false,
+          enable_coupon: false,
+          enable_loyalty: false,
           merchant_support_email: "washmate56@gmail.com",
         },
         pre_populated_data: {
