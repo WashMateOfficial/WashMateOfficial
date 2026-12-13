@@ -115,6 +115,21 @@
 
 
 /* Washer dispatch and live customer notifications */
+.dispatch-workload{margin-top:22px;padding:18px;border:1px solid var(--line);border-radius:6px;background:#f8faf6}
+.dispatch-workload .dispatch-panel-heading h3{font-size:16px;margin:6px 0 0}
+.dispatch-workload-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.dispatch-workload-stats span{display:flex;flex-direction:column;gap:5px;font-size:10px;color:var(--muted)}
+.dispatch-workload-stats strong{font-size:17px;color:var(--ink)}
+.dispatch-workload-ok,.dispatch-workload-blocked{font-size:11px;line-height:1.6;font-weight:700;margin:10px 0}
+.dispatch-workload-ok{color:var(--green)}
+.dispatch-workload-blocked{color:#9a3b2e}
+.workload-admin-panel h2{font-size:21px;margin:8px 0}
+.workload-override-form{display:grid;gap:14px}
+.workload-override-form .form-field input,.workload-override-form .form-field textarea{width:100%;border:1px solid var(--line);padding:12px;border-radius:4px;background:#fffefa;color:var(--ink);font:inherit;font-size:12px}
+.workload-override-form .button{justify-self:start;border:0;cursor:pointer}
+.workload-override-form .button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:760px){.dispatch-workload-stats{grid-template-columns:1fr}.workload-override-form .button{width:100%}}
+
 .dispatch-content{display:grid;grid-template-columns:1fr;gap:18px;padding-bottom:90px;max-width:900px}
 .dispatch-panel{background:#fff;border:1px solid var(--line);border-radius:8px;padding:28px}
 .dispatch-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
