@@ -32,7 +32,7 @@ This migration was applied successfully to the connected database on 2026-12-13.
 ## Deployment follow-up (2026-12-13)
 
 - Render preview build for commit `00cc3ca479a389e686afe6605d0e3f7c151312b1` completed successfully and is live.
-- The latest source branch commit at this note's revision is `1ff07b62e8749682c91dbb326457b5dc8e89609b`; it includes the map effect cleanup, preview test-mode-only Stripe guard, special-load checkout guard, and dependency audit enforcement.
+- The application changes through commit `964c44807cc2bf9ec23c9e40d3383d6d8bac75a3` include the map effect cleanup, preview test-mode-only Stripe guard, and special-load checkout guard. Commit `1ff07b62e8749682c91dbb326457b5dc8e89609b` adds dependency audit enforcement.
 - `next` is pinned to the patched 15.5.29 release and npm overrides `postcss` to `^8.5.35`. The npm audit step reported zero vulnerabilities after the override; the workflow now fails on moderate-or-higher advisories.
 - Render still reports commit `00cc3ca479a389e686afe6605d0e3f7c151312b1` as live. The latest source changes must be deployed and the Render commit rechecked before treating the preview as current.
 
