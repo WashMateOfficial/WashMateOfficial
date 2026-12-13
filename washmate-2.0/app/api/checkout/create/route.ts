@@ -4,7 +4,6 @@ import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
-function jsonError(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
 function normalizeUsState(value: unknown): string {
   const state = String(value ?? "").trim().toUpperCase();
   if (state === "MISSOURI" || state === "MO") return "MO";
