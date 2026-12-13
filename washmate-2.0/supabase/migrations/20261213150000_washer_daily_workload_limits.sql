@@ -14,6 +14,13 @@ create table if not exists public.washer_daily_workload_overrides (
 alter table public.washer_daily_workload_overrides enable row level security;
 revoke all on public.washer_daily_workload_overrides from public, anon, authenticated;
 grant all on public.washer_daily_workload_overrides to service_role;
+grant select on public.washer_daily_workload_overrides to authenticated;
+create policy "Washers can read their own daily workload overrides"
+  on public.washer_daily_workload_overrides for select to authenticated
+  using (
+    provider_id = (select auth.uid())
+    or exists (select 1 from public.profiles p where p.id=(select auth.uid()) and p.role='admin')
+  );
 
 create or replace function public.admin_set_washer_daily_workload_override(
   p_provider_id uuid,
@@ -70,7 +77,7 @@ returns table (
   message text
 )
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $function$
 declare
