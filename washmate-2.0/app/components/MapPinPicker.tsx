@@ -52,6 +52,8 @@ export default function MapPinPicker({ address, initialPosition, onPinChange }: 
   const markerRef = useRef<any>(null);
   const onChangeRef = useRef(onPinChange);
   const lastAddressRef = useRef("");
+  const initialAddressRef = useRef(address);
+  const initialPositionRef = useRef(initialPosition);
   const [status, setStatus] = useState("Finding this address on the map…");
   const [ready, setReady] = useState(false);
 
@@ -65,8 +67,10 @@ export default function MapPinPicker({ address, initialPosition, onPinChange }: 
         const L = await loadLeaflet();
         if (cancelled || !mapElement.current || mapRef.current) return;
         const fallback: Position = { lat: 39.0997, lon: -94.5786 };
-        const start = initialPosition ?? fallback;
-        map = L.map(mapElement.current, { scrollWheelZoom: false }).setView([start.lat, start.lon], initialPosition ? 17 : 11);
+        const firstPosition = initialPositionRef.current;
+        const firstAddress = initialAddressRef.current;
+        const start = firstPosition ?? fallback;
+        map = L.map(mapElement.current, { scrollWheelZoom: false }).setView([start.lat, start.lon], firstPosition ? 17 : 11);
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -74,7 +78,7 @@ export default function MapPinPicker({ address, initialPosition, onPinChange }: 
         const marker = L.marker([start.lat, start.lon], { draggable: true }).addTo(map);
         mapRef.current = map;
         markerRef.current = marker;
-        if (initialPosition) lastAddressRef.current = address.trim();
+        if (firstPosition) lastAddressRef.current = firstAddress.trim();
         const update = async (lat: number, lon: number) => {
           marker.setLatLng([lat, lon]);
           onChangeRef.current({ lat, lon });
@@ -102,10 +106,10 @@ export default function MapPinPicker({ address, initialPosition, onPinChange }: 
         });
         map.on("click", (event: any) => void update(event.latlng.lat, event.latlng.lng));
         setReady(true);
-        if (initialPosition) {
+        if (firstPosition) {
           setStatus("Drag the pin or tap the map to adjust the pickup location.");
         } else {
-          setStatus(address.trim() ? "Finding this pickup address…" : "Move the map and tap to choose your pickup location.");
+          setStatus(firstAddress.trim() ? "Finding this pickup address…" : "Move the map and tap to choose your pickup location.");
         }
         window.setTimeout(() => map.invalidateSize(), 100);
       } catch {
@@ -159,11 +163,13 @@ export default function MapPinPicker({ address, initialPosition, onPinChange }: 
     };
   }, [address, ready]);
 
+  const initialLatitude = initialPosition?.lat ?? null;
+  const initialLongitude = initialPosition?.lon ?? null;
   useEffect(() => {
-    if (!mapRef.current || !initialPosition) return;
-    mapRef.current.setView([initialPosition.lat, initialPosition.lon], 17);
-    markerRef.current?.setLatLng([initialPosition.lat, initialPosition.lon]);
-  }, [initialPosition?.lat, initialPosition?.lon]);
+    if (!mapRef.current || initialLatitude === null || initialLongitude === null) return;
+    mapRef.current.setView([initialLatitude, initialLongitude], 17);
+    markerRef.current?.setLatLng([initialLatitude, initialLongitude]);
+  }, [initialLatitude, initialLongitude]);
 
   return (
     <section style={{ marginTop: 18, padding: 14, border: "1px solid #dce5dc", borderRadius: 14, background: "#fbfcf8" }}>
