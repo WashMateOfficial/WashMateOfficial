@@ -57,7 +57,8 @@ export default function BookingScreen() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    if (!supabase) {
+    const client = supabase;
+    if (!client) {
       setAuthLoading(false);
       return;
     }
@@ -70,13 +71,13 @@ export default function BookingScreen() {
         setFirstName((value) => value || parts[0] || "");
         setLastName((value) => value || parts.slice(1).join(" "));
         setEmail((value) => value || nextUser.email || "");
-        const { data } = await supabase.from("profiles").select("phone").eq("id", nextUser.id).maybeSingle();
+        const { data } = await client.from("profiles").select("phone").eq("id", nextUser.id).maybeSingle();
         if (active && data?.phone) setPhone((value) => value || data.phone);
       }
       setAuthLoading(false);
     };
-    void supabase.auth.getSession().then(({ data }) => syncSession(data.session?.user ?? null));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    void client.auth.getSession().then(({ data }) => syncSession(data.session?.user ?? null));
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
       void syncSession(session?.user ?? null);
     });
     return () => {
