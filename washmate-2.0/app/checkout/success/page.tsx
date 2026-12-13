@@ -8,9 +8,14 @@ type PaymentResult = { paymentStatus?: string; orderStatus?: string; confirmed?:
 export default function CheckoutSuccessPage() {
   const [result, setResult] = useState<PaymentResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [mobileReturnUrl, setMobileReturnUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    const sessionId = new URLSearchParams(window.location.search).get("session_id");
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get("session_id");
+    if (params.get("platform") === "mobile" && sessionId) {
+      setMobileReturnUrl("washmate://checkout/success?session_id=" + encodeURIComponent(sessionId));
+    }
     if (!sessionId) { setResult({ error: "We could not find your checkout session." }); setLoading(false); return; }
     let active = true;
     const verify = async () => {
@@ -47,6 +52,7 @@ export default function CheckoutSuccessPage() {
             paid ? <><p>Stripe confirms your payment. WashMate is recording the payment and preparing your order confirmation.</p>{result?.orderNumber && <p><strong>Order reference: #{result.orderNumber}</strong></p>}<p style={{ color: "#68766d", fontSize: 13, lineHeight: 1.6 }}>Your order is confirmed only after WashMate’s payment record is updated. If your account does not show the order shortly, contact washmate56@gmail.com and include the order reference.</p></> :
             <p>{result?.error || (result?.paymentStatus === "paid" ? "Stripe has received your payment. WashMate is still recording the order. Please refresh this page in a moment; do not pay again." : "We have not received a confirmed payment status. If you cancelled checkout, no order is confirmed. You can return to booking and try again.")}</p>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 26 }}><Link className="button button-dark" href="/account">Go to my account <span>→</span></Link><Link className="button button-light" href="/book">Return to booking</Link></div>
+          {mobileReturnUrl && <div style={{ marginTop: 16 }}><a className="button button-light" href={mobileReturnUrl}>Return to WashMate app</a></div>}
         </div>
       </section>
     </main>

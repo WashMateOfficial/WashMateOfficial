@@ -4,7 +4,7 @@ Native customer app foundation using Expo, React Native, Expo Router, and the ex
 
 ## Current status
 
-The app includes customer email/password sign-in and signup screens, secure persisted sessions, customer profile display, sign-out, and a deep-link email confirmation handler. Booking, service-area validation, server-side order creation, notifications, and payments are not enabled. The app does not create orders or charge customers.
+The app includes customer email/password sign-in and signup, secure persisted sessions, profile display, deep-link email confirmation, a customer booking form, service-area verification through the WashMate server, Stripe-hosted checkout, a checkout return screen, and customer order history. New booking requests are authenticated with the user's Supabase access token; the mobile app never receives the Stripe secret or Supabase service-role key. The mobile app is still a preview build until the Expo project is linked and the API URL and public Supabase credentials are set for the intended environment.
 
 ## Requirements
 
@@ -18,13 +18,14 @@ The app includes customer email/password sign-in and signup screens, secure pers
 
 1. Copy `.env.example` to `.env`.
 2. Set `EXPO_PUBLIC_SUPABASE_URL` to the existing project URL and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to its public publishable key. Never use a service-role key in the mobile app.
-3. Set `EXPO_PUBLIC_POSTHOG_API_KEY` and `EXPO_PUBLIC_POSTHOG_HOST` to the WashMate PostHog project's client token and host. Use the same PostHog project as the website. Analytics stays disabled when the token is blank.
-4. In Supabase Authentication URL configuration, add `washmate://auth/callback` to the allowed redirect URLs. Do not change the existing production redirect URLs.
-5. Confirm email confirmation is enabled and the signup email template redirects to the supplied `emailRedirectTo` URL.
-6. Run `npm install`.
-7. Run `npx expo install --fix` to align native package versions with the installed Expo SDK.
-8. Run `npx expo-doctor`.
-9. Run `npx expo start` for local development.
+3. Set `EXPO_PUBLIC_WASHMATE_API_URL` to the matching WashMate web service base URL. The checked-in example points to the current Render preview; use the intended production URL only after production payment configuration is verified.
+4. Set `EXPO_PUBLIC_POSTHOG_API_KEY` and `EXPO_PUBLIC_POSTHOG_HOST` to the WashMate PostHog project's client token and host. Use the same PostHog project as the website. Analytics stays disabled when the token is blank.
+5. In Supabase Authentication URL configuration, add `washmate://auth/callback` to the allowed redirect URLs. Do not change the existing production redirect URLs.
+6. Confirm email confirmation is enabled and the signup email template redirects to the supplied `emailRedirectTo` URL.
+7. Run `npm install`.
+8. Run `npx expo install --fix` to align native package versions with the installed Expo SDK.
+9. Run `npx expo-doctor`.
+10. Run `npx expo start` for local development.
 
 ## Authentication notes
 
@@ -33,6 +34,7 @@ The app includes customer email/password sign-in and signup screens, secure pers
 - Session data is persisted using Expo SecureStore.
 - Email confirmation returns through the `washmate://auth/callback` deep link.
 - Password recovery UI and flow are not yet implemented.
+- Mobile checkout opens the Stripe-hosted Checkout URL in the system browser. The success page offers a `washmate://checkout/success` deep link back to the app; configure the `washmate` URL scheme in the installed build.
 
 ## EAS / TestFlight
 

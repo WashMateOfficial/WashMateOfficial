@@ -23,27 +23,27 @@ export default function HomeScreen() {
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.topline}>
         <Text style={styles.brand}>WashMate</Text>
-        <Text style={styles.beta}>BETA PREVIEW</Text>
+        <Text style={styles.beta}>CUSTOMER APP</Text>
       </View>
       <View style={styles.hero}>
         <Text style={styles.eyebrow}>LAUNDRY DAY, SIMPLIFIED</Text>
         <Text style={styles.heading}>Fresh laundry.{ "\n" }Less to worry about.</Text>
-        <Text style={styles.subheading}>A simpler way to arrange laundry pickup and delivery.</Text>
+        <Text style={styles.subheading}>Arrange a laundry pickup, pay securely, and keep track of your order.</Text>
         <Link href="/book" asChild>
           <Pressable style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
-            <Text style={styles.primaryButtonText}>Explore booking</Text>
+            <Text style={styles.primaryButtonText}>Start a booking</Text>
           </Pressable>
         </Link>
       </View>
       <Text style={styles.sectionTitle}>Your WashMate</Text>
-      <ActionLink href="/book" title="Start a booking" detail="Explore the booking steps (test mode)" />
-      <ActionLink href="/orders" title="Order status" detail="Order tracking will appear here" />
-      <ActionLink href="/account" title="Account" detail="Sign-in and profile setup are being connected" />
+      <ActionLink href="/book" title="Start a booking" detail="Arrange a pickup and continue to secure Stripe checkout" />
+      <ActionLink href="/orders" title="Order status" detail="See your orders after Stripe confirms payment" />
+      <ActionLink href="/account" title="Account" detail="Sign in and manage your customer account" />
       <View style={styles.notice}>
-        <Text style={styles.noticeTitle}>Staging environment</Text>
-        <Text style={styles.noticeText}>This preview is for development and testing. No live bookings or payments are available.</Text>
+        <Text style={styles.noticeTitle}>Secure checkout</Text>
+        <Text style={styles.noticeText}>Bookings are sent to the WashMate server. Stripe handles card entry, and your order appears after the server verifies payment.</Text>
       </View>
-      <Text style={styles.footer}>WashMate · Customer app preview</Text>
+      <Text style={styles.footer}>WashMate · Customer app</Text>
     </ScrollView>
   );
 }

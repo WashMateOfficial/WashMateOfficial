@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { createClient } from "@/lib/supabase/server";
+import { createRequestClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
@@ -9,8 +9,7 @@ export async function GET(request: Request) {
     const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
     const stripeMode = secretKey?.startsWith("sk_live_") ? "live" : secretKey?.startsWith("sk_test_") ? "test" : null;
     if (!secretKey || !stripeMode) return NextResponse.json({ error: "Payment status is not configured." }, { status: 503 });
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const { supabase, user } = await createRequestClient(request);
     if (!user) return NextResponse.json({ error: "Please sign in to view this payment." }, { status: 401 });
     const sessionId = new URL(request.url).searchParams.get("session_id");
     const expectedSessionPrefix = stripeMode === "live" ? "cs_live_" : "cs_test_";

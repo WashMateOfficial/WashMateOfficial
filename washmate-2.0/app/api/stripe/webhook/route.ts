@@ -84,7 +84,8 @@ export async function POST(request: Request) {
       }
     } else if (event.type === "checkout.session.async_payment_failed" || event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
-      const nextStatus = event.type === "checkout.session.expired" ? "expired" : "failed";
+      // The payments.status constraint allows cancelled, not expired.
+      const nextStatus = event.type === "checkout.session.expired" ? "cancelled" : "failed";
       const { error } = await admin.from("payments").update({ status: nextStatus, updated_at: new Date().toISOString() })
         .eq("stripe_checkout_session_id", session.id).eq("status", "pending");
       if (error) throw error;
