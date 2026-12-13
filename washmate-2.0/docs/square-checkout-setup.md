@@ -15,6 +15,7 @@ Set these on the WashMate server service (never use a `NEXT_PUBLIC_` prefix):
 - `SQUARE_ENVIRONMENT` — exactly `sandbox` for preview/testing or `production` for the live site.
 - `SQUARE_WEBHOOK_SIGNATURE_KEY` — signature key for the matching Square webhook subscription.
 - `SQUARE_WEBHOOK_NOTIFICATION_URL` — the exact public URL configured in Square Developer Dashboard, including `/api/square/webhook`.
+- `SQUARE_TAX_CONFIGURATION_VERIFIED=true` — production only; set this only after the applicable tax treatment has been confirmed and Square catalog tax rules are configured for custom-amount items, or a qualified tax review confirms that no tax should be collected.
 
 Do not copy production credentials into preview. Square sandbox location IDs and access tokens are different from production. The connected WashMate production location ID is not a sandbox location ID.
 
@@ -38,7 +39,7 @@ Before enabling live checkout, create a separate Production webhook subscription
 
 ## Tax and checkout configuration
 
-The checkout request asks Square to auto-apply taxes to the Square Order. Confirm that the applicable tax rules are configured correctly in the Square Dashboard for the WashMate location before testing tax totals or enabling production. The preview and production locations may have different tax settings.
+The checkout request asks Square to auto-apply taxes to the Square Order. Square's automatic tax feature uses catalog-defined tax rules; ad hoc line items require the tax to apply to custom amounts. The connected WashMate production catalog currently returned no TAX objects, so tax treatment is not yet configured/verified there. Do not set `SQUARE_TAX_CONFIGURATION_VERIFIED=true` or enable live checkout until the correct tax rules (or a documented tax-exempt treatment) have been confirmed. The preview and production locations have separate catalogs and tax settings.
 
 ## Webhook behavior
 
