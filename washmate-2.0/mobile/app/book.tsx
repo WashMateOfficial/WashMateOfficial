@@ -143,9 +143,10 @@ export default function BookingScreen() {
       const result = await response.json();
       if (response.status === 401) throw new Error("Your sign-in session expired. Open Account, sign in again, and retry.");
       if (!response.ok || typeof result.url !== "string") throw new Error(result.error || "Secure checkout could not be started.");
-      if (!result.url.startsWith("https://checkout.stripe.com/")) throw new Error("WashMate received an unexpected checkout address. Please contact support.");
+      const checkoutUrl = new URL(result.url);
+      if (checkoutUrl.protocol !== "https:" || !(checkoutUrl.hostname === "square.link" || checkoutUrl.hostname.endsWith(".square.link") || checkoutUrl.hostname.endsWith(".squareup.com"))) throw new Error("WashMate received an unexpected checkout address. Please contact support.");
       await Linking.openURL(result.url);
-      setMessage("Secure Stripe checkout opened. Complete payment there; your order will appear after WashMate verifies payment.");
+      setMessage("Secure Square checkout opened. Complete payment there; your order will appear after WashMate verifies payment.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "We could not start checkout. Please try again.");
     } finally {
@@ -233,7 +234,7 @@ export default function BookingScreen() {
             <Text style={styles.estimateValue}>{estimatedWeight.toFixed(1)} lb</Text>
             <Text style={styles.estimateLabel}>ESTIMATED SUBTOTAL + STARTING PICKUP FEE</Text>
             <Text style={styles.estimateValue}>{"$" + estimatedTotal.toFixed(2)} + applicable tax</Text>
-            <Text style={styles.helper}>Wash & fold starts at $1.89/lb with a $25 laundry minimum. The pickup fee starts at $7.99. The final checkout total is calculated by WashMate and displayed in Stripe before payment.</Text>
+            <Text style={styles.helper}>Wash & fold starts at $1.89/lb with a $25 laundry minimum. The pickup fee starts at $7.99. The final checkout total is calculated by WashMate and displayed in Square before payment.</Text>
           </View>
         </View>
 
@@ -242,7 +243,7 @@ export default function BookingScreen() {
         <Pressable onPress={() => void startCheckout()} disabled={busy} style={[styles.primaryButton, busy && styles.disabled]}>
           {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Continue to secure checkout</Text>}
         </Pressable>
-        <Text style={styles.helper}>Your card details are entered only on Stripe’s secure checkout page. WashMate never asks for your full card number in this app.</Text>
+        <Text style={styles.helper}>Your card details are entered only on Square’s secure checkout page. WashMate never asks for your full card number in this app.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );

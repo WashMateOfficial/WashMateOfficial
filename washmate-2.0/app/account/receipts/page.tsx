@@ -34,7 +34,7 @@ export default async function CustomerReceiptsPage() {
       <section className="booking-page-intro wrap"><span className="eyebrow"><span className="eyebrow-dot" /> YOUR RECEIPTS</span><h1>Payment <em>records.</em></h1><p>Your WashMate payment receipts are stored securely and available here whenever you need them.</p></section>
       <section className="dispatch-content wrap">
         {error ? <p className="dispatch-notice">We could not load your receipts right now. Please refresh or contact WashMate.</p> : null}
-        {receipts.length === 0 ? <div className="dispatch-panel"><h2>No receipts yet</h2><p className="dispatch-empty">A digital receipt is created after Stripe confirms a successful payment.</p><Link className="button button-dark" href="/book">Start a booking →</Link></div> : (
+        {receipts.length === 0 ? <div className="dispatch-panel"><h2>No receipts yet</h2><p className="dispatch-empty">A digital receipt is created after Square confirms a successful payment.</p><Link className="button button-dark" href="/book">Start a booking →</Link></div> : (
           <div className="dispatch-panel">
             <div className="dispatch-panel-heading"><div><span className="mini-label">CUSTOMER COPY</span><h2>Your digital receipts</h2></div><span className="dispatch-count">{receipts.length} saved</span></div>
             {receipts.map(receipt => <article className="dispatch-claimed-order" key={receipt.id}>
