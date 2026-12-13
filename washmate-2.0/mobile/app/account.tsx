@@ -155,7 +155,7 @@ export default function AccountScreen() {
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {!!message && <Text accessibilityRole="summary" style={styles.success}>{message}</Text>}
         <Pressable onPress={() => router.replace("/")} style={styles.back}><Text style={styles.backText}>← Back to WashMate</Text></Pressable>
-        <Text style={styles.footer}>Preview environment · No bookings or payments are submitted here.</Text>
+        <Text style={styles.footer}>WashMate customer access · Bookings and payments use the secure server checkout flow.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
