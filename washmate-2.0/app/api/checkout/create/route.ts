@@ -4,7 +4,6 @@ import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
-function jsonError(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
 function normalizeUsState(value: unknown): string {
   const state = String(value ?? "").trim().toUpperCase();
   if (state === "MISSOURI" || state === "MO") return "MO";
@@ -52,6 +51,9 @@ export async function POST(request: Request) {
     const serviceType = String(body.serviceType ?? "");
     const bagCount = Number(body.bagCount);
     const bagFill = String(body.bagFill ?? "");
+    const pickupDate = String(body.pickupDate ?? "");
+    const pickupWindowStart = String(body.pickupWindowStart ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["08:00", "10:00", "12:00", "14:00", "16:00"].includes(pickupWindowStart)) return fail("Choose a valid pickup date and available two-hour window.");
     if (!Number.isInteger(bagCount) || bagCount < 1 || bagCount > 20) return fail("Choose between 1 and 20 bags.");
     if (!["wash-fold", "mixed"].includes(serviceType)) return fail("This laundry type needs a custom quote before payment.");
     if (Boolean(body.includesBedding) || Boolean(body.includesComforter)) return fail("Bedding, bulky items, and comforters require a custom quote before payment. Please contact WashMate.");
@@ -98,7 +100,7 @@ export async function POST(request: Request) {
     stage = "order_creation";
     const [lon, lat] = match.geometry?.coordinates ?? [];
     const validCoordinates = Number.isFinite(lat) && Number.isFinite(lon) && lat >= 35 && lat <= 42 && lon >= -97 && lon <= -93;
-    const { data: orderRows, error: orderError } = await admin.rpc("wm_create_checkout_order", {
+    const { data: orderRows, error: orderError } = await admin.rpc("wm_create_checkout_order_with_pickup", {
       p_customer_id: user.id,
       p_service_type: serviceType, p_bag_count: bagCount, p_bag_fill: bagFill, p_contact: contact,
       p_pickup_address: pickup, p_estimated_latitude: validCoordinates ? lat : null,
@@ -106,10 +108,22 @@ export async function POST(request: Request) {
       p_pickup_notes: String(body.pickupNotes ?? "").slice(0, 2000),
       p_laundry_notes: String(body.laundryNotes ?? "").slice(0, 2000),
       p_includes_bedding: Boolean(body.includesBedding), p_includes_comforter: Boolean(body.includesComforter),
+      p_pickup_date: pickupDate, p_window_start: pickupWindowStart,
     });
     if (orderError || !orderRows?.length) return fail(orderError?.message ?? "We could not create your order. Please review your details.", 400);
 
     const order = orderRows[0] as { order_id: string; payment_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
+    const releaseCreatedOrder = async () => {
+      try {
+        await Promise.all([
+          admin.rpc("wm_release_pickup_window_hold", { p_order_id: order.order_id }),
+          admin.from("payments").update({ status: "failed", updated_at: new Date().toISOString() }).eq("id", order.payment_id).eq("status", "pending"),
+          admin.from("orders").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", order.order_id).eq("status", "pending_payment"),
+        ]);
+      } catch {
+        // The reservation also expires automatically after 30 minutes.
+      }
+    };
     // Mark this newly created payment as Stripe-owned before attaching its
     // Checkout Session. Historical Square payments remain unchanged.
     const { data: providerPayment, error: providerUpdateError } = await admin.from("payments").update({
@@ -117,6 +131,7 @@ export async function POST(request: Request) {
       updated_at: new Date().toISOString(),
     }).eq("id", order.payment_id).eq("customer_id", user.id).eq("status", "pending").select("id").maybeSingle();
     if (providerUpdateError || !providerPayment) {
+      await releaseCreatedOrder();
       return fail("We could not prepare your secure payment record. Please try again.", 500);
     }
 
@@ -127,28 +142,41 @@ export async function POST(request: Request) {
     const amountCents = Number(order.amount_cents);
     const distanceCents = amountCents - laundryCents;
     if (!Number.isSafeInteger(amountCents) || !Number.isSafeInteger(laundryCents) || laundryCents < 1 || !Number.isSafeInteger(distanceCents) || distanceCents < 1) {
+      await releaseCreatedOrder();
       return fail("The saved order estimate could not be verified. Please review your booking and try again.", 500);
     }
     const mobileReturn = body.platform === "mobile";
-    const session = await stripe.checkout.sessions.create({
+    let session: Stripe.Checkout.Session;
+    try {
+      session = await stripe.checkout.sessions.create({
       mode: "payment", customer_email: contact.email, billing_address_collection: "required",
+      expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
       automatic_tax: { enabled: true }, phone_number_collection: { enabled: true },
       line_items: [
         { quantity: 1, price_data: { currency: "usd", unit_amount: laundryCents, tax_behavior: "exclusive", product_data: { name: "WashMate wash & fold", description: `${order.estimated_weight_lbs} estimated lb · ${bagCount} bag(s) · final weight may be confirmed after pickup` } } },
         { quantity: 1, price_data: { currency: "usd", unit_amount: distanceCents, tax_behavior: "exclusive", product_data: { name: "Pickup & delivery distance fee", description: "Starting estimate for the selected service area" } } },
       ],
-      metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id },
-      payment_intent_data: { metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id } },
+      metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id, pickup_date: pickupDate, pickup_window_start: pickupWindowStart },
+      payment_intent_data: { metadata: { order_id: order.order_id, payment_id: order.payment_id, order_number: String(order.order_number), customer_id: user.id, pickup_date: pickupDate, pickup_window_start: pickupWindowStart } },
       success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}${mobileReturn ? "&platform=mobile" : ""}`,
       cancel_url: `${baseUrl}/book?checkout=cancelled${mobileReturn ? "&platform=mobile" : ""}`,
-    }, { idempotencyKey: `washmate-checkout-${order.order_id}` });
+      }, { idempotencyKey: `washmate-checkout-${order.order_id}` });
+    } catch (error) {
+      await releaseCreatedOrder();
+      throw error;
+    }
     stage = "checkout_session_attachment";
     const { error: attachError } = await admin.rpc("wm_attach_checkout_session", { p_order_id: order.order_id, p_session_id: session.id, p_customer_id: user.id });
     if (attachError) {
       await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
+      await releaseCreatedOrder();
       return fail("Your secure checkout could not be linked to the order. No payment was taken.", 500);
     }
-    if (!session.url) return fail("Stripe did not return a checkout link. Please try again.", 502);
+    if (!session.url) {
+      await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
+      await releaseCreatedOrder();
+      return fail("Stripe did not return a checkout link. Please try again.", 502);
+    }
     return NextResponse.json({ url: session.url, orderNumber: order.order_number });
   } catch (error) {
     // Keep raw provider/DB errors out of logs; the error class is enough to correlate

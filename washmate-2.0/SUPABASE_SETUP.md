@@ -38,18 +38,29 @@ The values are not displayed in this document. Verify in Render that the URL poi
 
 - No active service catalog entries or provider services were present at the last audit.
 - No approved provider applications were present at the last audit.
-- The booking page is still a preview and does not persist an order or load details.
-- Payment checkout and payouts are not enabled; a verified business-owned processor account is required.
+- The customer booking flow now creates a pending order and payment record on the backend and requests a two-hour pickup window; customer-facing end-to-end testing is not yet complete.
+- Stripe Checkout integration and signed webhook handling are restored in the feature branch. Test-mode keys and a signed webhook must be configured on the isolated test service; no live customer payment flow or provider payout flow is verified.
 - Final prices, fees, service rules, and coverage ZIP codes require owner approval.
 
 ## Safe implementation sequence
 
-1. Keep the Render preview connected to the populated project above.
-2. Confirm Supabase Auth email, redirect, and recovery settings.
-3. Configure and verify the service catalog, provider applications, service areas, and capacity.
-4. Implement authenticated booking requests and server-calculated quotes.
-5. Add policy acceptance and Customer Service incident workflows after legal review.
-6. Implement payment sandbox checkout and signed, idempotent webhooks only after the business payment account is verified.
+1. Keep production and test Supabase credentials separate; use the isolated test project for checkout and scheduling tests.
+2. Confirm Supabase Auth email, redirect, recovery, and leaked-password settings.
+3. Configure and verify the service catalog, provider applications, service areas, and operational capacity.
+4. Test customer booking, two-hour pickup selection, atomic 30-minute holds, and washer one-hour dispatch windows in the isolated test environment.
+5. Verify Stripe test-mode checkout, signed/idempotent webhooks, receipt generation, expiry, and late-payment manual review.
+6. Confirm final capacity, pricing, service rules, and coverage with the owner before production rollout.
 7. Run RLS, role, pricing, order-state, and payment tests before launch.
 
 Production DNS and the legacy production application remain unchanged unless a separate cutover is explicitly approved.
+
+
+## Isolated scheduling test database (2026-12-13)
+
+- Supabase project ref: `tkjmgxiyajbioxgzjglp` (US West, active and healthy).
+- The application schema was reconstructed from production catalog definitions only. No customer, order, payment, provider, or receipt records were copied.
+- Customer pickup choices are five daily two-hour windows from 8 AM to 6 PM in `America/Chicago`.
+- A selected window is held for 30 minutes during checkout. The Stripe Checkout Session is configured to expire shortly after the hold; a paid event after the hold expires is flagged for operations review and excluded from washer dispatch.
+- Washer dispatch retains its existing one-hour pickup window and must fit inside the customer's requested two-hour window.
+- The initial capacity is five bookings per two-hour window and is configurable. Confirm the real operating capacity before applying this migration to production.
+- Do not point live customer traffic or production payment credentials at this test project.
