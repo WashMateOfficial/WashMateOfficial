@@ -45,7 +45,8 @@ export async function GET(request: Request) {
       pickupWindowStatus,
       totalCents: order?.total_cents ?? session.amount_total ?? null,
       taxCents: order?.tax_cents ?? session.total_details?.amount_tax ?? 0,
-      confirmed: session.payment_status === "paid" && order?.status === "placed",
+      confirmed: session.payment_status === "paid" && order?.status === "placed" && pickupWindowStatus !== "manual_review",
+      manualReview: pickupWindowStatus === "manual_review",
     });
   } catch (error) {
     console.error("WashMate checkout status lookup failed", error);
