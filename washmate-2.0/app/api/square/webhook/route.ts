@@ -16,7 +16,7 @@ async function squareGet(path: string) {
   if (!token || !["sandbox", "production"].includes(environment ?? "")) throw new Error("Square API is not configured.");
   const base = environment === "sandbox" ? "https://connect.squareupsandbox.com" : "https://connect.squareup.com";
   const response = await fetch(`${base}${path}`, {
-    headers: { Authorization: `Bearer ${token}`, "Square-Version": "2025-10-16" },
+    headers: { Authorization: `Bearer ${token}`, "Square-Version": "2026-11-18" },
     cache: "no-store",
   });
   const data = await response.json().catch(() => ({}));
