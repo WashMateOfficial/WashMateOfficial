@@ -64,10 +64,10 @@ export default function SchedulePickupPage() {
       const response = await fetch("/api/pickup-windows/reserve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId, pickupDate: date, windowStart: selected }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "That pickup time could not be reserved.");
-      const end = windows.find((w) => w.start === selected)?.end ?? selected;
-      const startAt = new Date(date + "T" + selected + ":00");
-      const endAt = new Date(date + "T" + end + ":00");
-      setPayment((current) => current ? { ...current, pickupWindowStart: startAt.toISOString(), pickupWindowEnd: endAt.toISOString(), orderNumber: data.orderNumber ?? current.orderNumber } : current);
+      const statusResponse = await fetch(`/api/checkout/status?session_id=${encodeURIComponent(sessionId)}`, { cache: "no-store" });
+      const statusData = await statusResponse.json();
+      if (!statusResponse.ok) throw new Error(statusData.error || "Pickup was reserved, but its confirmation could not be loaded. Refresh this page.");
+      setPayment(statusData as PaymentStatus);
       setReserved(true);
     } catch (e) { setError(e instanceof Error ? e.message : "That pickup time could not be reserved."); setSelected(""); }
     finally { setSaving(false); }
