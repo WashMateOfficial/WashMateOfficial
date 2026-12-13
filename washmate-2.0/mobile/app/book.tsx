@@ -5,7 +5,7 @@ import * as Linking from "expo-linking";
 import type { User } from "@supabase/supabase-js";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
-const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-2-0-preview-tpt9.onrender.com").replace(/\/+$/, "");
+const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-stripe-test.onrender.com").replace(/\/+$/, "");
 const WEIGHT_PER_BAG: Record<string, number> = { light: 11, typical: 13.5, heavy: 15.5 };
 
 function Field(props: {
