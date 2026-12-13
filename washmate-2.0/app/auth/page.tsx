@@ -40,6 +40,25 @@ export default function AuthPage() {
     if (params.get("confirmed") === "1") setMessage("Email confirmed. You can sign in now.");
   }, []);
 
+  async function continueWithGoogle() {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const supabase = createClient();
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+        },
+      });
+      if (oauthError) throw oauthError;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to start Google sign-in. Please try again.");
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
