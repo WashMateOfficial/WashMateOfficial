@@ -15,7 +15,7 @@ type CheckoutStatus = {
 
 export default function CheckoutSuccessScreen() {
   const params = useLocalSearchParams<{ order_id?: string | string[] }>();
-  const sessionId = Array.isArray(params.order_id) ? params.session_id[0] : params.session_id;
+  const orderId = Array.isArray(params.order_id) ? params.order_id[0] : params.order_id;
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<CheckoutStatus | null>(null);
   const [error, setError] = useState("");
@@ -66,7 +66,7 @@ export default function CheckoutSuccessScreen() {
           {!!status?.orderNumber && <Text style={styles.order}>Order #{status.orderNumber}</Text>}
         </>
       ) : (
-        <Text style={styles.body}>{error || (status?.paymentStatus === "paid" ? "Square has received your payment, but WashMate is still recording the order. Do not pay again. Refresh your orders shortly." : "We do not have a confirmed payment yet. Do not retry payment unless Stripe shows that the previous checkout was cancelled or unpaid.")}</Text>
+        <Text style={styles.body}>{error || (status?.paymentStatus === "succeeded" ? "Square has received your payment, but WashMate is still recording the order. Do not pay again. Refresh your orders shortly." : "We do not have a confirmed payment yet. Do not retry payment unless WashMate confirms the previous checkout was cancelled or unpaid.")}</Text>
       )}
       <Link href="/orders" asChild><Pressable style={styles.button}><Text style={styles.buttonText}>View my orders</Text></Pressable></Link>
       <Link href="/book" asChild><Pressable style={styles.secondary}><Text style={styles.secondaryText}>Back to booking</Text></Pressable></Link>
