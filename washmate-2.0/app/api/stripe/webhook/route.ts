@@ -193,6 +193,75 @@ export async function POST(request: Request) {
         if (customerPathUpdate.error) throw customerPathUpdate.error;
         if (internalPathUpdate.error) throw internalPathUpdate.error;
       }
+    } else if (event.type === "refund.updated" || event.type === "refund.failed") {
+      const stripeRefund = event.data.object as Stripe.Refund;
+      const requestId = stripeRefund.metadata?.washmate_refund_request_id;
+      if (requestId) {
+        const refundStatus = stripeRefund.status === "succeeded" ? "succeeded"
+          : stripeRefund.status === "failed" || event.type === "refund.failed" ? "failed" : "processing";
+        const { data: priorRefundRequest, error: priorRefundLookupError } = await admin.from("refund_requests")
+          .select("status").eq("id", requestId).maybeSingle();
+        if (priorRefundLookupError) throw priorRefundLookupError;
+        const { data: refundRequest, error: refundUpdateError } = await admin.from("refund_requests").update({
+          status: refundStatus,
+          stripe_refund_id: stripeRefund.id,
+          updated_at: new Date().toISOString(),
+        }).eq("id", requestId).select("payment_id,order_id,ticket_id").maybeSingle();
+        if (refundUpdateError) throw refundUpdateError;
+        if (refundRequest && refundStatus === "succeeded") {
+          const { data: payment, error: paymentError } = await admin.from("payments")
+            .select("amount_cents").eq("id", refundRequest.payment_id).single();
+          if (paymentError) throw paymentError;
+          const { data: completedRefunds, error: completedError } = await admin.from("refund_requests")
+            .select("requested_amount_cents").eq("payment_id", refundRequest.payment_id).eq("status", "succeeded");
+          if (completedError) throw completedError;
+          const refundedTotal = (completedRefunds ?? []).reduce((sum, row) => sum + row.requested_amount_cents, 0);
+          const nextPaymentStatus = refundedTotal >= payment.amount_cents ? "refunded" : "partially_refunded";
+          const { error: paymentStatusError } = await admin.from("payments").update({
+            status: nextPaymentStatus, updated_at: new Date().toISOString(),
+          }).eq("id", refundRequest.payment_id);
+          if (paymentStatusError) throw paymentStatusError;
+          if (nextPaymentStatus === "refunded") {
+            const { error: orderStatusError } = await admin.from("orders").update({
+              status: "refunded", updated_at: new Date().toISOString(),
+            }).eq("id", refundRequest.order_id).neq("status", "refunded");
+            if (orderStatusError) throw orderStatusError;
+          }
+        }
+        if (refundRequest && priorRefundRequest?.status !== refundStatus) {
+          const statusMessage = refundStatus === "succeeded"
+            ? "Stripe confirmed that your approved refund was successful."
+            : refundStatus === "failed"
+              ? "Stripe could not complete your approved refund. WashMate staff will review the result."
+              : "Your approved refund is still processing with Stripe.";
+          const { error: statusMessageError } = await admin.from("support_messages").insert({
+            ticket_id: refundRequest.ticket_id, sender_type: "system", body: statusMessage,
+            metadata: { stripe_refund_id: stripeRefund.id, stripe_event_id: event.id, refund_status: refundStatus },
+          });
+          if (statusMessageError) throw statusMessageError;
+
+          if (refundStatus === "succeeded" || refundStatus === "failed") {
+            const { data: ticket, error: ticketError } = await admin.from("support_tickets")
+              .select("customer_email,ticket_number,subject").eq("id", refundRequest.ticket_id).single();
+            if (ticketError) throw ticketError;
+            const resendKey = process.env.RESEND_API_KEY?.trim();
+            const fromAddress = process.env.RESEND_FROM_EMAIL?.trim();
+            if (resendKey && fromAddress) {
+              const notification = await fetch("https://api.resend.com/emails", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  from: fromAddress,
+                  to: [ticket.customer_email],
+                  subject: `WashMate refund update · Ticket #${ticket.ticket_number}`,
+                  text: statusMessage + "\\n\\nSign in to WashMate to review your support ticket.",
+                }),
+              });
+              if (!notification.ok) console.error("WashMate refund status email was not accepted", notification.status);
+            }
+          }
+        }
+      }
     } else if (event.type === "checkout.session.async_payment_failed" || event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
       // The payments.status constraint allows cancelled, not expired.
