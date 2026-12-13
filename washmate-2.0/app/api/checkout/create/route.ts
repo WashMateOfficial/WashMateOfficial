@@ -21,6 +21,7 @@ function squareConfig(request: Request) {
   return {
     token,
     locationId,
+    environment,
     apiBase: environment === "sandbox" ? "https://connect.squareupsandbox.com" : "https://connect.squareup.com",
   };
 }
@@ -48,6 +49,9 @@ export async function POST(request: Request) {
   try {
     const config = squareConfig(request);
     if (!config) return fail("Square checkout is not configured for this environment. Please contact WashMate.", 503);
+    if (config.environment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED?.trim().toLowerCase() !== "true") {
+      return fail("WashMate's Square tax configuration must be verified before live checkout is enabled. No payment link was created.", 503);
+    }
 
     stage = "authentication";
     const { user, error: authError } = await createRequestClient(request);
