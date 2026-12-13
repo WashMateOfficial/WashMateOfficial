@@ -5,8 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const runtime = "nodejs";
 
 type SquareMoney = { amount?: number; currency?: string };
-type SquarePayment = { id: string; status: string; order_id?: string; amount_money?: SquareMoney; updated_at?: string };
-type SquareOrder = { id: string; reference_id?: string; total_money?: SquareMoney; total_tax_money?: SquareMoney };
+type SquarePayment = { id: string; status: string; order_id?: string; location_id?: string; amount_money?: SquareMoney; updated_at?: string };
+type SquareOrder = { id: string; location_id?: string; reference_id?: string; total_money?: SquareMoney; total_tax_money?: SquareMoney };
 type SquareRefund = { id: string; status?: string };
 type SquareWebhookEvent = {
   event_id?: string;
@@ -259,7 +259,11 @@ export async function POST(request: Request) {
           if (localPayment) {
             const orderData = await squareGet<{ order?: SquareOrder }>(`/v2/orders/${encodeURIComponent(squarePayment.order_id)}`);
             const squareOrder = orderData.order;
-            if (!squareOrder || squareOrder.reference_id !== localPayment.id) throw new Error("Square order did not match the WashMate payment reference.");
+            const expectedLocationId = process.env.SQUARE_LOCATION_ID?.trim();
+            if (!squareOrder || !expectedLocationId || squarePayment.location_id !== expectedLocationId ||
+                squareOrder.location_id !== expectedLocationId || squareOrder.reference_id !== localPayment.id) {
+              throw new Error("Square order did not match the WashMate payment reference or configured location.");
+            }
             const paidAmount = Number(squarePayment.amount_money?.amount ?? -1);
             const orderTotal = Number(squareOrder.total_money?.amount ?? -2);
             const taxAmount = Number(squareOrder.total_tax_money?.amount ?? 0);
