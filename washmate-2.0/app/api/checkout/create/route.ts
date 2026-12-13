@@ -72,6 +72,10 @@ export async function POST(request: Request) {
     if (!contact.firstName || !contact.lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email) || !contact.phone) {
       return fail("Please provide a valid name, email, and phone number.");
     }
+    const phoneDigits = contact.phone.replace(/\D/g, "");
+    const squarePhone = phoneDigits.length === 10 ? `+1${phoneDigits}`
+      : phoneDigits.length === 11 && phoneDigits.startsWith("1") ? `+${phoneDigits}` : "";
+    if (!squarePhone) return fail("Please enter a valid 10-digit US phone number.");
 
     const stateInput = String(body.pickup?.state ?? "").trim();
     const stateCode = normalizeUsState(stateInput);
@@ -180,11 +184,12 @@ export async function POST(request: Request) {
         checkout_options: {
           redirect_url: redirectUrl,
           ask_for_shipping_address: false,
+          allow_tipping: false,
           merchant_support_email: "washmate56@gmail.com",
         },
         pre_populated_data: {
           buyer_email: contact.email,
-          buyer_phone_number: contact.phone,
+          buyer_phone_number: squarePhone,
         },
       }),
       });
