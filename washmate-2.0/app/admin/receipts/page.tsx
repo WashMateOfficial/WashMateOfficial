@@ -11,7 +11,6 @@ type InternalReceipt = {
   amount_cents: number;
   tax_cents: number;
   square_event_id: string;
-  stripe_payment_intent_id: string | null;
   storage_path: string | null;
   issued_at: string;
   receipt_snapshot: Record<string, unknown>;
@@ -30,7 +29,7 @@ export default async function WashMateReceiptArchivePage() {
 
   const admin = createAdminClient();
   const { data, error } = await admin.from("washmate_receipts")
-    .select("id,receipt_number,order_id,customer_id,amount_cents,tax_cents,square_event_id,stripe_payment_intent_id,storage_path,issued_at,receipt_snapshot")
+    .select("id,receipt_number,order_id,customer_id,amount_cents,tax_cents,square_event_id,storage_path,issued_at,receipt_snapshot")
     .order("issued_at", { ascending: false }).limit(500);
   const receipts = (data ?? []) as InternalReceipt[];
 
