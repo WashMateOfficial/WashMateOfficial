@@ -38,7 +38,7 @@ export default function SchedulePickupPage() {
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Payment status is unavailable.");
           latest = data as PaymentStatus;
-          if (latest.paymentStatus === "paid" && latest.orderStatus === "placed") break;
+          if (latest.paymentStatus === "paid" && ["placed", "awaiting_pickup_scheduling"].includes(latest.orderStatus ?? "")) break;
         } catch (e) { latest = { error: e instanceof Error ? e.message : "Payment status is unavailable." }; }
         if (attempt < 11) await new Promise((resolve) => window.setTimeout(resolve, 1500));
       }
