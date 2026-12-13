@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createRequestClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
@@ -22,15 +23,23 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "This checkout session does not belong to your account." }, { status: 403 });
     }
     const { data: order, error: orderError } = await supabase.from("orders")
-      .select("order_number,status,total_cents,tax_cents")
+      .select("order_number,status,total_cents,tax_cents,requested_pickup_window_start,requested_pickup_window_end")
       .eq("id", session.metadata.order_id)
       .eq("customer_id", user.id)
       .maybeSingle();
     if (orderError) throw orderError;
+    let pickupWindowStatus: string | null = null;
+    if (order) {
+      const admin = createAdminClient();
+      const { data: hold, error: holdError } = await admin.from("pickup_window_holds")
+        .select("status").eq("order_id", session.metadata.order_id).eq("customer_id", user.id).maybeSingle();
+      if (holdError) throw holdError;
+      pickupWindowStatus = hold?.status ?? null;
+    }
     return NextResponse.json({
       paymentStatus: session.payment_status,
       orderStatus: order?.status ?? "awaiting_record",
-      orderNumber: order?.order_number ?? session.metadata.order_number ?? null,
+      orderNumber: order?.order_number ?? session.metadata.order_number ?? null,\n      pickupWindowStart: order?.requested_pickup_window_start ?? null,\n      pickupWindowEnd: order?.requested_pickup_window_end ?? null,\n      pickupWindowStatus,
       totalCents: order?.total_cents ?? session.amount_total ?? null,
       taxCents: order?.tax_cents ?? session.total_details?.amount_tax ?? 0,
       confirmed: session.payment_status === "paid" && order?.status === "placed",
