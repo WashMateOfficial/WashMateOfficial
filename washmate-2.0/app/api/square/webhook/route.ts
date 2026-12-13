@@ -64,8 +64,8 @@ async function createReceipts(
   const customerName = [contact.firstName, contact.lastName].filter(Boolean).join(" ").trim();
   const pickupAddress = [pickup.address, pickup.unit, pickup.city, pickup.state, pickup.zip].filter(Boolean).join(", ");
   const paidAt = squarePayment.updated_at ?? new Date().toISOString();
-  const amountCents = Number(squarePayment.amount_money?.amount ?? order.total_money?.amount ?? 0);
-  const taxCents = Number(order.total_tax_money?.amount ?? 0);
+  const amountCents = Number(squarePayment.amount_money?.amount ?? squareOrder.total_money?.amount ?? 0);
+  const taxCents = Number(squareOrder.total_tax_money?.amount ?? 0);
   const receiptSnapshot = {
     receiptNumber: null,
     orderNumber: order.order_number,
