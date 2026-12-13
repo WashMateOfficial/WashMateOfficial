@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import Stripe from "stripe";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -18,20 +17,14 @@ function maxPickupDate() {
 
 export async function POST(request: Request) {
   try {
-    const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
-    const stripeMode = secretKey?.startsWith("sk_live_") ? "live" : secretKey?.startsWith("sk_test_") ? "test" : null;
-    if (!secretKey || !stripeMode) return NextResponse.json({ error: "Payment verification is unavailable." }, { status: 503 });
-
     const { user, error: authError } = await createRequestClient(request);
     if (authError || !user) return NextResponse.json({ error: "Sign in to schedule your paid order." }, { status: 401 });
 
     const body = await request.json();
-    const sessionId = String(body.sessionId ?? "");
+    const paymentId = String(body.paymentId ?? "");
     const pickupDate = String(body.pickupDate ?? "");
     const windowStart = String(body.windowStart ?? "");
     const backupWindowStart = String(body.backupWindowStart ?? "");
-    const expectedPrefix = stripeMode === "live" ? "cs_live_" : "cs_test_";
-    if (!sessionId.startsWith(expectedPrefix)) return NextResponse.json({ error: "Invalid Stripe checkout session." }, { status: 400 });
     const validWindows = ["08:00", "10:00", "12:00", "14:00", "16:00"];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !validWindows.includes(windowStart) || !validWindows.includes(backupWindowStart) || backupWindowStart === windowStart) {
       return NextResponse.json({ error: "Choose two different pickup windows on the selected date." }, { status: 400 });
@@ -41,14 +34,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Choose a pickup date within the next 7 days. Future dates require a recurring service plan." }, { status: 400 });
     }
 
-    const stripe = new Stripe(secretKey);
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
-    const orderId = session.metadata?.order_id;
-    if (session.payment_status !== "paid" || session.metadata?.customer_id !== user.id || !orderId) {
-      return NextResponse.json({ error: "A completed payment for this WashMate account is required before scheduling." }, { status: 403 });
-    }
-
+    if (!paymentId) return NextResponse.json({ error: "Missing WashMate payment reference." }, { status: 400 });
     const admin = createAdminClient();
+    const { data: payment, error: paymentError } = await admin.from("payments")
+      .select("id,order_id,customer_id,status,payment_provider")
+      .eq("id", paymentId).eq("customer_id", user.id).eq("payment_provider", "square").maybeSingle();
+    if (paymentError) throw paymentError;
+    if (!payment || payment.status !== "succeeded") {
+      return NextResponse.json({ error: "A completed Square payment for this WashMate account is required before scheduling." }, { status: 403 });
+    }
+    const orderId = payment.order_id;
+
     const { data: backupAvailability, error: backupAvailabilityError } = await admin.rpc("wm_get_pickup_window_availability", { p_pickup_date: pickupDate });
     if (backupAvailabilityError) return NextResponse.json({ error: "We could not verify your backup pickup window. Please try again." }, { status: 503 });
     const backupSlot = (backupAvailability ?? []).find((slot: { window_start: string; available: boolean }) => slot.window_start.slice(0, 5) === backupWindowStart);
@@ -92,7 +88,7 @@ export async function POST(request: Request) {
         }
       }
     }
-    return NextResponse.json({ reservation: data, backupPickupOption: { pickupDate, windowStart: backupWindowStart }, orderNumber: session.metadata?.order_number ?? null });
+    return NextResponse.json({ reservation: data, backupPickupOption: { pickupDate, windowStart: backupWindowStart }, orderNumber: null });
   } catch (error) {
     console.error("WashMate paid pickup scheduling failed", {
       name: error instanceof Error ? error.name : "UnknownError",
