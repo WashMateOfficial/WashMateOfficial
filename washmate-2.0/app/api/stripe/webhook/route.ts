@@ -243,11 +243,14 @@ export async function POST(request: Request) {
           "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
         })[char] ?? char);
         const money = (cents: unknown) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(cents ?? 0) / 100);
+        const pickupWindowHtml = snapshot.pickupWindowStart
+          ? `<br>Requested pickup: ${escapeHtml(new Date(String(snapshot.pickupWindowStart)).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }))} – ${escapeHtml(new Date(String(snapshot.pickupWindowEnd ?? snapshot.pickupWindowStart)).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }))} CT`
+          : "";
         const receiptHtml = (label: string, snapshot: Record<string, unknown>) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WashMate ${label} receipt #${escapeHtml(snapshot.receiptNumber)}</title>
 <style>body{font:16px/1.55 Arial,sans-serif;color:#1c2c24;max-width:760px;margin:40px auto;padding:0 24px}header{border-bottom:3px solid #d8e6dd;padding-bottom:18px}h1{font-size:30px;margin:0}small,.muted{color:#627168}.ref{font-size:14px;letter-spacing:.08em;text-transform:uppercase}.panel{background:#f4f7f4;padding:18px;border-radius:12px;margin:22px 0}.line{display:flex;justify-content:space-between;gap:20px;padding:8px 0;border-bottom:1px solid #e5ebe6}.total{font-size:21px;font-weight:bold}.foot{margin-top:34px;font-size:12px;color:#627168}</style></head>
 <body><header><div class="ref">WashMate · ${escapeHtml(label)} receipt</div><h1>Payment receipt</h1><p class="muted">Receipt #${escapeHtml(snapshot.receiptNumber)} · Order #${escapeHtml(snapshot.orderNumber)}</p></header>
-<div class="panel"><strong>${escapeHtml(snapshot.customerName)}</strong><br>${escapeHtml(snapshot.customerEmail)}<br>${escapeHtml(snapshot.pickupAddress)}</div>
+<div class="panel"><strong>${escapeHtml(snapshot.customerName)}</strong><br>${escapeHtml(snapshot.customerEmail)}<br>${escapeHtml(snapshot.pickupAddress)}${pickupWindowHtml}</div>
 <div class="line"><span>Service · ${escapeHtml(snapshot.serviceType)}</span><strong>${escapeHtml(snapshot.estimatedBagCount)} bags</strong></div>
 <div class="line"><span>Estimated laundry service</span><strong>${money(snapshot.subtotalCents)}</strong></div>
 <div class="line"><span>Pickup &amp; delivery fee</span><strong>${money(snapshot.distanceFeeCents)}</strong></div>
