@@ -219,7 +219,7 @@ export default function WasherDispatchPage() {
                     </label>
                   ))}
                 </section>
-              )) : <p className="dispatch-empty">No eligible orders are currently available near your service address.</p>}
+              )) : <p className="dispatch-empty">{isOnline ? "No eligible orders are currently available near your service address." : "Go online to see nearby eligible orders."}</p>}
               <div className="dispatch-claim-row">
                 <label className="form-field"><span>ONE-HOUR ARRIVAL WINDOW START</span><input type="datetime-local" value={windowStart} min={localDateTimeValue(new Date(Date.now() + 60000))} onChange={(event) => setWindowStart(event.target.value)} /></label>
                 <div className="dispatch-window-note">This one-hour arrival window must fit inside each customer&apos;s selected two-hour window.</div>
@@ -236,7 +236,7 @@ export default function WasherDispatchPage() {
                   <p className="dispatch-footnote">Standard daily limit: 120 lb. An administrator may approve a documented exception up to the absolute 200 lb ceiling.</p>
                 </> : <p className="dispatch-workload-blocked">Workload could not be verified. Refresh before claiming orders.</p>}
               </div>
-              <button className="button button-dark dispatch-claim-button" type="button" onClick={() => void claimSelected()} disabled={busy || workloadLoading || !workload || !workload.can_claim || selected.length === 0 || !windowStart}>
+              <button className="button button-dark dispatch-claim-button" type="button" onClick={() => void claimSelected()} disabled={!isOnline || busy || workloadLoading || !workload || !workload.can_claim || selected.length === 0 || !windowStart}>
                 {busy ? "Working…" : `Claim ${selected.length || ""} selected order${selected.length === 1 ? "" : "s"} →`}
               </button>
               <p className="dispatch-footnote">A route can include up to five orders, all within your permitted radius and within five miles of the first pickup. Claims are atomic: if an order has already been taken, the entire claim is rejected.</p>
