@@ -25,6 +25,18 @@ function normalizeUsState(value: unknown): string {
   return US_STATE_CODES[state] ?? state;
 }
 
+function sanitizeSquareDiagnostic(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  return value
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/\\+?\\d[\\d .()\\-]{7,}\\d/g, "[redacted-number]")
+    .replace(/\\b\\d{5}(?:-\\d{4})?\\b/g, "[redacted-postal-code]")
+    .replace(/\\b(?:\\d{1,6}\\s+[\\w.'-]+\\s+(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|boulevard|blvd|way)\\b[^,]*)/gi, "[redacted-address]")
+    .replace(/(?:bearer|token)\\s+[A-Za-z0-9._~-]+/gi, "[redacted-credential]")
+    .replace(/[\\r\\n\\t]+/g, " ")
+    .slice(0, 300);
+}
+
 function normalizePhoneForSquare(value: string): string | null {
   const trimmed = value.trim();
   if (/^\+[1-9]\d{7,14}$/.test(trimmed)) return trimmed;
@@ -217,7 +229,7 @@ export async function POST(request: Request) {
     let squareResult: {
       payment_link?: { id?: string; order_id?: string; url?: string };
       related_resources?: { orders?: Array<{ id?: string; total_money?: { amount?: number; currency?: string } }> };
-      errors?: Array<{ category?: string; code?: string; field?: string }>;
+      errors?: Array<{ category?: string; code?: string; field?: string; detail?: string }>;
     };
     try {
       const squareResponse = await fetch(squareBaseUrl + "/v2/online-checkout/payment-links", {
@@ -264,8 +276,8 @@ export async function POST(request: Request) {
       squareResult = await squareResponse.json().catch(() => ({}));
       if (!squareResponse.ok || !squareResult.payment_link?.id || !squareResult.payment_link.order_id || !squareResult.payment_link.url) {
         await releaseCreatedOrder();
-        // Log only Square's structured classification and field path. Never log detail,
-        // request/response bodies, customer data, checkout URLs, or credential material.
+        // Capture Square's validation explanation, but scrub common customer identifiers
+        // and credentials. Never log request/response bodies or payment-link URLs.
         console.error(JSON.stringify({
           event: "washmate_square_checkout_failed",
           requestId,
@@ -279,6 +291,7 @@ export async function POST(request: Request) {
             category: item.category,
             code: item.code,
             field: item.field,
+            detail: sanitizeSquareDiagnostic(item.detail),
           })),
         }));
         return fail("Square could not create a secure checkout link. Please try again.", 502);
