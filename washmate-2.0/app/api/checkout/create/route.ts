@@ -217,7 +217,7 @@ export async function POST(request: Request) {
     let squareResult: {
       payment_link?: { id?: string; order_id?: string; url?: string };
       related_resources?: { orders?: Array<{ id?: string; total_money?: { amount?: number; currency?: string } }> };
-      errors?: Array<{ code?: string }>;
+      errors?: Array<{ category?: string; code?: string; field?: string }>;
     };
     try {
       const squareResponse = await fetch(squareBaseUrl + "/v2/online-checkout/payment-links", {
@@ -264,7 +264,23 @@ export async function POST(request: Request) {
       squareResult = await squareResponse.json().catch(() => ({}));
       if (!squareResponse.ok || !squareResult.payment_link?.id || !squareResult.payment_link.order_id || !squareResult.payment_link.url) {
         await releaseCreatedOrder();
-        console.error(JSON.stringify({ event: "washmate_square_checkout_failed", requestId, status: squareResponse.status, errorCodes: (squareResult.errors ?? []).map((item) => item.code).filter(Boolean) }));
+        // Log only Square's structured classification and field path. Never log detail,
+        // request/response bodies, customer data, checkout URLs, or credential material.
+        console.error(JSON.stringify({
+          event: "washmate_square_checkout_failed",
+          requestId,
+          squareRequestId: squareResponse.headers.get("x-square-request-id") ?? undefined,
+          status: squareResponse.status,
+          hasPaymentLink: Boolean(squareResult.payment_link),
+          hasPaymentLinkId: Boolean(squareResult.payment_link?.id),
+          hasOrderId: Boolean(squareResult.payment_link?.order_id),
+          hasCheckoutUrl: Boolean(squareResult.payment_link?.url),
+          errors: (squareResult.errors ?? []).map((item) => ({
+            category: item.category,
+            code: item.code,
+            field: item.field,
+          })),
+        }));
         return fail("Square could not create a secure checkout link. Please try again.", 502);
       }
     } catch (error) {
