@@ -46,6 +46,8 @@ export default function WasherDispatchPage() {
   const supabase = useMemo(() => createClient(), []);
   const [userId, setUserId] = useState<string | null>(null);
   const [isProvider, setIsProvider] = useState(false);
+  const [isOnline, setIsOnline] = useState(false);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [available, setAvailable] = useState<AvailableOrder[]>([]);
   const [claimed, setClaimed] = useState<ClaimedOrder[]>([]);
@@ -88,7 +90,13 @@ export default function WasherDispatchPage() {
       const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
       if (!active) return;
       setIsProvider(profile?.role === "provider");
-      if (profile?.role === "provider") await refresh(user.id);
+      if (profile?.role === "provider") {
+        const { data: online, error: availabilityError } = await supabase.rpc("wm_get_washer_dispatch_availability");
+        if (!active) return;
+        if (availabilityError) setNotice(availabilityError.message);
+        else setIsOnline(Boolean(online));
+        if (!availabilityError && online) await refresh(user.id);
+      }
       if (active) setLoading(false);
     }
     void initialize();
@@ -127,6 +135,25 @@ export default function WasherDispatchPage() {
 
   function toggleOrder(id: string) {
     setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : current.length < 5 ? [...current, id] : current);
+  }
+
+  async function toggleAvailability() {
+    if (!userId || availabilityLoading || busy) return;
+    setAvailabilityLoading(true);
+    setNotice("");
+    const nextOnline = !isOnline;
+    const { data, error } = await supabase.rpc("wm_set_washer_dispatch_availability", { p_is_online: nextOnline });
+    if (error) setNotice(error.message);
+    else {
+      setIsOnline(Boolean(data));
+      setSelected([]);
+      setAvailable([]);
+      if (data) {
+        setNotice("You are online. Eligible paid orders with confirmed pickup times will appear here.");
+        await refresh(userId);
+      } else setNotice("You are offline. New orders are hidden and cannot be claimed.");
+    }
+    setAvailabilityLoading(false);
   }
 
   async function claimSelected() {
@@ -175,6 +202,9 @@ export default function WasherDispatchPage() {
           <div className="dispatch-empty"><h2>Washer access required</h2><p>This dispatch board is available to approved washer accounts. Provider approval and a verified service address are required.</p></div>
         ) : (
           <>
+            <div className="dispatch-panel">
+              <div className="dispatch-panel-heading"><div><span className="mini-label">WASHER AVAILABILITY</span><h2>{isOnline ? "You are online" : "You are offline"}</h2><p className="dispatch-help">Go online when you are ready to receive nearby pickup opportunities.</p></div><button className="button button-dark" type="button" onClick={() => void toggleAvailability()} disabled={availabilityLoading || busy}>{availabilityLoading ? "Updating…" : isOnline ? "Go offline" : "Go online"}</button></div>
+            </div>
             <div className="dispatch-panel">
               <div className="dispatch-panel-heading"><div><span className="mini-label">AVAILABLE PICKUPS</span><h2>Build a nearby pickup route</h2></div><span className="dispatch-count">{available.length} available</span></div>
               <p className="dispatch-help">Orders are sorted by distance from your registered service address and grouped by pickup ZIP. The normal range is 15 miles; it can expand to 30 miles when local unclaimed demand reaches the configured threshold. Orders without verified map coordinates are held out of matching.</p>
