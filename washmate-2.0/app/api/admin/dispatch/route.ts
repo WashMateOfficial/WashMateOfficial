@@ -20,7 +20,7 @@ function pickupZip(address: unknown): string | null {
   if (!address || typeof address !== "object") return null;
   const record = address as Record<string, unknown>;
   const value = String(record.zip ?? record.postal_code ?? "").trim();
-  return /^\\d{5}$/.test(value) ? value : null;
+  return /^[0-9]{5}$/.test(value) ? value : null;
 }
 
 export async function GET(request: Request) {
