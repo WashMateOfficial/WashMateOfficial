@@ -9,11 +9,10 @@ type TokenResponse = {
   access_token: string;
   refresh_token: string;
   expires_at: string;
-  merchant_id?: string;
+  merchant_id: string;
   scopes?: string[];
 };
-type MerchantResponse = { merchant?: Array<{ id: string }> };
-type LocationsResponse = { locations?: Array<{ id: string; status?: string; main?: boolean }> };
+type LocationsResponse = { locations?: Array<{ id: string; status?: string; main?: boolean; country?: string; currency?: string }> };
 
 export async function GET(request: Request) {
   const base = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
@@ -57,15 +56,14 @@ export async function GET(request: Request) {
       }).catch(() => undefined);
       return fail("missing_permissions");
     }
-    const merchantResult = token.merchant_id
-      ? { merchant: [{ id: token.merchant_id }] }
-      : await squareRequest<MerchantResponse>("/v2/merchants", token.access_token);
-    const merchantId = merchantResult.merchant?.[0]?.id;
+    const merchantId = token.merchant_id;
     if (!merchantId) return fail("merchant_lookup_failed");
     const locationResult = await squareRequest<LocationsResponse>("/v2/locations", token.access_token);
-    const location = locationResult.locations?.find((item) => item.status === "ACTIVE" && item.main)
-      ?? locationResult.locations?.find((item) => item.status === "ACTIVE");
-    if (!location?.id) return fail("location_required");
+    const eligibleLocations = (locationResult.locations ?? []).filter(
+      (item) => item.status === "ACTIVE" && item.country === "US" && item.currency === "USD",
+    );
+    const location = eligibleLocations.find((item) => item.main) ?? eligibleLocations[0];
+    if (!location?.id) return fail("us_usd_location_required");
 
     const { error: saveError } = await admin.from("square_seller_connections").upsert({
       provider_id: consumed.provider_id,
