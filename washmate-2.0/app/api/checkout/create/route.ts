@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -129,6 +130,25 @@ export async function POST(request: Request) {
     if (savedOrderError || sellerError || !savedOrder || !seller || seller.connection_status !== "active") {
       await releaseOrder();
       return fail("The assigned washer’s Square connection could not be verified. No payment was taken.", 503);
+    }
+
+    if (body.platform === "mobile") {
+      const checkoutToken = randomBytes(32).toString("hex");
+      const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
+      const { error: tokenError } = await admin.from("square_checkout_sessions").insert({
+        token_hash: tokenHash,
+        order_id: order.order_id,
+        customer_id: user.id,
+        expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+      });
+      if (tokenError) {
+        await releaseOrder();
+        return fail("A secure mobile checkout link could not be created. No payment was taken.", 500);
+      }
+      const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+      const checkoutUrl = new URL("/checkout/square", baseUrl);
+      checkoutUrl.searchParams.set("token", checkoutToken);
+      return NextResponse.json({ url: checkoutUrl.toString(), orderId: order.order_id, orderNumber: order.order_number });
     }
 
     return NextResponse.json({
