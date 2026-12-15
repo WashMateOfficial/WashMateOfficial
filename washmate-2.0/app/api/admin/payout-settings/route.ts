@@ -32,23 +32,12 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Commission must be a whole basis-point value between 0 and 9000." }, { status: 400 });
     }
     const admin = createAdminClient();
-    const { data: current, error: readError } = await admin.from("square_commission_settings")
-      .select("commission_rate_bps,version").eq("singleton", true).maybeSingle();
-    if (readError || !current) return NextResponse.json({ error: "Current commission setting could not be read." }, { status: 500 });
-    const { error: updateError } = await admin.from("square_commission_settings").update({
-      commission_rate_bps: nextRate,
-      version: current.version + 1,
-      updated_by: context.user.id,
-      updated_at: new Date().toISOString(),
-    }).eq("singleton", true).eq("version", current.version);
-    if (updateError) return NextResponse.json({ error: "Commission setting could not be saved." }, { status: 500 });
-    const { error: auditError } = await admin.from("square_commission_audit").insert({
-      previous_rate_bps: current.commission_rate_bps,
-      new_rate_bps: nextRate,
-      changed_by: context.user.id,
+    const { data, error } = await admin.rpc("wm_admin_update_square_commission", {
+      p_commission_rate_bps: nextRate,
+      p_admin_id: context.user.id,
     });
-    if (auditError) return NextResponse.json({ error: "Commission was updated, but the audit record could not be saved. Contact support before further changes." }, { status: 500 });
-    return NextResponse.json({ success: true, commissionRateBps: nextRate, version: current.version + 1 });
+    if (error || !data?.length) return NextResponse.json({ error: "Commission setting could not be saved or audited." }, { status: 500 });
+    return NextResponse.json({ success: true, commissionRateBps: data[0].commission_rate_bps, version: data[0].version });
   } catch {
     return NextResponse.json({ error: "Commission setting could not be updated." }, { status: 400 });
   }
