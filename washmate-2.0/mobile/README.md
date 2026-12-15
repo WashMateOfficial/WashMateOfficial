@@ -4,7 +4,7 @@ Native customer app foundation using Expo, React Native, Expo Router, and the ex
 
 ## Current status
 
-The app includes customer email/password sign-in and signup, secure persisted sessions, profile display, deep-link email confirmation, a customer booking form, service-area verification through the WashMate server, Stripe-hosted checkout, a checkout return screen, and customer order history. New booking requests are authenticated with the user's Supabase access token; the mobile app never receives the Stripe secret or Supabase service-role key. The mobile app is still a preview build until the Expo project is linked and the API URL and public Supabase credentials are set for the intended environment.
+The app includes customer email/password sign-in and signup, secure persisted sessions, profile display, deep-link email confirmation, a customer booking form, service-area verification through the WashMate server, Square-hosted checkout, a checkout return screen, and customer order history. New booking requests are authenticated with the user's Supabase access token; the mobile app never receives the Square OAuth secret or Supabase service-role key. The mobile app is still a preview build until the Expo project is linked and the API URL and public Supabase credentials are set for the intended environment.
 
 ## Requirements
 
@@ -34,7 +34,7 @@ The app includes customer email/password sign-in and signup, secure persisted se
 - Session data is persisted using Expo SecureStore.
 - Email confirmation returns through the `washmate://auth/callback` deep link.
 - Password recovery UI and flow are not yet implemented.
-- Mobile checkout opens the Stripe-hosted Checkout URL in the system browser. The success page offers a `washmate://checkout/success` deep link back to the app; configure the `washmate` URL scheme in the installed build.
+- Mobile checkout opens the WashMate-hosted Square card checkout URL in the system browser. The success page offers a `washmate://checkout/success` deep link back to the app; configure the `washmate` URL scheme in the installed build.
 
 ## EAS / TestFlight
 
