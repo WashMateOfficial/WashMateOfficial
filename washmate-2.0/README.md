@@ -31,7 +31,7 @@ Open http://localhost:3000.
 
 ## Current status
 
-The development application includes a responsive Next.js customer experience, Supabase authentication and database integration, customer booking and estimate flow, server-side Stripe Checkout, payment webhook/status handling, and an Expo customer-app foundation with booking, checkout return, and order-history screens. Admin and provider capabilities remain subject to their own verification. A successful source build does not prove live checkout, fulfillment, or production readiness; run the documented end-to-end tests against the deployed preview before accepting customers.
+The development application includes a responsive Next.js customer experience, Supabase authentication and database integration, customer booking and estimate flow, Square Web Payments card checkout, washer Square OAuth, encrypted seller-token storage and refresh, assigned-washer reservation, Square payment/refund/dispute webhook handling, and an Expo customer-app foundation. The Square seller-connected payout code is under Sandbox validation only. A successful source build does not prove payment, fulfillment, or production readiness; complete seller authorization and end-to-end Sandbox tests before accepting customers.
 
 The current booking price disclosures and supported service types are defined in the application. Do not promise automated post-pickup weight adjustments, recurring membership billing, provider dispatch, or pickup-slot scheduling until those features are implemented and tested.
 
@@ -53,7 +53,7 @@ The current booking price disclosures and supported service types are defined in
 
 ## Deployment and safety boundary
 
-The Render service for the development preview is configured to deploy the `washmate-2.0-foundation` branch. Use test-mode Stripe credentials in the preview and verify the active Stripe mode before testing checkout. Never expose Stripe secret keys or the Supabase service-role key to browser or mobile code. Do not alter production payment settings, DNS, or the legacy production app as part of preview testing. Production release requires a separate approval and a completed end-to-end acceptance test.
+The Render preview must use Square Sandbox credentials and the `SQUARE_ENVIRONMENT=sandbox` setting. Configure the Square application ID, application secret, exact OAuth callback URL, webhook signature key, exact webhook notification URL, and a unique base64-encoded 32-byte token-encryption key as server-only environment variables. Register `/api/square/connect/callback` as the Square OAuth redirect URL and `/api/webhooks/square` as the webhook endpoint; subscribe to payment, refund, dispute, and OAuth authorization-revoked events. Never expose Square OAuth tokens, Square application secrets, webhook signing keys, or the Supabase service-role key to browser or mobile code. Do not alter production payment settings, DNS, or the legacy production app as part of preview testing. Production release requires a separate approval and a completed end-to-end acceptance test.
 
 ## Analytics setup
 
@@ -67,3 +67,15 @@ The web application build is validated by the `WashMate web validation` GitHub A
 - Google Analytics 4 uses the existing WashMate GA4 property. Set `NEXT_PUBLIC_GA_MEASUREMENT_ID` to that property's Measurement ID (format `G-XXXXXXXXXX`) in the deployment environment; the integration remains inactive until configured.
 - GA4 page views omit query strings to avoid collecting customer-entered booking data. Custom events share the privacy-filtered event taxonomy with PostHog.
 - Do not put secrets or customer-identifying data in analytics event properties.
+
+## Square seller-connected payout flow
+
+- A washer connects their own Square seller account at `/washer/payouts`.
+- Checkout reserves an approved, screened, online, Square-connected washer before showing the card form.
+- The customer card is tokenized by Square Web Payments SDK; the server creates the payment using the assigned washer's OAuth token and a 20% default application fee on the laundry subtotal.
+- WashMate's application fee is not a separate customer surcharge. Distance charges, taxes, and tips are outside the 20% service commission.
+- Admin commission settings are available at `/admin/payout-settings`; each order snapshots the rate used.
+- Refund requests are processed by an admin through the connected seller account. Square refund and dispute events are recorded for reconciliation.
+- Seller proceeds settle to the washer's Square account according to Square's payout schedule. WashMate does not promise instant bank payouts.
+
+The preview requires real Square Sandbox application credentials and at least one Sandbox seller account that has completed OAuth, is approved and online in WashMate, and has an active service location. If no eligible seller exists for a pickup, checkout fails closed and no customer payment is taken. No production credentials, production database migrations, live payment routing, or deployment are included in this development work.
