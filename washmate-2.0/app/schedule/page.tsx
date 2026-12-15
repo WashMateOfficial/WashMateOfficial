@@ -27,6 +27,7 @@ export default function SchedulePickupPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [reserved, setReserved] = useState(false);
+  const [launchTermsAccepted, setLaunchTermsAccepted] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const id = params.get("payment_id") ?? "";
@@ -67,6 +68,10 @@ export default function SchedulePickupPage() {
   }, [date, payment?.confirmed, payment?.pickupWindowStart, reserved]);
   async function reservePickup() {
     if ((!paymentId && !sessionId) || !selected || saving) return;
+    if (!launchTermsAccepted) {
+      setError("Please confirm that you understand the launch-period fulfillment notice before scheduling.");
+      return;
+    }
     setSaving(true); setError("");
     try {
       const response = await fetch("/api/pickup-windows/reserve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paymentId, sessionId, pickupDate: date, windowStart: selected, backupWindowStart: selectedBackup }) });
@@ -93,6 +98,14 @@ export default function SchedulePickupPage() {
         !payment?.confirmed ? <><p>{payment?.error || "We could not verify a completed payment yet. Please do not pay again."}</p><p>Check your WashMate account or contact washmate56@gmail.com with your checkout details.</p></> :
         existingLabel || reserved ? <><p>Your pickup window is confirmed. Your order is now ready for WashMate dispatch.</p>{existingLabel && <p><strong>Preferred:</strong> {existingLabel}</p>}{payment?.backupPickupOption?.windowStart && <p><strong>Second choice:</strong> {payment.backupPickupOption.pickupDate} · {formatTime(payment.backupPickupOption.windowStart)}–{formatTime(payment.backupPickupOption.windowEnd ?? "")} CT</p>}<p>Order reference: #{payment.orderNumber ?? "—"}</p><p>A confirmation will also be available in your WashMate account.</p></> :
         <><p>Thank you for your payment. Choose your preferred pickup window and a different backup window within the next 7 days. All times are Central Time. For service farther in the future, recurring service plans will be required.</p>
+          <div style={{ marginTop: 18, padding: 16, borderRadius: 12, border: "1px solid #d8c69b", background: "#fffaf0" }}>
+            <span className="mini-label">WASHMATE LAUNCH-PERIOD SCHEDULING NOTICE</span>
+            <p style={{ margin: "8px 0 0", color: "#594a2d", fontSize: 13, lineHeight: 1.65 }}>WashMate is a new service and is still recruiting and training local washers. If washer availability is limited, your first order may take longer than usual. Each paid order will be completed within a maximum of 14 calendar days after payment confirmation. The 7-day rule above is only the time allowed to choose your pickup date; it is not a 7-day payment delay or automatic cancellation.</p>
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 12, color: "#3f5948", fontSize: 13, lineHeight: 1.5 }}>
+              <input type="checkbox" checked={launchTermsAccepted} onChange={(event) => setLaunchTermsAccepted(event.target.checked)} style={{ marginTop: 3 }} />
+              <span><strong>I understand and agree to continue.</strong> I acknowledge the possible launch-period delay and the 14-calendar-day maximum completion period.</span>
+            </label>
+          </div>
           <label className="form-field" style={{ maxWidth: 280, marginTop: 22 }}><span>PICKUP DATE</span><input type="date" value={date} min={centralDateString()} max={(() => { const max = new Date(centralDateString() + "T00:00:00.000Z"); max.setUTCDate(max.getUTCDate() + 7); return max.toISOString().slice(0, 10); })()} onChange={(e) => setDate(e.target.value)} /></label>
           {loadingWindows ? <p role="status">Checking available times…</p> : availabilityError ? <p role="alert">{availabilityError}</p> :
             <div style={{ marginTop: 18 }}>
@@ -109,7 +122,7 @@ export default function SchedulePickupPage() {
           </div></div>}
           {windows.length > 0 && windows.every((w) => !w.available) && <p>No times remain on this date. Choose another date; your payment remains recorded and you will not be charged again.</p>}
           {error && <p role="alert" style={{ color: "#8f3028", marginTop: 14 }}>{error}</p>}
-          <button className="button button-dark" type="button" disabled={!selected || !selectedBackup || saving || loadingWindows} onClick={reservePickup} style={{ marginTop: 22 }}>{saving ? "Reserving pickup…" : "Confirm pickup time →"}</button>
+          <button className="button button-dark" type="button" disabled={!selected || !selectedBackup || !launchTermsAccepted || saving || loadingWindows} onClick={reservePickup} style={{ marginTop: 22 }}>{saving ? "Reserving pickup…" : "Confirm pickup time →"}</button>
         </>}
       <div style={{ marginTop: 28 }}><Link className="button button-light" href="/account">Go to my account</Link></div>
     </div></section>
