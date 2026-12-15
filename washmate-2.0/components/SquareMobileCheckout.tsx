@@ -45,7 +45,7 @@ export default function SquareMobileCheckout({ token }: { token: string }) {
       <section className="wrap" style={{ maxWidth: 640, padding: "56px 20px 100px" }}>
         <span className="mini-label">WASHMATE MOBILE CHECKOUT</span>
         <h1 style={{ fontSize: "clamp(34px, 6vw, 52px)", margin: "12px 0" }}>Complete your payment.</h1>
-        <SquareCardCheckout intent={intent} billing={billing} checkoutToken={token} />
+        <SquareCardCheckout intent={intent} billing={billing} checkoutToken={token} platform="mobile" />
       </section>
     </main>
   );
