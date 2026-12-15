@@ -70,10 +70,16 @@ export async function POST(request: Request) {
     const totalCents = Number(order.total_cents);
     const commissionCents = Number(order.commission_cents);
     const serviceSubtotalCents = Number(order.subtotal_cents);
-    const expectedSplit = calculateCommissionSplit(serviceSubtotalCents, Number(order.commission_rate_bps));
-    if (![totalCents, commissionCents, serviceSubtotalCents].every(Number.isSafeInteger)
-      || totalCents < 1 || commissionCents < 0 || commissionCents > serviceSubtotalCents
-      || expectedSplit.washMateCommissionCents !== commissionCents
+    if (![totalCents, commissionCents, serviceSubtotalCents].every(Number.isSafeInteger) || totalCents < 1 || commissionCents < 0 || commissionCents > serviceSubtotalCents) {
+      return fail("The saved order total or commission is invalid. No payment was taken.", 500);
+    }
+    let expectedSplit;
+    try {
+      expectedSplit = calculateCommissionSplit(serviceSubtotalCents, Number(order.commission_rate_bps));
+    } catch {
+      return fail("The saved commission rate is invalid. No payment was taken.", 500);
+    }
+    if (expectedSplit.washMateCommissionCents !== commissionCents
       || expectedSplit.washerShareCents !== Number(order.washer_share_cents)
       || commissionCents > Math.floor(totalCents * (totalCents < 500 ? 0.6 : 0.9))) {
       return fail("The saved order total or commission is invalid. No payment was taken.", 500);
