@@ -39,8 +39,6 @@ export async function GET(request: Request) {
     if (!secretKey || !stripeMode) return NextResponse.json({ error: "Payment status is not configured." }, { status: 503 });
     const isPreviewHost = new URL(request.url).hostname === "washmate-2-0-preview-tpt9.onrender.com";
     if (isPreviewHost && stripeMode !== "test") return NextResponse.json({ error: "The WashMate preview only supports test-mode payment status." }, { status: 503 });
-    const { supabase, user } = await createRequestClient(request);
-    if (!user) return NextResponse.json({ error: "Please sign in to view this payment." }, { status: 401 });
     const sessionId = new URL(request.url).searchParams.get("session_id");
     const expectedSessionPrefix = stripeMode === "live" ? "cs_live_" : "cs_test_";
     if (!sessionId || !sessionId.startsWith(expectedSessionPrefix)) return NextResponse.json({ error: "Invalid checkout session." }, { status: 400 });
