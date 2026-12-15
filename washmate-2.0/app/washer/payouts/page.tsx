@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Status = { connected: boolean; status: string; connectedAt: string | null; tokenExpiresAt: string | null };
+type Earning = { orderId: string; orderNumber: number; status: string; createdAt: string; serviceShareCents: number; distanceFeeCents: number; grossWasherShareCents: number; processingFeeCents: number | null; sellerProceedsCents: number | null; paymentStatus: string; paid: boolean };
 
 export default function WasherPayoutsPage() {
   const [status, setStatus] = useState<Status | null>(null);
+  const [earnings, setEarnings] = useState<Earning[]>([]);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -18,6 +20,9 @@ export default function WasherPayoutsPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load connection status.");
       setStatus(data);
+      const earningsResponse = await fetch("/api/washer/earnings", { cache: "no-store" });
+      const earningsData = await earningsResponse.json();
+      if (earningsResponse.ok) setEarnings(earningsData.orders ?? []);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not load connection status.");
     } finally { setLoading(false); }
@@ -71,6 +76,24 @@ export default function WasherPayoutsPage() {
           </>}
           {status && !status.connected && status.status === "reauthorization_required" && <p role="alert" style={{ color: "#8f3028" }}>Your Square authorization needs to be renewed. Reconnect to receive new orders.</p>}
           {message && <p role="status" style={{ marginTop: 14, color: "#52685a" }}>{message}</p>}
+        </section>
+        <section style={{ marginTop: 28, padding: 24, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
+          <h2 style={{ margin: "0 0 14px" }}>Recent order earnings</h2>
+          {earnings.length === 0 ? <p style={{ color: "#637168", fontSize: 13 }}>No washer-assigned orders yet. Eligible orders will appear here.</p> : (
+            <div style={{ display: "grid", gap: 14 }}>
+              {earnings.map((item) => <div key={item.orderId} style={{ borderTop: "1px solid #edf0ec", paddingTop: 12 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                  <strong>Order #{item.orderNumber}</strong><span style={{ color: "#637168", fontSize: 12 }}>{item.status.replaceAll("_", " ")}</span>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "5px 12px", marginTop: 9, fontSize: 13 }}>
+                  <span>Washer service share</span><strong>{"$" + (item.serviceShareCents / 100).toFixed(2)}</strong>
+                  <span>Distance fee</span><strong>{"$" + (item.distanceFeeCents / 100).toFixed(2)}</strong>
+                  <span>Square processing fee</span><strong>{item.processingFeeCents === null ? "Pending" : "-$" + (item.processingFeeCents / 100).toFixed(2)}</strong>
+                  <span>Estimated seller proceeds</span><strong>{item.sellerProceedsCents === null ? "Pending payment" : "$" + (item.sellerProceedsCents / 100).toFixed(2)}</strong>
+                </div>
+              </div>)}
+            </div>
+          )}
         </section>
         <p style={{ marginTop: 20, color: "#78857d", fontSize: 12, lineHeight: 1.6 }}>WashMate’s starting service commission is 20% of the laundry-service subtotal. Your gross service share is 80%, before Square processing fees, refunds, or adjustments. Tips are assigned to the washer. This page does not promise instant bank transfers.</p>
       </section>
