@@ -53,6 +53,8 @@ export async function POST(request: Request) {
     const bagFill = String(body.bagFill ?? "");
     const pickupDate = String(body.pickupDate ?? "");
     const pickupWindowStart = String(body.pickupWindowStart ?? "");
+    const fulfillmentDelayAccepted = body.fulfillmentDelayAccepted === true;
+    if (!fulfillmentDelayAccepted) return fail("Please acknowledge the launch-period fulfillment notice before checkout.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(pickupDate) || !["08:00", "10:00", "12:00", "14:00", "16:00"].includes(pickupWindowStart)) return fail("Choose a valid pickup date and available two-hour window.");
     if (!Number.isInteger(bagCount) || bagCount < 1 || bagCount > 20) return fail("Choose between 1 and 20 bags.");
     if (!["wash-fold", "mixed"].includes(serviceType)) return fail("This laundry type needs a custom quote before payment.");
@@ -106,7 +108,7 @@ export async function POST(request: Request) {
       p_pickup_address: pickup, p_estimated_latitude: validCoordinates ? lat : null,
       p_estimated_longitude: validCoordinates ? lon : null,
       p_pickup_notes: String(body.pickupNotes ?? "").slice(0, 2000),
-      p_laundry_notes: String(body.laundryNotes ?? "").slice(0, 2000),
+      p_laundry_notes: [String(body.laundryNotes ?? "").slice(0, 1600), "Customer acknowledged WashMate launch-period delay notice and 14-calendar-day maximum completion terms (notice version 2026-12-15)."].filter(Boolean).join("\n\n"),
       p_includes_bedding: Boolean(body.includesBedding), p_includes_comforter: Boolean(body.includesComforter),
       p_pickup_date: pickupDate, p_window_start: pickupWindowStart,
     });
