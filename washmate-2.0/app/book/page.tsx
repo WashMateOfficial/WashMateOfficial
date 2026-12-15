@@ -314,6 +314,8 @@ export default function BookingPage() {
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
 
+        {checkoutIntent && checkoutBilling && <SquareCardCheckout intent={checkoutIntent} billing={checkoutBilling} />}
+
         <aside className="booking-summary">
           <span className="mini-label">YOUR REQUEST SO FAR</span>
           <h3>A little more room<br />in your day.</h3>
