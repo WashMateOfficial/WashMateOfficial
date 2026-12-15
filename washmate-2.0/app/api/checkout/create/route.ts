@@ -171,7 +171,7 @@ export async function POST(request: Request) {
       squareEnvironment: environment,
     });
   } catch (error) {
-    console.error(JSON.stringify({ event: "washmate_square_checkout_intent_failed", requestId, errorType: error instanceof Error ? error.name : "UnknownError" }));
+    console.error(JSON.stringify({ event: "washmate_square_checkout_intent_failed", requestId, errorType: error instanceof Error ? error.name : "UnknownError", errorMessage: error instanceof Error ? error.message.slice(0, 240) : "Non-Error exception" }));
     return fail("We could not prepare secure Square checkout. Please try again or contact WashMate.", 500);
   }
 }
