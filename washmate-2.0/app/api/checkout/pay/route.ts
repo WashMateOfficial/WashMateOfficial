@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     if (![totalCents, commissionCents, serviceSubtotalCents].every(Number.isSafeInteger) || totalCents < 1 || commissionCents < 0 || commissionCents > serviceSubtotalCents) {
       return fail("The saved order total or commission is invalid. No payment was taken.", 500);
     }
-    let expectedSplit;
+    let expectedSplit: ReturnType<typeof calculateCommissionSplit>;
     try {
       expectedSplit = calculateCommissionSplit(serviceSubtotalCents, Number(order.commission_rate_bps));
     } catch {
