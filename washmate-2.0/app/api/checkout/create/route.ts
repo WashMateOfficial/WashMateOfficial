@@ -30,6 +30,9 @@ export async function POST(request: Request) {
     if (host === "washmate-2-0-preview-tpt9.onrender.com" && environment !== "sandbox") {
       return fail("The WashMate preview accepts Sandbox payments only. No charge was started.", 503);
     }
+    if (environment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
+      return fail("Live Square checkout is disabled until tax setup and production acceptance testing are complete.", 503);
+    }
 
     const body = await request.json();
     const serviceType = String(body.serviceType ?? "");
