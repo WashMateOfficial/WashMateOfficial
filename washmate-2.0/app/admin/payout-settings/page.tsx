@@ -25,7 +25,7 @@ export default function PayoutSettingsPage() {
     try {
       const response = await fetch("/api/admin/payout-settings", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ commissionRateBps: Math.round(Number(rate) * 100) }),
+        body: JSON.stringify({ commissionRateBps: Number(rate) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save settings.");
