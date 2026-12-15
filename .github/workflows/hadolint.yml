@@ -23,6 +23,7 @@ permissions:
 jobs:
   hadolint:
     name: Run hadolint scanning
+    if: ${{ hashFiles('Dockerfile', '**/Dockerfile') != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read # for actions/checkout to fetch code
