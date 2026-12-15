@@ -7,6 +7,33 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
+    const { supabase, user } = await createRequestClient(request);
+    if (!user) return NextResponse.json({ error: "Please sign in to view this payment." }, { status: 401 });
+    const orderId = new URL(request.url).searchParams.get("order_id");
+    if (orderId) {
+      const { data: order, error: orderError } = await supabase.from("orders")
+        .select("id,order_number,status,total_cents,requested_pickup_window_start,requested_pickup_window_end")
+        .eq("id", orderId).eq("customer_id", user.id).maybeSingle();
+      if (orderError || !order) return NextResponse.json({ error: "This order could not be found." }, { status: 404 });
+      const admin = createAdminClient();
+      const [{ data: payment, error: paymentError }, { data: hold, error: holdError }] = await Promise.all([
+        admin.from("payments").select("status,square_payment_id,amount_cents").eq("order_id", orderId).eq("customer_id", user.id).maybeSingle(),
+        admin.from("pickup_window_holds").select("status").eq("order_id", orderId).eq("customer_id", user.id).maybeSingle(),
+      ]);
+      if (paymentError || holdError) throw paymentError ?? holdError;
+      return NextResponse.json({
+        paymentStatus: payment?.status === "succeeded" ? "paid" : payment?.status ?? "unknown",
+        orderStatus: order.status,
+        orderNumber: order.order_number,
+        pickupWindowStart: order.requested_pickup_window_start,
+        pickupWindowEnd: order.requested_pickup_window_end,
+        pickupWindowStatus: hold?.status ?? null,
+        totalCents: order.total_cents,
+        confirmed: payment?.status === "succeeded" && order.status === "placed" && hold?.status === "confirmed",
+        manualReview: false,
+      });
+    }
+
     const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
     const stripeMode = secretKey?.startsWith("sk_live_") ? "live" : secretKey?.startsWith("sk_test_") ? "test" : null;
     if (!secretKey || !stripeMode) return NextResponse.json({ error: "Payment status is not configured." }, { status: 503 });
