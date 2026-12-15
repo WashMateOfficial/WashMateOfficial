@@ -54,7 +54,7 @@ export default function CheckoutSuccessScreen() {
     };
     void verify();
     return () => { active = false; };
-  }, [sessionId]);
+  }, [sessionId, orderId]);
 
   const confirmed = status?.confirmed === true;
   return (
