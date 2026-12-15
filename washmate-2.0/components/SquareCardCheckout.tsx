@@ -25,7 +25,7 @@ declare global {
   }
 }
 
-export default function SquareCardCheckout({ intent, billing }: { intent: CheckoutIntent; billing: Billing }) {
+export default function SquareCardCheckout({ intent, billing, checkoutToken }: { intent: CheckoutIntent; billing: Billing; checkoutToken?: string }) {
   const cardRef = useRef<SquareCard | null>(null);
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -108,11 +108,12 @@ export default function SquareCardCheckout({ intent, billing }: { intent: Checko
           orderId: intent.orderId,
           sourceId: tokenResult.token,
           verificationToken: tokenResult.verificationToken,
+          checkoutToken,
         }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok && response.status !== 202) throw new Error(result.error || "Square could not process this payment.");
-      window.location.assign("/checkout/success?order_id=" + encodeURIComponent(intent.orderId));
+      window.location.assign("/checkout/success?order_id=" + encodeURIComponent(intent.orderId) + (checkoutToken ? "&checkout_token=" + encodeURIComponent(checkoutToken) : ""));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Payment could not be completed. Please try again.");
       setLoading(false);
