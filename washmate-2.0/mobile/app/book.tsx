@@ -114,7 +114,7 @@ export default function BookingScreen() {
       setError("Enter a complete pickup address with a Missouri or Kansas state code and 5-digit ZIP code.");
       return;
     }
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(pickupDate)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pickupDate)) {
       setError("Choose a pickup date in YYYY-MM-DD format.");
       return;
     }
