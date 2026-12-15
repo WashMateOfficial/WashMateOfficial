@@ -111,7 +111,7 @@ export async function POST(request: Request) {
           updated_at: new Date().toISOString(),
         }).eq("id", localPayment.id);
         await admin.from("refund_requests").update({
-          status: refundStatus === "COMPLETED" ? "completed" : "processing",
+          status: refundStatus === "COMPLETED" ? "succeeded" : "processing",
           square_refund_id: refundId,
           updated_at: new Date().toISOString(),
         }).eq("square_refund_id", refundId);
