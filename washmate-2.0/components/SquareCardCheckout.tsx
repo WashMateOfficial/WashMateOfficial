@@ -89,7 +89,7 @@ export default function SquareCardCheckout({ intent, billing }: { intent: Checko
           phone: billing.phone,
           addressLines: [billing.address, billing.unit].filter(Boolean),
           city: billing.city,
-          state: billing.state,
+          state: billing.state.trim().toUpperCase() === "MISSOURI" ? "MO" : billing.state.trim().toUpperCase() === "KANSAS" ? "KS" : billing.state.trim().toUpperCase(),
           postalCode: billing.zip,
           countryCode: "US",
         },
