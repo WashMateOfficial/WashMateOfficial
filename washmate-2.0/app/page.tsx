@@ -20,7 +20,7 @@ export default function Home() {
             <span className="service-detail" style={{ fontSize: 13, maxWidth: 340 }}>Create or access your customer account, save your details, get a laundry estimate, and arrange pickup.</span>
             <span className="service-bottom" style={{ width: "100%" }}><strong>Continue as a customer</strong><span className="circle-arrow">↗</span></span>
           </Link>
-          <Link className="service-card" href="/auth?mode=signup&next=%2Fwashers" style={{ minHeight: 260, padding: "clamp(24px, 4vw, 38px)", textDecoration: "none" }}>
+          <Link className="service-card" href="/jobs/washer" style={{ minHeight: 260, padding: "clamp(24px, 4vw, 38px)", textDecoration: "none" }}>
             <span className="service-icon" aria-hidden="true">✳</span>
             <span className="service-title" style={{ fontSize: 22 }}>Washer Portal</span>
             <span className="service-detail" style={{ fontSize: 13, maxWidth: 340 }}>Apply to join the WashMate washer network and access provider tools after approval.</span>
