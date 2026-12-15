@@ -30,7 +30,6 @@ permissions:
 jobs:
   PHPMD:
     name: Run PHPMD scanning
-    if: ${{ hashFiles('**/*.php') != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read # for checkout to fetch code
@@ -41,17 +40,30 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Detect PHP source
+        id: detect
+        shell: bash
+        run: |
+          if find . -type f -name '*.php' -not -path './.git/*' | grep -q .; then
+            echo "has_php=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_php=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup PHP
+        if: steps.detect.outputs.has_php == 'true'
         uses: shivammathur/setup-php@aa1fe473f9c687b6fb896056d771232c0bc41161
         with:
           coverage: none
           tools: phpmd
 
       - name: Run PHPMD
+        if: steps.detect.outputs.has_php == 'true'
         run: phpmd . sarif codesize --reportfile phpmd-results.sarif
         continue-on-error: true
 
       - name: Upload analysis results to GitHub
+        if: steps.detect.outputs.has_php == 'true' && hashFiles('phpmd-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: phpmd-results.sarif
