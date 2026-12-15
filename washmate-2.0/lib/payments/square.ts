@@ -61,7 +61,7 @@ export async function getSquareSellerAccessToken(providerId: string): Promise<{
 }> {
   const admin = createAdminClient();
   const { data: connection, error } = await admin.from("square_seller_connections")
-    .select("merchant_id,location_id,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,connection_status")
+    .select("merchant_id,location_id,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,connection_status,scopes")
     .eq("provider_id", providerId).maybeSingle();
   if (error || !connection || connection.connection_status !== "active") {
     throw new Error("This washer has not connected an active Square seller account.");
