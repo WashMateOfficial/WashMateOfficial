@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
+import SquareCardCheckout from "@/components/SquareCardCheckout";
+
+type SquareCheckoutIntent = { orderId: string; orderNumber: number; paymentId: string; amountCents: number; serviceSubtotalCents: number; commissionCents: number; washerShareCents: number; commissionRateBps: number; squareApplicationId: string; squareLocationId: string; squareEnvironment: "sandbox" | "production" };
+type CheckoutBilling = { firstName: string; lastName: string; email: string; phone: string; address: string; unit?: string; city: string; state: string; zip: string };
 
 const serviceOptions = [
   { value: "wash-fold", label: "Everyday wash & fold" },
@@ -28,11 +32,14 @@ export default function BookingPage() {
   const [includesComforter, setIncludesComforter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutIntent, setCheckoutIntent] = useState<SquareCheckoutIntent | null>(null);
+  const [checkoutBilling, setCheckoutBilling] = useState<CheckoutBilling | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
   const [pickupDate, setPickupDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
   const [pickupWindow, setPickupWindow] = useState("");
+  const [fulfillmentDelayAccepted, setFulfillmentDelayAccepted] = useState(false);
   const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; available: boolean }[]>([]);
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [windowsError, setWindowsError] = useState("");
@@ -106,6 +113,10 @@ export default function BookingPage() {
       setCheckoutError("Choose an available pickup date and two-hour window before continuing to secure checkout.");
       return;
     }
+    if (!fulfillmentDelayAccepted) {
+      setCheckoutError("Please confirm that you understand WashMate’s launch-period fulfillment notice before continuing.");
+      return;
+    }
     if (includesBedding || includesComforter) {
       setCheckoutError("Bedding, bulky items, and comforters need a custom quote. Please contact WashMate before booking.");
       return;
@@ -125,6 +136,7 @@ export default function BookingPage() {
           bagFill,
           pickupDate,
           pickupWindowStart: pickupWindow,
+          fulfillmentDelayAccepted,
           contact: {
             firstName: data.get("firstName"),
             lastName: data.get("lastName"),
@@ -146,7 +158,7 @@ export default function BookingPage() {
         }),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.url) {
+      if (!response.ok || !result.orderId) {
         const failureCode = response.status === 401 ? "authentication_required"
           : response.status === 503 ? "checkout_configuration_or_service_unavailable"
           : response.status === 400 ? "booking_validation_failed"
@@ -160,9 +172,20 @@ export default function BookingPage() {
         setCheckoutError("Sign in or create a WashMate customer account to continue. Your booking details will remain on this page.");
         return;
       }
-      if (!response.ok || !result.url) throw new Error(result.error || "Secure checkout could not be started.");
-      trackAnalyticsEvent("checkout_started", { service_type: service, order_number: result.orderNumber });
-      window.location.assign(result.url);
+      if (!response.ok || !result.orderId) throw new Error(result.error || "Secure checkout could not be started.");
+      trackAnalyticsEvent("checkout_started", { service_type: service, order_number: result.orderNumber, payment_provider: "square" });
+      setCheckoutBilling({
+        firstName: String(data.get("firstName") ?? ""),
+        lastName: String(data.get("lastName") ?? ""),
+        email: String(data.get("email") ?? ""),
+        phone: String(data.get("phone") ?? ""),
+        address: String(data.get("address") ?? ""),
+        unit: String(data.get("unit") ?? ""),
+        city: String(data.get("city") ?? ""),
+        state: String(data.get("state") ?? ""),
+        zip: String(data.get("zip") ?? ""),
+      });
+      setCheckoutIntent(result as SquareCheckoutIntent);
     } catch (error) {
       if (!failureTracked) trackAnalyticsEvent("checkout_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
       setCheckoutError(error instanceof Error ? error.message : "We could not start checkout. Please try again.");
@@ -186,7 +209,7 @@ export default function BookingPage() {
       </section>
 
       <section className="booking-form-wrap wrap">
-        <form className="customer-form" onSubmit={handleSubmit}>
+        <form className="customer-form" style={checkoutIntent ? { display: "none" } : undefined} onSubmit={handleSubmit}>
           <section className="form-section">
             <div className="form-section-heading"><span>01</span><div><h2>Your contact details</h2><p>How can your laundry pro reach you?</p></div></div>
             <div className="form-grid">
@@ -234,6 +257,16 @@ export default function BookingPage() {
                 </div>
               )}
             </div>
+            <div style={{ marginTop: 16, padding: 16, border: "1px solid #d8c69b", borderRadius: 12, background: "#fffaf0" }}>
+              <span className="mini-label">WASHMATE LAUNCH-PERIOD SCHEDULING NOTICE</span>
+              <p style={{ margin: "8px 0", color: "#594a2d", lineHeight: 1.6, fontSize: 13 }}>
+                WashMate is a new service and is still onboarding and training local washers. During this launch period, your first order may take longer than usual if washer availability is limited. We will keep you informed if fulfillment is delayed. Orders will be completed within a maximum of 14 calendar days after the scheduled pickup date. If WashMate cannot complete your order within that period, you may cancel the uncompleted service and request a refund for the unfulfilled portion.
+              </p>
+              <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 12, color: "#3f5948", fontSize: 13, lineHeight: 1.5 }}>
+                <input type="checkbox" checked={fulfillmentDelayAccepted} onChange={(event) => setFulfillmentDelayAccepted(event.target.checked)} required style={{ marginTop: 3 }} />
+                <span><strong>I understand and agree to continue.</strong> I acknowledge the possible launch-period delay and the 14-calendar-day maximum completion period.</span>
+              </label>
+            </div>
             <div className="form-field">
               <span>WHAT KIND OF LAUNDRY DO YOU HAVE? *</span>
               <div className="service-choice-grid">
@@ -274,25 +307,27 @@ export default function BookingPage() {
               <label className="equipment-check"><input type="checkbox" checked={includesComforter} onChange={(event) => setIncludesComforter(event.target.checked)} /><span><strong>This load includes one or more comforters</strong><small>We’ll require a washer that has specifically listed comforter capability.</small></span></label>
             </div>
             <label className="form-field"><span>ANYTHING ELSE WE SHOULD KNOW?</span><textarea name="laundryNotes" rows={3} placeholder="For example: two comforters, king-size bedding, stain treatment, fragrance preferences…" /></label>
-            <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The pickup and delivery fee is currently $7.99. Stripe shows the estimated checkout total and any applicable tax before you pay. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount.</p></div>
+            <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The pickup and delivery fee is currently $7.99. Checkout shows the estimated total and any applicable tax before you pay. WashMate’s platform commission is deducted from the washer’s settlement; it is not an added customer fee. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount.</p></div>
           </section>}
 
-          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "You’ll review the amount and pay securely through Stripe. Your order is confirmed only after payment verification."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Opening secure checkout…" : step === 1 ? "Continue to price estimate" : "Continue to secure checkout"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Checkout didn’t open.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try secure checkout again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. You have not been charged unless Stripe displayed and completed a payment.</p></div>}
+          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "You’ll pay securely through Square after a washer is assigned. Your order is confirmed only after payment verification."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Preparing secure checkout…" : step === 1 ? "Continue to price estimate" : "Continue to secure checkout"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Checkout didn’t open.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try secure checkout again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. You have not been charged unless Square displayed and completed a payment.</p></div>}
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
+
+        {checkoutIntent && checkoutBilling && <SquareCardCheckout intent={checkoutIntent} billing={checkoutBilling} />}
 
         <aside className="booking-summary">
           <span className="mini-label">YOUR REQUEST SO FAR</span>
           <h3>A little more room<br />in your day.</h3>
           <div className="summary-line"><span>Service</span><strong>{selectedService}</strong></div>
           <div className="summary-line"><span>Estimated bags</span><strong>{bagCount} × 13-gallon</strong></div><div className="summary-line"><span>Estimated dry weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div className="summary-line"><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div className="summary-line"><span>Estimated distance fee</span><strong>{step === 2 ? `From ${estimatedDistanceFee.toFixed(2)}` : "Calculated in estimate"}</strong></div><div className="summary-line"><span>Estimated total</span><strong>{step === 2 && estimatedTotal !== null ? `${estimatedTotal.toFixed(2)}+` : "Shown next"}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
-          <div className="summary-foot">Standard wash & fold uses $1.89/lb with a $25 minimum plus the current $7.99 pickup and delivery fee. Stripe displays the estimated checkout total and any applicable tax before payment. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount. Bedding, bulky, and special-care services require a custom laundry quote.</div>
+          <div className="summary-foot">Standard wash & fold uses $1.89/lb with a $25 minimum plus the current $7.99 pickup and delivery fee. WashMate’s platform commission is deducted from the washer’s service settlement; it is not added as a separate customer surcharge. Checkout shows any applicable tax before payment. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount. Bedding, bulky, and special-care services require a custom laundry quote.</div>
           <div className="summary-art">✳</div>
         </aside>
       </section>
 
       {submitted && <div className="review-overlay" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated bag count</span><strong>{bagCount} × 13-gallon</strong></div><div><span>Estimated weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div><span>Starting distance fee</span><strong>${estimatedDistanceFee.toFixed(2)}</strong></div><div><span>Estimated total</span><strong>{estimatedTotal === null ? "Custom quote + distance fee" : `${estimatedTotal.toFixed(2)}+`}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is an estimate, not a submitted order. Laundry weight is confirmed at pickup. The $7.99 distance fee is charged as the starting estimate. Any later price adjustment requires your approval. Payment is collected by Stripe; the order is confirmed after Stripe verifies payment.</p><p style={{ margin: "14px 0", color: "#53675a", fontSize: 13, lineHeight: 1.55 }}>You can view and adjust this estimate without an account. A WashMate account will be required before you submit an actual order.</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}><Link className="button button-dark" href="/auth?next=%2Fbook">Sign in to continue <span>→</span></Link><button className="button button-light" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div></div>
+        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated bag count</span><strong>{bagCount} × 13-gallon</strong></div><div><span>Estimated weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div><span>Starting distance fee</span><strong>${estimatedDistanceFee.toFixed(2)}</strong></div><div><span>Estimated total</span><strong>{estimatedTotal === null ? "Custom quote + distance fee" : `${estimatedTotal.toFixed(2)}+`}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is an estimate, not a submitted order. Laundry weight is confirmed at pickup. The $7.99 distance fee is included in the checkout estimate. WashMate’s commission is not an added customer fee. Any later price adjustment requires your approval. Payment is collected by Square; the order is confirmed after Square verifies payment.</p><p style={{ margin: "14px 0", color: "#53675a", fontSize: 13, lineHeight: 1.55 }}>You can view and adjust this estimate without an account. A WashMate account will be required before you submit an actual order.</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}><Link className="button button-dark" href="/auth?next=%2Fbook">Sign in to continue <span>→</span></Link><button className="button button-light" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div></div>
       </div>}
     </main>
   );
