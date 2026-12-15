@@ -51,6 +51,11 @@ export async function POST(request: Request) {
       const { data: localPayment, error: lookupError } = await admin.from("payments")
         .select("id,order_id,amount_cents,provider_id").eq("id", referenceId).maybeSingle();
       if (lookupError || !localPayment) return NextResponse.json({ error: "Payment record not found; retry required." }, { status: 500 });
+      const { data: sellerConnection, error: sellerError } = await admin.from("square_seller_connections")
+        .select("merchant_id").eq("provider_id", localPayment.provider_id).maybeSingle();
+      if (sellerError || !sellerConnection || sellerConnection.merchant_id !== event.merchant_id) {
+        return NextResponse.json({ error: "Square seller does not match the assigned washer." }, { status: 403 });
+      }
 
       if (status === "COMPLETED") {
         const processingFeeCents = Array.isArray(payment?.processing_fee)
@@ -91,8 +96,13 @@ export async function POST(request: Request) {
       const refundStatus = String(refund?.status ?? "");
       if (squarePaymentId && refundId) {
         const { data: localPayment } = await admin.from("payments")
-          .select("id,order_id,amount_cents").eq("square_payment_id", squarePaymentId).maybeSingle();
+          .select("id,order_id,amount_cents,provider_id").eq("square_payment_id", squarePaymentId).maybeSingle();
         if (!localPayment) return NextResponse.json({ error: "Refund payment not found; retry required." }, { status: 500 });
+        const { data: refundSeller } = await admin.from("square_seller_connections")
+          .select("merchant_id").eq("provider_id", localPayment.provider_id).maybeSingle();
+        if (!refundSeller || refundSeller.merchant_id !== event.merchant_id) {
+          return NextResponse.json({ error: "Refund seller does not match the original payment." }, { status: 403 });
+        }
         const refundedAmount = Number((refund?.amount_money as { amount?: number } | undefined)?.amount ?? 0);
         const appFeeRefunded = Number((refund?.app_fee_money as { amount?: number } | undefined)?.amount ?? 0);
         const { data: pendingRequests } = await admin.from("refund_requests")
@@ -149,8 +159,13 @@ export async function POST(request: Request) {
       const squarePaymentId = String(dispute?.payment_id ?? "");
       if (disputeId && squarePaymentId) {
         const { data: localPayment } = await admin.from("payments")
-          .select("id,order_id").eq("square_payment_id", squarePaymentId).maybeSingle();
+          .select("id,order_id,provider_id").eq("square_payment_id", squarePaymentId).maybeSingle();
         if (!localPayment) return NextResponse.json({ error: "Dispute payment not found; retry required." }, { status: 500 });
+        const { data: disputeSeller } = await admin.from("square_seller_connections")
+          .select("merchant_id").eq("provider_id", localPayment.provider_id).maybeSingle();
+        if (!disputeSeller || disputeSeller.merchant_id !== event.merchant_id) {
+          return NextResponse.json({ error: "Dispute seller does not match the original payment." }, { status: 403 });
+        }
         const { error: disputeError } = await admin.from("square_disputes").upsert({
           dispute_id: disputeId,
           payment_id: localPayment.id,
