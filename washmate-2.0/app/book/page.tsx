@@ -129,7 +129,7 @@ export default function BookingPage() {
     }
     setCheckoutError("");
     if (!authorized) {
-      setCheckoutError("Please review the order details and authorize the displayed estimate before continuing.");
+      setCheckoutError("Please review the estimate and accept the launch-period fulfillment terms before continuing.");
       return;
     }
     setNeedsSignIn(false);
@@ -187,6 +187,7 @@ export default function BookingPage() {
           },
           pickupNotes: data.get("pickupNotes"),
           laundryNotes: data.get("laundryNotes"),
+          fulfillmentTermsAccepted: authorized,
           includesBedding,
           includesComforter,
         }),
@@ -312,12 +313,16 @@ export default function BookingPage() {
               <p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>This is an estimate based on the load details provided. Any additional amount due to a verified weight or service adjustment will be presented for your approval before it is charged.</p>
             </div>
             <div style={{ marginTop: 18, padding: 20, borderRadius: 14, border: "1px solid #d9e3d9", background: "#fff" }}>
-              <h3 style={{ margin: "0 0 8px" }}>Your 7-day pickup scheduling window</h3>
-              <p style={{ margin: 0, color: "#53675a", fontSize: 14, lineHeight: 1.7 }}>After your payment is verified, you must schedule your pickup for a date within the next 7 days. You’ll choose an available preferred pickup window and a different backup window for that date. All pickup times are shown in Central Time. A pickup is not scheduled until you complete that step and receive confirmation.</p>
+              <h3 style={{ margin: "0 0 8px" }}>Pickup scheduling and launch-period timing</h3>
+              <p style={{ margin: 0, color: "#53675a", fontSize: 14, lineHeight: 1.7 }}>After payment is verified, schedule your pickup for a date within the next 7 days. You’ll choose an available preferred pickup window and a different backup window for that date. All pickup times are shown in Central Time. This 7-day period is a pickup-scheduling window, not a 7-day payment delay or automatic order cancellation.</p>
+              <div style={{ marginTop: 14, padding: 16, borderRadius: 12, border: "1px solid #d8c69b", background: "#fffaf0" }}>
+                <span className="mini-label">NEW SERVICE NOTICE</span>
+                <p style={{ margin: "8px 0 0", color: "#594a2d", fontSize: 13, lineHeight: 1.65 }}>WashMate is a new service and is still recruiting and training local washers. If washer availability is limited, your first order may take longer than usual. WashMate will complete each paid order within a maximum of 14 calendar days after payment confirmation. We’ll contact you if a fulfillment issue arises.</p>
+              </div>
             </div>
             <label className="equipment-check" style={{ marginTop: 18, alignItems: "flex-start" }}>
               <input type="checkbox" checked={authorized} onChange={(event) => setAuthorized(event.target.checked)} />
-              <span><strong>I have reviewed and authorize this order.</strong><small>I authorize WashMate to submit this order for secure payment of the displayed estimated total and any applicable tax. I understand pickup must be scheduled within 7 days after payment verification, and that any later price adjustment requires my separate approval.</small></span>
+              <span><strong>I understand and agree to continue.</strong><small>I authorize secure payment of the displayed estimated total and any applicable tax. I understand WashMate is a new service, first orders may take longer if washer availability is limited, pickup must be scheduled within 7 days after payment verification, and each paid order will be completed within a maximum of 14 calendar days after payment confirmation. Any later price adjustment requires my separate approval.</small></span>
             </label>
           </section>}
 
