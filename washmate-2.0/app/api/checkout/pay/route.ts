@@ -21,6 +21,10 @@ export async function POST(request: Request) {
   let checkoutTokenHash: string | null = null;
   let checkoutSessionConsumed = false;
   try {
+    const environment = process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox";
+    const host = new URL(request.url).hostname;
+    if (host === "washmate-2-0-preview-tpt9.onrender.com" && environment !== "sandbox") return fail("The WashMate preview accepts Sandbox payments only.", 503);
+    if (environment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") return fail("Live Square payments are disabled until tax setup and production acceptance testing are complete.", 503);
     const { user } = await createRequestClient(request);
     const body = await request.json();
     const orderId = String(body.orderId ?? "");
