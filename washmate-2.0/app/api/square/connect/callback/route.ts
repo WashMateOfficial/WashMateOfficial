@@ -1,0 +1,87 @@
+import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { encryptSquareSecret, squareApiBase, squareRequest } from "@/lib/payments/square";
+
+export const runtime = "nodejs";
+
+type TokenResponse = {
+  access_token: string;
+  refresh_token: string;
+  expires_at: string;
+  merchant_id?: string;
+  scopes?: string[];
+};
+type MerchantResponse = { merchant?: Array<{ id: string }> };
+type LocationsResponse = { locations?: Array<{ id: string; status?: string; main?: boolean }> };
+
+export async function GET(request: Request) {
+  const base = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+  const fail = (reason: string) => NextResponse.redirect(new URL(`/washer/payouts?connection=${reason}`, base));
+  try {
+    const url = new URL(request.url);
+    if (url.searchParams.get("error")) return fail("cancelled");
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state");
+    if (!code || !state) return fail("invalid");
+    const admin = createAdminClient();
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    const { data: stateRow, error: stateError } = await admin.from("square_oauth_states")
+      .select("provider_id,expires_at,used_at").eq("state_hash", stateHash).maybeSingle();
+    if (stateError || !stateRow || stateRow.used_at || new Date(stateRow.expires_at).getTime() <= Date.now()) return fail("expired");
+    const { data: consumed, error: consumeError } = await admin.from("square_oauth_states")
+      .update({ used_at: new Date().toISOString() }).eq("state_hash", stateHash).is("used_at", null)
+      .select("provider_id").maybeSingle();
+    if (consumeError || !consumed) return fail("replayed");
+
+    const clientId = process.env.SQUARE_APPLICATION_ID;
+    const clientSecret = process.env.SQUARE_APPLICATION_SECRET;
+    const redirectUri = process.env.SQUARE_OAUTH_REDIRECT_URL;
+    if (!clientId || !clientSecret || !redirectUri) return fail("configuration");
+    const tokenResponse = await fetch(`${squareApiBase()}/oauth2/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, grant_type: "authorization_code", redirect_uri: redirectUri }),
+      cache: "no-store",
+    });
+    const token = await tokenResponse.json() as TokenResponse & { errors?: unknown[] };
+    if (!tokenResponse.ok || !token.access_token || !token.refresh_token || !token.expires_at) return fail("token_exchange_failed");
+
+    const scopes = token.scopes ?? [];
+    const required = ["PAYMENTS_READ", "PAYMENTS_WRITE", "PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS"];
+    if (!required.every((scope) => scopes.includes(scope))) {
+      await fetch(`${squareApiBase()}/oauth2/revoke`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Client ${clientSecret}` },
+        body: JSON.stringify({ client_id: clientId, access_token: token.access_token }),
+      }).catch(() => undefined);
+      return fail("missing_permissions");
+    }
+    const merchantResult = token.merchant_id
+      ? { merchant: [{ id: token.merchant_id }] }
+      : await squareRequest<MerchantResponse>("/v2/merchants", token.access_token);
+    const merchantId = merchantResult.merchant?.[0]?.id;
+    if (!merchantId) return fail("merchant_lookup_failed");
+    const locationResult = await squareRequest<LocationsResponse>("/v2/locations", token.access_token);
+    const location = locationResult.locations?.find((item) => item.status === "ACTIVE" && item.main)
+      ?? locationResult.locations?.find((item) => item.status === "ACTIVE");
+    if (!location?.id) return fail("location_required");
+
+    const { error: saveError } = await admin.from("square_seller_connections").upsert({
+      provider_id: consumed.provider_id,
+      merchant_id: merchantId,
+      location_id: location.id,
+      access_token_ciphertext: encryptSquareSecret(token.access_token),
+      refresh_token_ciphertext: encryptSquareSecret(token.refresh_token),
+      token_expires_at: token.expires_at,
+      scopes,
+      connection_status: "active",
+      connected_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "provider_id" });
+    if (saveError) return fail("save_failed");
+    return NextResponse.redirect(new URL("/washer/payouts?connection=connected", base));
+  } catch {
+    return fail("unexpected_error");
+  }
+}
