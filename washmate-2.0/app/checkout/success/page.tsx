@@ -14,6 +14,7 @@ export default function CheckoutSuccessPage() {
     const params = new URLSearchParams(window.location.search);
     const sessionId = params.get("session_id");
     const orderId = params.get("order_id");
+    const checkoutToken = params.get("checkout_token");
     if (params.get("platform") === "mobile" && (sessionId || orderId)) {
       const key = orderId ? "order_id=" + encodeURIComponent(orderId) : "session_id=" + encodeURIComponent(sessionId ?? "");
       setMobileReturnUrl("washmate://checkout/success?" + key);
@@ -25,7 +26,7 @@ export default function CheckoutSuccessPage() {
       let lastError = "";
       for (let attempt = 0; attempt < 8 && active; attempt += 1) {
         try {
-          const statusUrl = orderId ? `/api/checkout/status?order_id=${encodeURIComponent(orderId)}` : `/api/checkout/status?session_id=${encodeURIComponent(sessionId ?? "")}`;
+          const statusUrl = orderId ? `/api/checkout/status?order_id=${encodeURIComponent(orderId)}${checkoutToken ? "&checkout_token=" + encodeURIComponent(checkoutToken) : ""}` : `/api/checkout/status?session_id=${encodeURIComponent(sessionId ?? "")}`;
           const response = await fetch(statusUrl, { cache: "no-store" });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Payment status is unavailable.");
