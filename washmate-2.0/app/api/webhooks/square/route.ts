@@ -132,11 +132,15 @@ export async function POST(request: Request) {
         const { data: completedRefunds } = await admin.from("square_refunds")
           .select("amount_cents").eq("payment_id", localPayment.id).eq("status", "COMPLETED");
         const totalRefunded = (completedRefunds ?? []).reduce((sum, item) => sum + Number(item.amount_cents), 0);
-        if (totalRefunded >= Number(localPayment.amount_cents)) {
-          await Promise.all([
-            admin.from("payments").update({ status: "refunded", updated_at: new Date().toISOString() }).eq("id", localPayment.id),
-            admin.from("orders").update({ status: "refunded", updated_at: new Date().toISOString() }).eq("id", localPayment.order_id),
-          ]);
+        if (totalRefunded > 0) {
+          const fullyRefunded = totalRefunded >= Number(localPayment.amount_cents);
+          await admin.from("payments").update({
+            status: fullyRefunded ? "refunded" : "partially_refunded",
+            updated_at: new Date().toISOString(),
+          }).eq("id", localPayment.id);
+          if (fullyRefunded) {
+            await admin.from("orders").update({ status: "refunded", updated_at: new Date().toISOString() }).eq("id", localPayment.order_id);
+          }
         }
       }
     } else if (event.type.startsWith("dispute.")) {
