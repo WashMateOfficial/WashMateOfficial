@@ -83,6 +83,8 @@ The preview requires real Square Sandbox application credentials and at least on
 
 ## Production blockers
 
+- The Expo mobile source has been updated to use the secure Square checkout handoff and collect pickup scheduling, but a native EAS build has not been run. The mobile app configuration does not yet identify the intended EAS project; link it to the correct WashMate Expo project before submitting or distributing a new iOS/Android build.
+
 - The order creation database function currently marks tax treatment as `tax_configuration_pending_review` and stores zero tax. The Square implementation does not yet calculate or collect applicable sales tax. Do not enable live checkout until WashMate's service tax treatment and location-specific tax configuration have been reviewed and implemented.
 - The preview still needs the Square Developer application ID and secret, plus the webhook signing key from the Square Developer Dashboard. The OAuth callback and webhook URLs are prefilled in the preview environment; register those exact URLs in the Square application.
 - A full Sandbox payment test still requires at least one real Sandbox washer account connected through OAuth, approved and online in WashMate, and an end-to-end order/refund test.
