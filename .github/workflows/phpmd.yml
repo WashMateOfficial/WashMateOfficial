@@ -30,6 +30,7 @@ permissions:
 jobs:
   PHPMD:
     name: Run PHPMD scanning
+    if: ${{ hashFiles('**/*.php') != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read # for checkout to fetch code
