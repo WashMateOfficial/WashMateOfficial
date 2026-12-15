@@ -25,6 +25,7 @@ permissions:
 jobs:
   clj-holmes:
     name: Run clj-watson scanning
+    if: ${{ hashFiles('deps.edn') != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
