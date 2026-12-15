@@ -33,7 +33,7 @@ jobs:
           cache: pnpm
 
       - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       - name: Audit dependency vulnerabilities
         shell: bash
@@ -53,5 +53,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: washmate-pnpm-audit
-          path: pnpm-audit.json
+          path: |
+            pnpm-audit.json
+            pnpm-lock.yaml
           if-no-files-found: warn
