@@ -68,7 +68,8 @@ export default function SquareCardCheckout({ intent, billing }: { intent: Checko
 
     return () => {
       active = false;
-      cardRef.current?.destroy?.().catch(() => undefined);
+      const currentCard = cardRef.current;
+      if (currentCard?.destroy) void currentCard.destroy().catch(() => undefined);
       cardRef.current = null;
     };
   }, [intent.squareApplicationId, intent.squareLocationId, intent.squareEnvironment]);
@@ -122,7 +123,7 @@ export default function SquareCardCheckout({ intent, billing }: { intent: Checko
     <section style={{ marginTop: 24, padding: 22, border: "1px solid #cbdccf", borderRadius: 16, background: "#fff" }}>
       <span className="mini-label">SECURE SQUARE CHECKOUT</span>
       <h2 style={{ margin: "8px 0" }}>Complete your payment</h2>
-      <p style={{ color: "#637168", fontSize: 13 }}>Order #{intent.orderNumber} · Total $ + (intent.amountCents / 100).toFixed(2) + " USD"</p>
+      <p style={{ color: "#637168", fontSize: 13 }}>{"Order #" + intent.orderNumber + " · Total $" + (intent.amountCents / 100).toFixed(2) + " USD"}</p>
       <div id="washmate-square-card" style={{ minHeight: 90, margin: "18px 0" }} />
       {!ready && !error && <p role="status" style={{ color: "#637168", fontSize: 13 }}>Loading secure card form…</p>}
       {error && <p role="alert" style={{ color: "#8f3028", fontSize: 13 }}>{error}</p>}
