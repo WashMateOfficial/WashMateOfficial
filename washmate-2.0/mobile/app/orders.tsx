@@ -71,7 +71,7 @@ export default function OrdersScreen() {
       ) : orders.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>No orders yet</Text>
-          <Text style={styles.body}>When you complete a WashMate checkout, your order will appear here after Stripe confirms payment.</Text>
+          <Text style={styles.body}>When you complete a WashMate checkout, your order will appear here after Square confirms payment.</Text>
           <Link href="/book" asChild><Pressable style={styles.button}><Text style={styles.buttonText}>Start a booking</Text></Pressable></Link>
         </View>
       ) : (
