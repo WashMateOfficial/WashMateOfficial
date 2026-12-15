@@ -93,6 +93,7 @@ export async function POST(request: Request) {
     stage = "booking_validation";
     const admin = createAdminClient();
     const body = await request.json();
+    if (body.fulfillmentTermsAccepted !== true) return fail("Please acknowledge WashMate’s launch-period fulfillment notice before checkout.");
     const serviceType = String(body.serviceType ?? "");
     const bagCount = Number(body.bagCount);
     const bagFill = String(body.bagFill ?? "");
@@ -180,7 +181,7 @@ export async function POST(request: Request) {
       p_pickup_address: pickup, p_estimated_latitude: validCoordinates ? lat : null,
       p_estimated_longitude: validCoordinates ? lon : null,
       p_pickup_notes: String(body.pickupNotes ?? "").slice(0, 2000),
-      p_laundry_notes: String(body.laundryNotes ?? "").slice(0, 2000),
+      p_laundry_notes: [String(body.laundryNotes ?? "").slice(0, 1600), "Customer accepted WashMate launch-period fulfillment terms: 14-calendar-day maximum completion period from payment confirmation."].filter(Boolean).join("\n\n"),
       p_includes_bedding: Boolean(body.includesBedding), p_includes_comforter: Boolean(body.includesComforter),
     });
     if (orderError || !orderRows?.length) return fail(orderError?.message ?? "We could not create your order. Please review your details.", 400);
