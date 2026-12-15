@@ -33,6 +33,7 @@ export default function BookingPage() {
   const [step, setStep] = useState(1);
   const [pickupDate, setPickupDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
   const [pickupWindow, setPickupWindow] = useState("");
+  const [fulfillmentDelayAccepted, setFulfillmentDelayAccepted] = useState(false);
   const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; available: boolean }[]>([]);
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [windowsError, setWindowsError] = useState("");
@@ -107,6 +108,10 @@ export default function BookingPage() {
       setCheckoutError("Choose an available pickup date and two-hour window before continuing to secure checkout.");
       return;
     }
+    if (!fulfillmentDelayAccepted) {
+      setCheckoutError("Please confirm that you understand WashMate’s launch-period fulfillment notice before continuing.");
+      return;
+    }
     if (includesBedding || includesComforter) {
       setCheckoutError("Bedding, bulky items, and comforters need a custom quote. Please contact WashMate before booking.");
       return;
@@ -126,6 +131,7 @@ export default function BookingPage() {
           bagFill,
           pickupDate,
           pickupWindowStart: pickupWindow,
+          fulfillmentDelayAccepted,
           contact: {
             firstName: data.get("firstName"),
             lastName: data.get("lastName"),
@@ -234,6 +240,16 @@ export default function BookingPage() {
                   })}
                 </div>
               )}
+            </div>
+            <div style={{ marginTop: 16, padding: 16, border: "1px solid #d8c69b", borderRadius: 12, background: "#fffaf0" }}>
+              <span className="mini-label">WASHMATE LAUNCH-PERIOD SCHEDULING NOTICE</span>
+              <p style={{ margin: "8px 0", color: "#594a2d", lineHeight: 1.6, fontSize: 13 }}>
+                WashMate is a new service and is still onboarding and training local washers. During this launch period, your first order may take longer than usual if washer availability is limited. We will keep you informed if fulfillment is delayed. Orders will be completed within a maximum of 14 calendar days after the scheduled pickup date. If WashMate cannot complete your order within that period, you may cancel the uncompleted service and request a refund for the unfulfilled portion.
+              </p>
+              <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 12, color: "#3f5948", fontSize: 13, lineHeight: 1.5 }}>
+                <input type="checkbox" checked={fulfillmentDelayAccepted} onChange={(event) => setFulfillmentDelayAccepted(event.target.checked)} required style={{ marginTop: 3 }} />
+                <span><strong>I understand and agree to continue.</strong> I acknowledge the possible launch-period delay and the 14-calendar-day maximum completion period.</span>
+              </label>
             </div>
             <div className="form-field">
               <span>WHAT KIND OF LAUNDRY DO YOU HAVE? *</span>
