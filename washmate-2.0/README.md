@@ -78,7 +78,7 @@ The web application build is validated by the `WashMate web validation` GitHub A
 - Refund requests are processed by an admin through the connected seller account. Square refund and dispute events are recorded for reconciliation.
 - Seller proceeds settle to the washer's Square account according to Square's payout schedule. WashMate does not promise instant bank payouts.
 
-The preview requires real Square Sandbox application credentials and at least one Sandbox seller account that has completed OAuth, is approved and online in WashMate, and has an active service location. If no eligible seller exists for a pickup, checkout fails closed and no customer payment is taken. No production credentials, production database migrations, live payment routing, or deployment are included in this development work.
+The preview requires real Square Sandbox application credentials and at least one Sandbox seller account that has completed OAuth, is approved and online in WashMate, and has an active service location. Live checkout is guarded by `SQUARE_LIVE_CHECKOUT_ENABLED=false` and must remain disabled until tax configuration and production acceptance testing are complete. If no eligible seller exists for a pickup, checkout fails closed and no customer payment is taken. No production credentials, production database migrations, live payment routing, or deployment are included in this development work.
 
 
 ## Production blockers
