@@ -144,7 +144,7 @@ export default function BookingScreen() {
       if (response.status === 401) throw new Error("Your sign-in session expired. Open Account, sign in again, and retry.");
       if (!response.ok || typeof result.url !== "string") throw new Error(result.error || "Secure checkout could not be started.");
       const checkoutUrl = new URL(result.url);
-      if (checkoutUrl.protocol !== "https:" || !(checkoutUrl.hostname === "square.link" || checkoutUrl.hostname.endsWith(".square.link") || checkoutUrl.hostname.endsWith(".squareup.com"))) throw new Error("WashMate received an unexpected checkout address. Please contact support.");
+      if (checkoutUrl.protocol !== "https:" || !(checkoutUrl.hostname === new URL(API_BASE_URL).hostname || checkoutUrl.hostname === "square.link" || checkoutUrl.hostname.endsWith(".square.link") || checkoutUrl.hostname.endsWith(".squareup.com"))) throw new Error("WashMate received an unexpected checkout address. Please contact support.");
       await Linking.openURL(result.url);
       setMessage("Secure Square checkout opened. Complete payment there; your order will appear after WashMate verifies payment.");
     } catch (caught) {
