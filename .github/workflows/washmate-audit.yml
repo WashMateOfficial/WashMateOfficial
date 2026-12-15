@@ -1,0 +1,54 @@
+name: WashMate dependency audit and build verification
+
+on:
+  push:
+    branches:
+      - chore/washmate-audit-20261214
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit dependency vulnerabilities
+        id: audit
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --json > pnpm-audit.json
+          audit_status=$?
+          echo "audit_exit_code=$audit_status" >> "$GITHUB_OUTPUT"
+          cat pnpm-audit.json
+          exit 0
+
+      - name: Typecheck and build all workspaces
+        run: pnpm run build
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: washmate-pnpm-audit
+          path: pnpm-audit.json
+          if-no-files-found: warn
