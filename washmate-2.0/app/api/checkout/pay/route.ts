@@ -110,7 +110,7 @@ export async function POST(request: Request) {
           source_id: sourceId,
           idempotency_key: "wm-" + payment.id,
           amount_money: { amount: totalCents, currency: "USD" },
-          app_fee_money: { amount: commissionCents, currency: "USD" },
+          ...(commissionCents > 0 ? { app_fee_money: { amount: commissionCents, currency: "USD" } } : {}),
           location_id: seller.locationId,
           reference_id: payment.id,
           buyer_email_address: user?.email ?? undefined,
