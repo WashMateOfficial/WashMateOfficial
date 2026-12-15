@@ -47,7 +47,7 @@ export default function WasherJobListingPage() {
             <article><b>01</b><div><h3>Washer and dryer access</h3><p>Reliable access to equipment you can use to complete customer laundry orders.</p></div></article>
             <article><b>02</b><div><h3>Transportation</h3><p>A reliable vehicle and ability to pick up and return orders in your approved service area.</p></div></article>
             <article><b>03</b><div><h3>Phone and supplies</h3><p>A smartphone with internet access, detergent and basic laundry supplies.</p></div></article>
-            <article><b>04</b><div><h3>Dependability and screening</h3><p>Clear communication, careful handling of customer items, and completion of WashMate's provider review. Any required background screening will have separate disclosures and authorization.</p></div></article>
+            <article><b>04</b><div><h3>Dependability and screening</h3><p>Clear communication, careful handling of customer items, and completion of WashMate&apos;s provider review. Any required background screening will have separate disclosures and authorization.</p></div></article>
           </div>
         </div>
       </section>
