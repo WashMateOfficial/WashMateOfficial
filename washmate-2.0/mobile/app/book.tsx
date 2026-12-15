@@ -7,6 +7,11 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-2-0-preview-tpt9.onrender.com").replace(/\/+$/, "");
 const WEIGHT_PER_BAG: Record<string, number> = { light: 11, typical: 13.5, heavy: 15.5 };
+function getTomorrowLocalDate() {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
 
 function Field(props: {
   label: string;
@@ -49,6 +54,9 @@ export default function BookingScreen() {
   const [state, setState] = useState("MO");
   const [zip, setZip] = useState("");
   const [pickupNotes, setPickupNotes] = useState("");
+  const [pickupDate, setPickupDate] = useState(getTomorrowLocalDate);
+  const [pickupWindowStart, setPickupWindowStart] = useState("08:00");
+  const [fulfillmentDelayAccepted, setFulfillmentDelayAccepted] = useState(false);
   const [laundryNotes, setLaundryNotes] = useState("");
   const [includesBedding, setIncludesBedding] = useState(false);
   const [includesComforter, setIncludesComforter] = useState(false);
@@ -106,6 +114,23 @@ export default function BookingScreen() {
       setError("Enter a complete pickup address with a Missouri or Kansas state code and 5-digit ZIP code.");
       return;
     }
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(pickupDate)) {
+      setError("Choose a pickup date in YYYY-MM-DD format.");
+      return;
+    }
+    const selectedDate = new Date(pickupDate + "T12:00:00");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const lastDay = new Date(today);
+    lastDay.setDate(lastDay.getDate() + 7);
+    if (!Number.isFinite(selectedDate.getTime()) || selectedDate <= today || selectedDate > lastDay) {
+      setError("Choose a pickup date within the next 7 days.");
+      return;
+    }
+    if (!fulfillmentDelayAccepted) {
+      setError("Please acknowledge the launch-period fulfillment notice before checkout.");
+      return;
+    }
     if (includesBedding || includesComforter) {
       setError("Bedding, bulky items, and comforters need a custom quote. Please contact WashMate before booking.");
       return;
@@ -129,6 +154,9 @@ export default function BookingScreen() {
         },
         body: JSON.stringify({
           platform: "mobile",
+          pickupDate,
+          pickupWindowStart,
+          fulfillmentDelayAccepted,
           serviceType,
           bagCount: bags,
           bagFill,
@@ -199,6 +227,23 @@ export default function BookingScreen() {
           <Field label="STATE (MO OR KS)" value={state} onChangeText={setState} placeholder="MO or KS" autoCapitalize="characters" />
           <Field label="ZIP CODE" value={zip} onChangeText={(value) => setZip(value.replace(/\D/g, "").slice(0, 5))} placeholder="5 digits" keyboardType="number-pad" autoCapitalize="none" />
           <Field label="PICKUP NOTES" value={pickupNotes} onChangeText={setPickupNotes} placeholder="Gate code or pickup instructions (optional)" />
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Pickup schedule</Text>
+          <Field label="PICKUP DATE (NEXT 7 DAYS)" value={pickupDate} onChangeText={setPickupDate} placeholder="YYYY-MM-DD" autoCapitalize="none" />
+          <Text style={styles.label}>TWO-HOUR PICKUP WINDOW</Text>
+          <View style={styles.optionRow}>
+            {([{ value: "08:00", label: "8–10 AM" }, { value: "10:00", label: "10 AM–12 PM" }, { value: "12:00", label: "12–2 PM" }, { value: "14:00", label: "2–4 PM" }, { value: "16:00", label: "4–6 PM" }] as const).map((option) => (
+              <Pressable key={option.value} onPress={() => setPickupWindowStart(option.value)} style={[styles.option, pickupWindowStart === option.value && styles.optionSelected]}>
+                <Text style={[styles.optionText, pickupWindowStart === option.value && styles.optionTextSelected]}>{option.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.checkRow}>
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: fulfillmentDelayAccepted }} onPress={() => setFulfillmentDelayAccepted((value) => !value)} style={[styles.check, fulfillmentDelayAccepted && styles.checkActive]}><Text style={styles.checkText}>{fulfillmentDelayAccepted ? "✓" : ""}</Text></Pressable>
+            <Text style={styles.body}>I understand the launch-period fulfillment notice and the stated completion window of up to 14 calendar days after payment confirmation.</Text>
+          </View>
         </View>
 
         <View style={styles.card}>
