@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSquareSellerAccessToken, squareApiBase } from "@/lib/payments/square";
+import { calculateCommissionSplit } from "@/lib/payments/commission";
 
 export const runtime = "nodejs";
 
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
     }
 
     const { data: order, error: orderError } = await admin.from("orders")
-      .select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,commission_cents,commission_rate_bps,provider_assigned_at")
+      .select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,commission_cents,commission_rate_bps,washer_share_cents,provider_assigned_at")
       .eq("id", orderId).eq("customer_id", customerId).maybeSingle();
     if (orderError || !order) return fail("We could not find this booking.", 404);
     if (order.status !== "pending_payment" || !order.provider_id || !order.provider_assigned_at) {
@@ -69,8 +70,11 @@ export async function POST(request: Request) {
     const totalCents = Number(order.total_cents);
     const commissionCents = Number(order.commission_cents);
     const serviceSubtotalCents = Number(order.subtotal_cents);
+    const expectedSplit = calculateCommissionSplit(serviceSubtotalCents, Number(order.commission_rate_bps));
     if (![totalCents, commissionCents, serviceSubtotalCents].every(Number.isSafeInteger)
       || totalCents < 1 || commissionCents < 0 || commissionCents > serviceSubtotalCents
+      || expectedSplit.washMateCommissionCents !== commissionCents
+      || expectedSplit.washerShareCents !== Number(order.washer_share_cents)
       || commissionCents > Math.floor(totalCents * (totalCents < 500 ? 0.6 : 0.9))) {
       return fail("The saved order total or commission is invalid. No payment was taken.", 500);
     }
