@@ -63,13 +63,7 @@ export async function POST(request: Request) {
     }
     if (payment.status !== "pending" || payment.amount_cents !== order.total_cents) return fail("This payment is no longer payable.", 409);
 
-    if (checkoutTokenHash) {
-      const { data: consumed, error: consumeError } = await admin.from("square_checkout_sessions")
-        .update({ used_at: new Date().toISOString() }).eq("token_hash", checkoutTokenHash).is("used_at", null)
-        .select("token_hash").maybeSingle();
-      if (consumeError || !consumed) return fail("This secure checkout link is already being used. Check your order status before trying again.", 409);
-      checkoutSessionConsumed = true;
-    }
+
 
     const seller = await getSquareSellerAccessToken(order.provider_id);
     const totalCents = Number(order.total_cents);
@@ -79,6 +73,14 @@ export async function POST(request: Request) {
       || totalCents < 1 || commissionCents < 0 || commissionCents > serviceSubtotalCents
       || commissionCents > Math.floor(totalCents * (totalCents < 500 ? 0.6 : 0.9))) {
       return fail("The saved order total or commission is invalid. No payment was taken.", 500);
+    }
+
+    if (checkoutTokenHash) {
+      const { data: consumed, error: consumeError } = await admin.from("square_checkout_sessions")
+        .update({ used_at: new Date().toISOString() }).eq("token_hash", checkoutTokenHash).is("used_at", null)
+        .select("token_hash").maybeSingle();
+      if (consumeError || !consumed) return fail("This secure checkout link is already being used. Check your order status before trying again.", 409);
+      checkoutSessionConsumed = true;
     }
 
     let paymentResponse: Response;
