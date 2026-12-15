@@ -25,7 +25,6 @@ permissions:
 jobs:
   clj-holmes:
     name: Run clj-watson scanning
-    if: ${{ hashFiles('deps.edn') != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,7 +34,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Detect Clojure manifest
+        id: detect
+        shell: bash
+        run: |
+          if [ -f deps.edn ]; then
+            echo "has_deps=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_deps=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Dependency scan
+        if: steps.detect.outputs.has_deps == 'true'
         uses: clj-holmes/clj-watson-action@39b8ed306f2c125860cf6e69b6939363689f998c
         with:
           clj-watson-sha: "65d928c"
@@ -49,6 +59,7 @@ jobs:
           fail-on-result: false
 
       - name: Upload analysis results to GitHub
+        if: steps.detect.outputs.has_deps == 'true' && hashFiles('clj-watson-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: ${{github.workspace}}/clj-watson-results.sarif
