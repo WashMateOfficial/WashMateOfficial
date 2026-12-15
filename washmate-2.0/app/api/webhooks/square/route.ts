@@ -84,7 +84,7 @@ export async function POST(request: Request) {
           admin.rpc("wm_release_pickup_window_hold", { p_order_id: localPayment.order_id }),
         ]);
       }
-    } else if (event.type === "refund.updated") {
+    } else if (event.type === "refund.created" || event.type === "refund.updated") {
       const refund = event.data?.object?.refund;
       const squarePaymentId = String(refund?.payment_id ?? "");
       const refundId = String(refund?.id ?? "");
@@ -94,16 +94,65 @@ export async function POST(request: Request) {
           .select("id,order_id,amount_cents").eq("square_payment_id", squarePaymentId).maybeSingle();
         if (!localPayment) return NextResponse.json({ error: "Refund payment not found; retry required." }, { status: 500 });
         const refundedAmount = Number((refund?.amount_money as { amount?: number } | undefined)?.amount ?? 0);
-        const fullyRefunded = refundStatus === "COMPLETED" && refundedAmount >= Number(localPayment.amount_cents);
-        const { error } = await admin.from("payments").update({
+        const appFeeRefunded = Number((refund?.app_fee_money as { amount?: number } | undefined)?.amount ?? 0);
+        const { error: refundSaveError } = await admin.from("square_refunds").upsert({
           square_refund_id: refundId,
-          ...(fullyRefunded ? { status: "refunded" } : {}),
+          payment_id: localPayment.id,
+          order_id: localPayment.order_id,
+          amount_cents: Math.max(1, refundedAmount),
+          app_fee_refunded_cents: Math.max(0, appFeeRefunded),
+          status: refundStatus,
+          reason: String(refund?.reason ?? "").slice(0, 192),
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "square_refund_id" });
+        if (refundSaveError) return NextResponse.json({ error: "Refund record could not be saved; retry required." }, { status: 500 });
+        await admin.from("payments").update({
+          square_refund_id: refundId,
           updated_at: new Date().toISOString(),
         }).eq("id", localPayment.id);
-        if (error) return NextResponse.json({ error: "Refund record could not be saved; retry required." }, { status: 500 });
-        if (fullyRefunded) {
-          await admin.from("orders").update({ status: "refunded", updated_at: new Date().toISOString() }).eq("id", localPayment.order_id);
+        await admin.from("refund_requests").update({
+          status: refundStatus === "COMPLETED" ? "completed" : "processing",
+          square_refund_id: refundId,
+          updated_at: new Date().toISOString(),
+        }).eq("square_refund_id", refundId);
+
+        const { data: completedRefunds } = await admin.from("square_refunds")
+          .select("amount_cents").eq("payment_id", localPayment.id).eq("status", "COMPLETED");
+        const totalRefunded = (completedRefunds ?? []).reduce((sum, item) => sum + Number(item.amount_cents), 0);
+        if (totalRefunded >= Number(localPayment.amount_cents)) {
+          await Promise.all([
+            admin.from("payments").update({ status: "refunded", updated_at: new Date().toISOString() }).eq("id", localPayment.id),
+            admin.from("orders").update({ status: "refunded", updated_at: new Date().toISOString() }).eq("id", localPayment.order_id),
+          ]);
         }
+      }
+    } else if (event.type.startsWith("dispute.")) {
+      const dispute = event.data?.object?.dispute;
+      const disputeId = String(dispute?.id ?? "");
+      const squarePaymentId = String(dispute?.payment_id ?? "");
+      if (disputeId && squarePaymentId) {
+        const { data: localPayment } = await admin.from("payments")
+          .select("id,order_id").eq("square_payment_id", squarePaymentId).maybeSingle();
+        if (!localPayment) return NextResponse.json({ error: "Dispute payment not found; retry required." }, { status: 500 });
+        const { error: disputeError } = await admin.from("square_disputes").upsert({
+          dispute_id: disputeId,
+          payment_id: localPayment.id,
+          order_id: localPayment.order_id,
+          merchant_id: event.merchant_id ?? null,
+          reason: String(dispute?.reason ?? "").slice(0, 120),
+          state: String(dispute?.state ?? "UNKNOWN"),
+          amount_cents: Number((dispute?.amount_money as { amount?: number } | undefined)?.amount ?? 0),
+          due_at: dispute?.due_at ?? null,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "dispute_id" });
+        if (disputeError) return NextResponse.json({ error: "Dispute record could not be saved; retry required." }, { status: 500 });
+        await admin.from("order_events").insert({
+          order_id: localPayment.order_id,
+          actor_id: null,
+          event_type: "payment_dispute",
+          message: "A Square payment dispute was received. WashMate admin review is required.",
+          metadata: { dispute_id: disputeId, state: String(dispute?.state ?? "UNKNOWN") },
+        });
       }
     }
 
