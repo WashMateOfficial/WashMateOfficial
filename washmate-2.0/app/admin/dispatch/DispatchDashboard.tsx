@@ -5,7 +5,7 @@ import Link from "next/link";
 
 type Provider = { id: string; name: string; services: string[]; zipCodes: string[] };
 type Order = {
-  id: string; order_number: number; status: string; pickup_address: Record<string, unknown> | null;
+  id: string; order_number: number; status: string; provider_id: string | null; pickup_address: Record<string, unknown> | null;
   pickup_window_start: string | null; pickup_window_end: string | null; service_type: string | null;
   estimated_weight_lbs: number | null; estimated_bag_count: number | null; total_cents: number;
   currency: string; created_at: string; customer_name: string; payment_status: string | null;
