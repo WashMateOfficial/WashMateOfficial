@@ -29,9 +29,15 @@ export async function POST(request: Request) {
     };
     if (!event.event_id || !event.type) return NextResponse.json({ error: "Invalid event." }, { status: 400 });
     const admin = createAdminClient();
-    const { data: existing } = await admin.from("square_payment_events")
-      .select("event_id").eq("event_id", event.event_id).maybeSingle();
-    if (existing) return NextResponse.json({ received: true, duplicate: true });
+    const paymentId = String(event.data?.object?.payment?.id ?? "");
+    const { data: claimed, error: claimError } = await admin.rpc("wm_claim_square_webhook_event", {
+      p_event_id: event.event_id,
+      p_event_type: event.type,
+      p_merchant_id: event.merchant_id ?? null,
+      p_payment_id: paymentId || null,
+    });
+    if (claimError) return NextResponse.json({ error: "Webhook event could not be claimed; retry required." }, { status: 500 });
+    if (!claimed) return NextResponse.json({ received: true, duplicate: true });
 
     if (event.type === "oauth.authorization.revoked") {
       if (event.merchant_id) {
@@ -181,15 +187,12 @@ export async function POST(request: Request) {
       }
     }
 
-    const { error: eventError } = await admin.from("square_payment_events").insert({
-      event_id: event.event_id,
-      event_type: event.type,
-      merchant_id: event.merchant_id ?? null,
-      payment_id: String(event.data?.object?.payment?.id ?? ""),
-    });
-    if (eventError && !String(eventError.message ?? "").includes("duplicate")) {
-      return NextResponse.json({ error: "Webhook event could not be recorded; retry required." }, { status: 500 });
-    }
+    const { error: eventError } = await admin.from("square_payment_events").update({
+      processing_status: "processed",
+      processed_at: new Date().toISOString(),
+      last_error: null,
+    }).eq("event_id", event.event_id);
+    if (eventError) return NextResponse.json({ error: "Webhook event completion could not be recorded; retry required." }, { status: 500 });
     return NextResponse.json({ received: true });
   } catch {
     return NextResponse.json({ error: "Webhook processing failed; retry required." }, { status: 500 });
