@@ -155,7 +155,7 @@ as $$
           and le.capacity_lbs >= coalesce(o.minimum_washer_capacity_lbs, 5)
           and (not o.requires_bedding_support or le.supports_bedding)
           and (not o.requires_comforter_support or le.supports_comforters))
-    ) end end
+    ) end
   );
 $$;
 revoke all on function private.provider_can_handle_order(uuid,uuid) from public, anon, authenticated;
