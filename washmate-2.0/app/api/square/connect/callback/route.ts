@@ -12,6 +12,7 @@ type TokenResponse = {
   merchant_id: string;
   scopes?: string[];
 };
+type TokenStatusResponse = { scopes?: string[]; merchant_id?: string; client_id?: string };
 type LocationsResponse = { locations?: Array<{ id: string; status?: string; main?: boolean; country?: string; currency?: string }> };
 
 export async function GET(request: Request) {
@@ -46,7 +47,21 @@ export async function GET(request: Request) {
     const token = await tokenResponse.json() as TokenResponse & { errors?: unknown[] };
     if (!tokenResponse.ok || !token.access_token || !token.refresh_token || !token.expires_at) return fail("token_exchange_failed");
 
-    const scopes = token.scopes ?? [];
+    // Square's ObtainToken response does not include granted scopes. Introspect
+    // the new access token before deciding whether the seller granted permissions.
+    let tokenStatus: TokenStatusResponse;
+    try {
+      tokenStatus = await squareRequest<TokenStatusResponse>("/oauth2/token/status", token.access_token, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+    } catch {
+      return fail("token_status_failed");
+    }
+    const scopes = Array.isArray(tokenStatus.scopes) ? tokenStatus.scopes : [];
+    if (tokenStatus.client_id !== clientId || tokenStatus.merchant_id !== token.merchant_id) {
+      return fail("token_identity_mismatch");
+    }
     const required = ["PAYMENTS_READ", "PAYMENTS_WRITE", "PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS"];
     if (!required.every((scope) => scopes.includes(scope))) {
       await fetch(`${squareApiBase()}/oauth2/revoke`, {
