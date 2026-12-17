@@ -72,7 +72,12 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, applicationId: write.data.id, status: write.data.status });
   } catch (error) {
-    console.error("WashMate provider application submission failed:", error instanceof Error ? error.name : "UnknownError");
+    const diagnostic = error as { name?: unknown; message?: unknown; code?: unknown };
+    console.error("WashMate provider application submission failed:", {
+      name: typeof diagnostic?.name === "string" ? diagnostic.name.slice(0, 80) : "UnknownError",
+      code: typeof diagnostic?.code === "string" ? diagnostic.code.slice(0, 40) : undefined,
+      message: typeof diagnostic?.message === "string" ? diagnostic.message.slice(0, 300) : undefined,
+    });
     return NextResponse.json({ error: "We could not save your application right now. Please try again or contact WashMate support." }, { status: 500 });
   }
 }
