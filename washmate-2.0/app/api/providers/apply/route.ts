@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "../../../../lib/supabase/server";
-import { createAdminClient } from "../../../../lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +8,7 @@ const clean = (value: unknown, max = 500) => String(value ?? "").trim().slice(0,
 
 export async function POST(request: Request) {
   try {
-    const { user, error: authError } = await createRequestClient(request);
+    const { supabase, user, error: authError } = await createRequestClient(request);
     if (authError || !user) return NextResponse.json({ error: "Sign in or create a WashMate account before submitting your provider application.", signInRequired: true }, { status: 401 });
 
     const body = await request.json().catch(() => null);
@@ -27,12 +26,23 @@ export async function POST(request: Request) {
     const availability = clean(body.availability, 80);
     const experience = clean(body.experience, 2500);
     const equipment = body.equipment && typeof body.equipment === "object" ? body.equipment : {};
-    if (!firstName || !lastName || !/^\S+@\S+\.\S+$/.test(email) || !phone || !city || !state || !/^\d{5}$/.test(zip) || !availability) {
+    if (!firstName || !lastName || !/^\\S+@\\S+\\.\\S+$/.test(email) || !phone || !city || !state || !/^\\d{5}$/.test(zip) || !availability) {
       return NextResponse.json({ error: "Complete all required contact, service-area, and availability fields." }, { status: 400 });
     }
     const answers = ["washerDryer", "vehicle", "mobileDevice", "soap"] as const;
     const validAnswers = answers.every(key => ["yes", "no", "plan-to-obtain"].includes(String(equipment[key] ?? "")));
     if (!validAnswers) return NextResponse.json({ error: "Answer each equipment and essentials question." }, { status: 400 });
+
+    // Use the signed-in applicant's Supabase session so RLS enforces ownership.
+    // This avoids depending on a server service-role secret for public applications.
+    const { data: existing, error: lookupError } = await supabase.from("provider_applications")
+      .select("id,status").eq("user_id", user.id).eq("status", "pending")
+      .order("submitted_at", { ascending: false }).limit(1).maybeSingle();
+    if (lookupError) throw lookupError;
+
+    if (existing) {
+      return NextResponse.json({ ok: true, applicationId: existing.id, status: existing.status, alreadySubmitted: true });
+    }
 
     const description = JSON.stringify({
       application_version: 1,
@@ -46,13 +56,9 @@ export async function POST(request: Request) {
         submitted_at: new Date().toISOString(),
       },
     });
-    const admin = createAdminClient();
-    const { data: existing, error: lookupError } = await admin.from("provider_applications")
-      .select("id,status").eq("user_id", user.id).in("status", ["pending", "needs_more_info"])
-      .order("submitted_at", { ascending: false }).limit(1).maybeSingle();
-    if (lookupError) throw lookupError;
 
-    const application = {
+    const { data: saved, error: insertError } = await supabase.from("provider_applications").insert({
+      user_id: user.id,
       business_name: `Independent Washer - ${firstName} ${lastName}`,
       contact_name: `${firstName} ${lastName}`,
       contact_phone: phone,
@@ -60,17 +66,10 @@ export async function POST(request: Request) {
       description,
       status: "pending",
       submitted_at: new Date().toISOString(),
-      reviewed_at: null,
-      reviewer_id: null,
-      review_notes: null,
-    };
+    }).select("id,status").single();
+    if (insertError) throw insertError;
 
-    const write = existing
-      ? await admin.from("provider_applications").update(application).eq("id", existing.id).select("id,status").single()
-      : await admin.from("provider_applications").insert({ ...application, user_id: user.id }).select("id,status").single();
-    if (write.error) throw write.error;
-
-    return NextResponse.json({ ok: true, applicationId: write.data.id, status: write.data.status });
+    return NextResponse.json({ ok: true, applicationId: saved.id, status: saved.status });
   } catch (error) {
     const diagnostic = error as { name?: unknown; message?: unknown; code?: unknown };
     console.error("WashMate provider application submission failed:", {
