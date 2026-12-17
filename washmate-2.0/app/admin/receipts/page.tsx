@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
 
+export const dynamic = "force-dynamic";
+
 type InternalReceipt = {
   id: string;
   receipt_number: number;
