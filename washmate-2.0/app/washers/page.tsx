@@ -20,10 +20,42 @@ const availabilityOptions = [
 export default function WasherApplicationPage() {
   const [submitted, setSubmitted] = useState(false);
   const [pickupDestination, setPickupDestination] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState("");
+  const [applicationId, setApplicationId] = useState("");
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitted(true);
+    setSubmitting(true);
+    setSubmissionError("");
+    const form = new FormData(event.currentTarget);
+    const payload = {
+      firstName: form.get("firstName"), lastName: form.get("lastName"), email: form.get("email"),
+      phone: form.get("phone"), city: form.get("city"), state: form.get("state"), zip: form.get("zip"),
+      availability: form.get("availability"), experience: form.get("experience"),
+      backgroundCheckAgreement: form.get("backgroundCheckAgreement") === "on",
+      equipment: {
+        washerDryer: form.get("washerDryer"), vehicle: form.get("vehicle"),
+        mobileDevice: form.get("mobileDevice"), soap: form.get("soap"),
+      },
+    };
+    try {
+      const response = await fetch("/api/providers/apply", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401 && result.signInRequired) {
+        window.location.assign("/auth?next=%2Fwashers");
+        return;
+      }
+      if (!response.ok || !result.ok) throw new Error(result.error || "We could not submit your application.");
+      setApplicationId(result.applicationId || "");
+      setSubmitted(true);
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : "We could not submit your application. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -91,8 +123,9 @@ export default function WasherApplicationPage() {
             </label>
           </section>
 
-          <div className="form-submit-row"><p><span>🔒</span> This is an application preview. Your information is not transmitted or saved yet.</p><button className="button button-dark form-submit" type="submit">Review my information <span>→</span></button></div>
-        </form>
+          <div className="form-submit-row"><p><span>🔒</span> Your application is submitted securely to WashMate for review. You must be signed in.</p><button className="button button-dark form-submit" type="submit" disabled={submitting}>{submitting ? "Submitting…" : "Submit washer application"} <span>→</span></button></div>
+          {submissionError && <p className="dispatch-notice" role="alert">{submissionError}</p>}
+      </form>
 
         <aside className="booking-summary washer-summary">
           <span className="mini-label">BECOME A WASHMATE PRO</span>
@@ -105,7 +138,7 @@ export default function WasherApplicationPage() {
       </section>
 
       {submitted && <div className="review-overlay" role="dialog" aria-modal="true" aria-labelledby="washer-review-title">
-        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">APPLICATION PREVIEW</span><h2 id="washer-review-title">Thanks for your interest.</h2><p>Your required fields and screening-agreement checkbox are complete in this preview.</p><p className="review-disclaimer">Nothing has been sent to WashMate, no background check has been initiated, and no provider account has been created. Secure application submission, provider review, and any formal screening process still need to be connected.</p><button className="button button-dark" type="button" onClick={() => setSubmitted(false)}>Back to edit information</button></div>
+        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close confirmation">×</button><span className="mini-label">APPLICATION RECEIVED</span><h2 id="washer-review-title">Your application is submitted.</h2><p>WashMate has saved your washer application with pending review status.</p><p className="review-disclaimer">Application reference: {applicationId || "Submitted"}. Approval is not automatic. You will need an approved provider profile and service setup before the standard washer dispatch board can accept orders. No background check has been initiated.</p><button className="button button-dark" type="button" onClick={() => { setSubmitted(false); window.location.assign("/washer/dispatch"); }}>Continue to washer access</button></div>
       </div>}
     </main>
   );
