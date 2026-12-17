@@ -12,6 +12,69 @@ function normalizeUsState(value: unknown): string {
   return state;
 }
 
+type GeocodedPickup = {
+  properties: { state?: string; statecode?: string; county?: string };
+  coordinates: [number, number];
+};
+
+async function geocodePickupAddress(fullAddress: string): Promise<GeocodedPickup | null> {
+  const photonUrl = new URL("https://photon.komoot.io/api/");
+  photonUrl.search = new URLSearchParams({ q: fullAddress, countrycode: "us", limit: "1", lang: "en" }).toString();
+
+  try {
+    const response = await fetch(photonUrl, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      const match = data.features?.[0];
+      const coordinates = match?.geometry?.coordinates;
+      if (match?.properties && Array.isArray(coordinates) && coordinates.length >= 2) {
+        return {
+          properties: match.properties,
+          coordinates: [Number(coordinates[0]), Number(coordinates[1])],
+        };
+      }
+    }
+  } catch {
+    // Try the independent OpenStreetMap Nominatim endpoint below.
+  }
+
+  try {
+    const nominatimUrl = new URL("https://nominatim.openstreetmap.org/search");
+    nominatimUrl.search = new URLSearchParams({
+      q: fullAddress,
+      format: "jsonv2",
+      addressdetails: "1",
+      limit: "1",
+      countrycodes: "us",
+    }).toString();
+    const response = await fetch(nominatimUrl, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "WashMate/1.0 (washmate56@gmail.com)",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return null;
+    const results = await response.json();
+    const match = results?.[0];
+    if (!match?.address || !match?.lon || !match?.lat) return null;
+    return {
+      properties: {
+        state: match.address.state,
+        county: match.address.county,
+      },
+      coordinates: [Number(match.lon), Number(match.lat)],
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
   const fail = (message: string, status = 400) =>
@@ -71,14 +134,12 @@ export async function POST(request: Request) {
     if (!["MO", "KS"].includes(pickup.stateCode)) return fail("Please enter Missouri (MO) or Kansas (KS) as your state.");
 
     const fullAddress = [pickup.address, pickup.unit, pickup.city, pickup.state, pickup.zip, "USA"].filter(Boolean).join(", ");
-    const geocodeResponse = await fetch(`https://photon.komoot.io/api/?${new URLSearchParams({ q: fullAddress, countrycode: "us", limit: "1", lang: "en" })}`, {
-      headers: { Accept: "application/json" }, cache: "no-store",
-    });
-    if (!geocodeResponse.ok) return fail("We couldn't verify this pickup address right now. Please try again.", 503);
-    const geocodeData = await geocodeResponse.json();
-    const match = geocodeData.features?.[0];
-    const properties = match?.properties ?? {};
-    if (!match || normalizeUsState(properties.state ?? properties.statecode) !== pickup.stateCode) {
+    const geocoded = await geocodePickupAddress(fullAddress);
+    if (!geocoded) {
+      return fail("Address verification is temporarily unavailable. Please try again in a moment. No payment was taken.", 503);
+    }
+    const properties = geocoded.properties;
+    if (normalizeUsState(properties.state ?? properties.statecode) !== pickup.stateCode) {
       return fail("We couldn't confirm this address. Please check the street, city, state, and ZIP code.");
     }
     pickup.county = String(properties.county ?? "").trim();
@@ -89,7 +150,7 @@ export async function POST(request: Request) {
     const normalizedCounty = pickup.county.toLowerCase().replace(/\s+county$/i, "").trim();
     if (!allowed.includes(normalizedCounty)) return fail(`${pickup.county}, ${pickup.stateCode} is outside WashMate’s current Kansas City service area.`);
 
-    const [longitude, latitude] = match.geometry?.coordinates ?? [];
+    const [longitude, latitude] = geocoded.coordinates;
     const validCoordinates = Number.isFinite(latitude) && Number.isFinite(longitude) && latitude >= 35 && latitude <= 42 && longitude >= -97 && longitude <= -93;
     if (!validCoordinates) return fail("We couldn't verify the pickup location. Please re-enter the address.");
 
