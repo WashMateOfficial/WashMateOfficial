@@ -139,24 +139,28 @@ alter table public.orders
 create or replace function private.provider_can_handle_order(p_provider_id uuid, p_order_id uuid)
 returns boolean language sql stable security definer set search_path = ''
 as $$
-  select case when auth.uid() is distinct from p_provider_id then false else exists (
-    select 1 from public.orders o where o.id = p_order_id and (
-      exists (select 1 from public.washer_equipment we
-        where we.provider_id = p_provider_id and we.active = true
-          and we.capacity_lbs >= coalesce(o.minimum_washer_capacity_lbs, 5)
-          and (not o.requires_bedding_support or we.supports_bedding)
-          and (not o.requires_comforter_support or we.supports_comforters))
-      or exists (
-        select 1 from public.washer_laundromat_access wa
-        join public.laundromat_equipment le on le.partner_id = wa.partner_id
-        join public.laundromat_partners lp on lp.id = wa.partner_id
-        where wa.provider_id = p_provider_id and wa.status = 'approved'
-          and lp.status = 'approved' and le.active = true
-          and le.capacity_lbs >= coalesce(o.minimum_washer_capacity_lbs, 5)
-          and (not o.requires_bedding_support or le.supports_bedding)
-          and (not o.requires_comforter_support or le.supports_comforters))
-    ) end
-  );
+  select auth.uid() is not distinct from p_provider_id
+    and exists (
+      select 1 from public.orders o where o.id = p_order_id and (
+        exists (
+          select 1 from public.washer_equipment we
+          where we.provider_id = p_provider_id and we.active = true
+            and we.capacity_lbs >= coalesce(o.minimum_washer_capacity_lbs, 5)
+            and (not o.requires_bedding_support or we.supports_bedding)
+            and (not o.requires_comforter_support or we.supports_comforters)
+        )
+        or exists (
+          select 1 from public.washer_laundromat_access wa
+          join public.laundromat_equipment le on le.partner_id = wa.partner_id
+          join public.laundromat_partners lp on lp.id = wa.partner_id
+          where wa.provider_id = p_provider_id and wa.status = 'approved'
+            and lp.status = 'approved' and le.active = true
+            and le.capacity_lbs >= coalesce(o.minimum_washer_capacity_lbs, 5)
+            and (not o.requires_bedding_support or le.supports_bedding)
+            and (not o.requires_comforter_support or le.supports_comforters)
+        )
+      )
+    );
 $$;
 revoke all on function private.provider_can_handle_order(uuid,uuid) from public, anon, authenticated;
 grant usage on schema private to authenticated;
