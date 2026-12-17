@@ -4,6 +4,8 @@ import { createClient } from "../../../lib/supabase/server";
 import { createAdminClient } from "../../../lib/supabase/admin";
 import { RefundActions, TicketReply } from "./SupportActions";
 
+export const dynamic = "force-dynamic";
+
 type Ticket={id:string;ticket_number:number;customer_id:string|null;customer_name:string;customer_email:string;order_reference:string|null;category:string;subject:string;status:string;priority:string;created_at:string};
 type Message={id:string;ticket_id:string;sender_type:string;body:string;is_internal:boolean;created_at:string};
 type Refund={id:string;ticket_id:string;order_id:string;customer_id:string;requested_amount_cents:number;reason:string;status:string;created_at:string;review_notes:string|null;square_refund_id:string|null};
