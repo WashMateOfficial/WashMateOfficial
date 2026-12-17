@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const availability = clean(body.availability, 80);
     const experience = clean(body.experience, 2500);
     const equipment = body.equipment && typeof body.equipment === "object" ? body.equipment : {};
-    if (!firstName || !lastName || !/^\\S+@\\S+\\.\\S+$/.test(email) || !phone || !city || !state || !/^\\d{5}$/.test(zip) || !availability) {
+    if (!firstName || !lastName || !email.includes("@") || !email.split("@")[1]?.includes(".") || !phone || !city || !state || zip.length !== 5 || !Array.from(zip).every(char => char >= "0" && char <= "9") || !availability) {
       return NextResponse.json({ error: "Complete all required contact, service-area, and availability fields." }, { status: 400 });
     }
     const answers = ["washerDryer", "vehicle", "mobileDevice", "soap"] as const;
