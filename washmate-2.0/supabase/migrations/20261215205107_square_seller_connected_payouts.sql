@@ -119,7 +119,7 @@ begin
       sin(radians(v_order.pickup_latitude)) * sin(radians(psl.latitude)) +
       cos(radians(v_order.pickup_latitude)) * cos(radians(psl.latitude)) *
       cos(radians(psl.longitude - v_order.pickup_longitude))
-    ))) <= 30
+    )))) <= 30
     and (
       select count(*) from public.orders active_orders
       where active_orders.provider_id=p.id
