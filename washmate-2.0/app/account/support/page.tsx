@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "../../../lib/supabase/server";
 
+export const dynamic = "force-dynamic";
+
 type Ticket = { id:string; ticket_number:number; category:string; subject:string; status:string; created_at:string; last_message_at:string };
 type Message = { id:string; ticket_id:string; sender_type:string; body:string; is_internal:boolean; created_at:string };
 
