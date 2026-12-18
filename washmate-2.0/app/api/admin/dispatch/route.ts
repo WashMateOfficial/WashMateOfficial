@@ -113,7 +113,7 @@ export async function POST(request: Request) {
     const db = createAdminClient();
     const [{ data: order, error: orderError }, { data: paidPayment, error: paymentError },
       { data: application, error: applicationError }, { data: provider, error: providerError }] = await Promise.all([
-      db.from("orders").select("id,order_number,status,provider_id,pickup_address,minimum_washer_capacity_lbs,requires_bedding_support,requires_comforter_support").eq("id", orderId).maybeSingle(),
+      db.from("orders").select("id,order_number,status,provider_id,pickup_address,minimum_washer_capacity_lbs,requires_bedding_support,requires_comforter_support,booking_details").eq("id", orderId).maybeSingle(),
       db.from("payments").select("id").eq("order_id", orderId).eq("status", "succeeded").limit(1).maybeSingle(),
       db.from("provider_applications").select("id").eq("user_id", providerId).eq("status", "approved").limit(1).maybeSingle(),
       db.from("profiles").select("id").eq("id", providerId).eq("role", "provider").maybeSingle(),
@@ -121,6 +121,9 @@ export async function POST(request: Request) {
     if (orderError || paymentError || applicationError || providerError) throw orderError || paymentError || applicationError || providerError;
     if (!order || order.status !== "placed" || order.provider_id) {
       return NextResponse.json({ error: "This order is no longer available for assignment." }, { status: 409 });
+    }
+    if ((order.booking_details as Record<string, unknown> | null)?.fulfillment_mode === "owner_operated") {
+      return NextResponse.json({ error: "This order is reserved for WashMate owner-operated fulfillment." }, { status: 409 });
     }
     if (!paidPayment) return NextResponse.json({ error: "Only successfully paid orders can be dispatched." }, { status: 409 });
     if (!application || !provider) return NextResponse.json({ error: "The selected washer is not an approved provider." }, { status: 400 });
