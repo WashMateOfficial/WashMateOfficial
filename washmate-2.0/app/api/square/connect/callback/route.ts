@@ -17,7 +17,8 @@ type LocationsResponse = { locations?: Array<{ id: string; status?: string; main
 
 export async function GET(request: Request) {
   const base = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
-  const fail = (reason: string) => NextResponse.redirect(new URL(`/washer/payouts?connection=${reason}`, base));
+  let redirectPath = "/washer/payouts";
+  const fail = (reason: string) => NextResponse.redirect(new URL(`${redirectPath}?connection=${reason}`, base));
   try {
     const url = new URL(request.url);
     if (url.searchParams.get("error")) return fail("cancelled");
@@ -29,6 +30,10 @@ export async function GET(request: Request) {
     const { data: stateRow, error: stateError } = await admin.from("square_oauth_states")
       .select("provider_id,expires_at,used_at").eq("state_hash", stateHash).maybeSingle();
     if (stateError || !stateRow || stateRow.used_at || new Date(stateRow.expires_at).getTime() <= Date.now()) return fail("expired");
+    const { data: ownerProfile } = await admin.from("profiles").select("role").eq("id", stateRow.provider_id).maybeSingle();
+    if (ownerProfile?.role !== "admin" && ownerProfile?.role !== "provider") return fail("unauthorized");
+    const isPlatformAccount = ownerProfile.role === "admin";
+    redirectPath = isPlatformAccount ? "/admin/dispatch" : "/washer/payouts";
     const { data: consumed, error: consumeError } = await admin.from("square_oauth_states")
       .update({ used_at: new Date().toISOString() }).eq("state_hash", stateHash).is("used_at", null)
       .select("provider_id").maybeSingle();
@@ -62,7 +67,7 @@ export async function GET(request: Request) {
     if (tokenStatus.client_id !== clientId || tokenStatus.merchant_id !== token.merchant_id) {
       return fail("token_identity_mismatch");
     }
-    const required = ["PAYMENTS_READ", "PAYMENTS_WRITE", "PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS"];
+    const required = ["PAYMENTS_READ", "PAYMENTS_WRITE", ...(isPlatformAccount ? [] : ["PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS"])];
     if (!required.every((scope) => scopes.includes(scope))) {
       await fetch(`${squareApiBase()}/oauth2/revoke`, {
         method: "POST",
@@ -93,7 +98,7 @@ export async function GET(request: Request) {
       updated_at: new Date().toISOString(),
     }, { onConflict: "provider_id" });
     if (saveError) return fail("save_failed");
-    return NextResponse.redirect(new URL("/washer/payouts?connection=connected", base));
+    return NextResponse.redirect(new URL(`${redirectPath}?connection=connected`, base));
   } catch {
     return fail("unexpected_error");
   }
