@@ -111,3 +111,23 @@ export async function getSquareSellerAccessToken(providerId: string): Promise<{
   if (saveError) throw new Error("Square token refresh could not be saved securely.");
   return { accessToken: token.access_token, merchantId: connection.merchant_id, locationId: connection.location_id };
 }
+
+
+/**
+ * Returns the WashMate-owned Square merchant connection.
+ * The platform account is stored against the single active admin profile;
+ * marketplace washer connections remain separate and are never used here.
+ */
+export async function getSquarePlatformAccessToken(): Promise<{
+  accessToken: string;
+  merchantId: string;
+  locationId: string;
+}> {
+  const admin = createAdminClient();
+  const { data: owners, error } = await admin.from("profiles")
+    .select("id").eq("role", "admin").limit(2);
+  if (error || !owners || owners.length !== 1) {
+    throw new Error("WashMate's owner Square account is not configured.");
+  }
+  return getSquareSellerAccessToken(owners[0].id);
+}
