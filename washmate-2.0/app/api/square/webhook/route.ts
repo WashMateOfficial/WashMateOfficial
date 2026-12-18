@@ -6,7 +6,7 @@ import { getSquarePlatformAccessToken, squareApiBase } from "@/lib/payments/squa
 export const runtime = "nodejs";
 
 type SquareMoney = { amount?: number; currency?: string };
-type SquarePayment = { id: string; status: string; order_id?: string; location_id?: string; amount_money?: SquareMoney; updated_at?: string };
+type SquarePayment = { id: string; status: string; order_id?: string; reference_id?: string; location_id?: string; amount_money?: SquareMoney; updated_at?: string };
 type SquareOrder = { id: string; location_id?: string; reference_id?: string; total_money?: SquareMoney; total_tax_money?: SquareMoney };
 type SquareRefund = { id: string; status?: string };
 type SquareWebhookEvent = {
@@ -14,7 +14,7 @@ type SquareWebhookEvent = {
   type?: string;
   data?: { object?: { payment?: { id?: string }; refund?: SquareRefund } };
 };
-type LocalPaymentRecord = { id: string; order_id: string; customer_id: string; amount_cents: number; status: string };
+type LocalPaymentRecord = { id: string; order_id: string; customer_id: string; amount_cents: number; status: string; square_location_id: string | null };
 type LocalOrderReceipt = {
   order_number: number;
   subtotal_cents: number;
@@ -248,25 +248,32 @@ export async function POST(request: Request) {
       if (paymentId) {
         const squareData = await squareGet<{ payment?: SquarePayment }>(`/v2/payments/${encodeURIComponent(paymentId)}`);
         const squarePayment = squareData.payment;
-        if (squarePayment?.status === "COMPLETED" && squarePayment.order_id) {
+        if (squarePayment?.status === "COMPLETED") {
           const { data: payment, error: paymentError } = await admin.from("payments")
-            .select("id,order_id,customer_id,amount_cents,status")
-            .eq("payment_provider", "square").eq("square_order_id", squarePayment.order_id).maybeSingle();
+            .select("id,order_id,customer_id,amount_cents,status,square_location_id")
+            .eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").maybeSingle();
           if (paymentError) throw paymentError;
           const localPayment = payment as LocalPaymentRecord | null;
           if (localPayment) {
-            const orderData = await squareGet<{ order?: SquareOrder }>(`/v2/orders/${encodeURIComponent(squarePayment.order_id)}`);
-            const squareOrder = orderData.order;
-            const expectedLocationId = process.env.SQUARE_LOCATION_ID?.trim();
-            if (!squareOrder || !expectedLocationId || squarePayment.location_id !== expectedLocationId ||
-                squareOrder.location_id !== expectedLocationId || squareOrder.reference_id !== localPayment.id) {
-              throw new Error("Square order did not match the WashMate payment reference or configured location.");
+            const expectedLocationId = localPayment.square_location_id;
+            if (!expectedLocationId || squarePayment.location_id !== expectedLocationId) {
+              throw new Error("Square payment did not match the WashMate merchant location.");
+            }
+            let squareOrder: SquareOrder;
+            if (squarePayment.order_id) {
+              const orderData = await squareGet<{ order?: SquareOrder }>(`/v2/orders/${encodeURIComponent(squarePayment.order_id)}`);
+              if (!orderData.order || orderData.order.location_id !== expectedLocationId || orderData.order.reference_id !== localPayment.id) {
+                throw new Error("Square order did not match the WashMate payment reference or configured location.");
+              }
+              squareOrder = orderData.order;
+            } else {
+              squareOrder = { id: squarePayment.id, location_id: expectedLocationId, reference_id: localPayment.id, total_money: squarePayment.amount_money, total_tax_money: { amount: 0, currency: "USD" } };
             }
             const paidAmount = Number(squarePayment.amount_money?.amount ?? -1);
             const orderTotal = Number(squareOrder.total_money?.amount ?? -2);
             const taxAmount = Number(squareOrder.total_tax_money?.amount ?? 0);
             if (squarePayment.amount_money?.currency !== "USD" || squareOrder.total_money?.currency !== "USD" ||
-                !Number.isSafeInteger(paidAmount) || paidAmount <= 0 || paidAmount !== orderTotal || orderTotal < Number(localPayment.amount_cents)) {
+                !Number.isSafeInteger(paidAmount) || paidAmount <= 0 || paidAmount !== orderTotal || orderTotal !== Number(localPayment.amount_cents)) {
               throw new Error("Square payment amount did not match the WashMate order.");
             }
             const now = new Date().toISOString();
@@ -292,10 +299,10 @@ export async function POST(request: Request) {
         } else if ((squarePayment?.status === "FAILED" || squarePayment?.status === "CANCELED") && squarePayment.order_id) {
           const nextStatus = squarePayment.status === "CANCELED" ? "cancelled" : "failed";
           const { data: failedPayment, error: failedLookupError } = await admin.from("payments")
-            .select("order_id").eq("payment_provider", "square").eq("square_order_id", squarePayment.order_id).maybeSingle();
+            .select("order_id").eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").maybeSingle();
           if (failedLookupError) throw failedLookupError;
           const { error } = await admin.from("payments").update({ status: nextStatus, updated_at: new Date().toISOString() })
-            .eq("payment_provider", "square").eq("square_order_id", squarePayment.order_id).eq("status", "pending");
+            .eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").eq("status", "pending");
           if (error) throw error;
           if (failedPayment) {
             const { error: orderError } = await admin.from("orders").update({
