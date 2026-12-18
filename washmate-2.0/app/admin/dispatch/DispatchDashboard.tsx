@@ -9,7 +9,7 @@ type Order = {
   pickup_window_start: string | null; pickup_window_end: string | null; service_type: string | null;
   estimated_weight_lbs: number | null; estimated_bag_count: number | null; total_cents: number;
   currency: string; created_at: string; customer_name: string; payment_status: string | null;
-  payment_provider: string | null; pickup_zip: string | null;
+  payment_provider: string | null; pickup_zip: string | null; booking_details: Record<string, unknown> | null;
 };
 type Queue = { orders: Order[]; providers: Provider[] };
 
