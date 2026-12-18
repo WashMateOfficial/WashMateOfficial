@@ -296,7 +296,7 @@ export async function POST(request: Request) {
             if (orderUpdateError) throw orderUpdateError;
             await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
           }
-        } else if ((squarePayment?.status === "FAILED" || squarePayment?.status === "CANCELED") && squarePayment.order_id) {
+        } else if (squarePayment && (squarePayment.status === "FAILED" || squarePayment.status === "CANCELED")) {
           const nextStatus = squarePayment.status === "CANCELED" ? "cancelled" : "failed";
           const { data: failedPayment, error: failedLookupError } = await admin.from("payments")
             .select("order_id").eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").maybeSingle();
@@ -309,10 +309,11 @@ export async function POST(request: Request) {
               status: "cancelled", updated_at: new Date().toISOString(),
             }).eq("id", failedPayment.order_id).eq("status", "pending_payment");
             if (orderError) throw orderError;
+            await admin.rpc("wm_release_pickup_window_hold", { p_order_id: failedPayment.order_id });
           }
-        } else if (squarePayment?.order_id) {
+        } else if (squarePayment?.reference_id) {
           const { error } = await admin.from("payments").update({ status: "processing", updated_at: new Date().toISOString() })
-            .eq("payment_provider", "square").eq("square_order_id", squarePayment.order_id).eq("status", "pending");
+            .eq("payment_provider", "square").eq("id", squarePayment.reference_id).eq("status", "pending");
           if (error) throw error;
         }
       }
