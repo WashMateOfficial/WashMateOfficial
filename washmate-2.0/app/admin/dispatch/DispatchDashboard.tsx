@@ -28,6 +28,9 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [squareConnected, setSquareConnected] = useState(false);
+  const [squareStatusLoading, setSquareStatusLoading] = useState(true);
+  const [squareConnecting, setSquareConnecting] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
@@ -42,6 +45,29 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/square/connect/status", { cache: "no-store" })
+      .then(response => response.ok ? response.json() : Promise.reject(new Error("status unavailable")))
+      .then(body => { if (active) setSquareConnected(body.connected === true); })
+      .catch(() => { if (active) setSquareConnected(false); })
+      .finally(() => { if (active) setSquareStatusLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  async function connectWashMateSquare() {
+    setSquareConnecting(true); setError("");
+    try {
+      const response = await fetch("/api/square/connect/start", { method: "POST" });
+      const body = await response.json();
+      if (!response.ok || !body.authorizationUrl) throw new Error(body.error || "Could not start Square connection.");
+      window.location.assign(body.authorizationUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start Square connection.");
+      setSquareConnecting(false);
+    }
+  }
 
   async function assign(orderId: string) {
     const providerId = choices[orderId];
@@ -62,6 +88,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
   }
 
   const assignable = queue.orders.filter(order => order.status === "placed" && order.payment_status === "succeeded" && !order.provider_id);
+  const ownerFulfillment = assignable.length;
   const awaitingPayment = queue.orders.filter(order => order.status === "pending_payment" || order.payment_status !== "succeeded");
   const providerOptions = (order: Order) => queue.providers.filter(provider => order.pickup_zip && provider.zipCodes.includes(order.pickup_zip));
 
@@ -73,13 +100,18 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
     <section className="booking-page-intro wrap">
       <span className="eyebrow"><span className="eyebrow-dot" /> WASHMATE OPERATIONS</span>
       <h1>Order <em>dispatch.</em></h1>
-      <p>Welcome, {adminName}. Review paid orders, see washers whose approved services cover the pickup ZIP code, and assign each order.</p>
+      <p>Welcome, {adminName}. New launch-period orders are paid to WashMate and fulfilled by the WashMate team. Marketplace assignment remains available for later expansion.</p>
     </section>
     <section className="dispatch-content wrap">
       <div className="dispatch-panel">
-        <div className="dispatch-panel-heading"><div><span className="mini-label">ADMIN DISPATCH QUEUE</span><h2>Orders waiting for a washer</h2></div><button className="button button-light" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
+        <div className="dispatch-panel-heading"><div><span className="mini-label">ADMIN DISPATCH QUEUE</span><h2>Owner-operated orders</h2></div><button className="button button-light" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
+        <div className="dispatch-empty" style={{ marginBottom: 18 }}>
+          <strong>{squareStatusLoading ? "Checking Square…" : squareConnected ? "Square is connected" : "Square account needs connecting"}</strong><br />
+          {squareConnected ? "Customer payments are routed to WashMate’s own merchant account." : "Connect WashMate’s Square merchant account before accepting customer payments."}
+          {!squareConnected ? <div style={{ marginTop: 12 }}><button className="button button-dark" type="button" disabled={squareConnecting || squareStatusLoading} onClick={() => void connectWashMateSquare()}>{squareConnecting ? "Connecting…" : "Connect WashMate Square"}</button></div> : null}
+        </div>
         <div className="equipment-grid" style={{ marginBottom: 20 }}>
-          <div className="dispatch-empty"><strong>{assignable.length}</strong><br />Paid · ready to assign</div>
+          <div className="dispatch-empty"><strong>{ownerFulfillment}</strong><br />Paid · ready for WashMate fulfillment</div>
           <div className="dispatch-empty"><strong>{awaitingPayment.length}</strong><br />Awaiting payment confirmation</div>
           <div className="dispatch-empty"><strong>{queue.providers.length}</strong><br />Approved active washers</div>
         </div>
@@ -87,7 +119,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
         {error ? <p role="alert" className="dispatch-notice">{error}</p> : null}
         {loading ? <p className="dispatch-empty">Loading current orders…</p> : queue.orders.length === 0 ? <p className="dispatch-empty">No pending orders are in the database yet. Paid orders with status “placed” will appear here.</p> : queue.orders.map(order => {
           const eligible = providerOptions(order);
-          const canAssign = order.status === "placed" && order.payment_status === "succeeded" && !order.provider_id;
+          const canAssign = order.status === "placed" && order.payment_status === "succeeded" && !order.provider_id && order.booking_details?.fulfillment_mode !== "owner_operated";
           return <article className="dispatch-claimed-order" key={order.id}>
             <div style={{ flex: 1, minWidth: 250 }}>
               <strong>WashMate #{order.order_number} · {order.status.replaceAll("_", " ")}</strong>
@@ -105,15 +137,15 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
               </select>
               <button className="button button-dark" type="button" disabled={!choices[order.id] || saving === order.id} onClick={() => void assign(order.id)}>{saving === order.id ? "Assigning…" : "Assign washer"}</button>
               {eligible.length === 0 ? <small>No approved active washer currently lists this pickup ZIP. Add provider approval, an active service, and ZIP coverage first.</small> : null}
-            </div> : <div><strong>{order.payment_status === "succeeded" ? "Already assigned / not dispatchable" : "Waiting for verified payment"}</strong></div>}
+            </div> : <div><strong>{order.payment_status !== "succeeded" ? "Waiting for verified payment" : order.provider_id ? "Assigned to marketplace washer" : "Owner-operated · WashMate fulfillment"}</strong></div>}
           </article>;
         })}
       </div>
       <aside className="dispatch-panel">
         <h2>Dispatch rules</h2>
         <ol>
-          <li>Only orders in “placed” status with a successful payment can be assigned.</li>
-          <li>Only approved provider accounts with an active service and matching service ZIP are selectable.</li>
+          <li>New launch-period orders remain unassigned and are fulfilled by WashMate after Square confirms payment.</li>
+          <li>Marketplace assignment remains available for future expansion; it is not required for owner-operated orders.</li>
           <li>Assignment is saved on the order and remains “placed” until the washer accepts it.</li>
           <li>Customer and provider notifications are not yet connected to this first admin dispatch screen.</li>
         </ol>
