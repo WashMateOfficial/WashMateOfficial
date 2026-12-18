@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getSquarePlatformAccessToken, squareApiBase } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 
@@ -33,12 +34,9 @@ function safeEqual(a: string, b: string) {
 }
 
 async function squareGet<T>(path: string): Promise<T> {
-  const token = process.env.SQUARE_ACCESS_TOKEN?.trim();
-  const environment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
-  if (!token || !["sandbox", "production"].includes(environment ?? "")) throw new Error("Square API is not configured.");
-  const base = environment === "sandbox" ? "https://connect.squareupsandbox.com" : "https://connect.squareup.com";
-  const response = await fetch(`${base}${path}`, {
-    headers: { Authorization: `Bearer ${token}`, "Square-Version": "2026-11-18" },
+  const seller = await getSquarePlatformAccessToken();
+  const response = await fetch(`${squareApiBase()}${path}`, {
+    headers: { Authorization: `Bearer ${seller.accessToken}`, "Square-Version": "2026-11-18" },
     cache: "no-store",
   });
   const data = await response.json().catch(() => ({}));
