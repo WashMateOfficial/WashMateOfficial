@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     const db = createAdminClient();
 
     const { data: orders, error: ordersError } = await db.from("orders")
-      .select("id,order_number,status,customer_id,provider_id,pickup_address,pickup_window_start,pickup_window_end,service_type,load_category,estimated_weight_lbs,estimated_bag_count,total_cents,currency,created_at")
+      .select("id,order_number,status,customer_id,provider_id,pickup_address,pickup_window_start,pickup_window_end,service_type,load_category,estimated_weight_lbs,estimated_bag_count,total_cents,currency,created_at,booking_details")
       .in("status", ["placed", "pending_payment"])
       .is("provider_id", null)
       .order("created_at", { ascending: true });
