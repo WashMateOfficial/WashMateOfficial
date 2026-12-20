@@ -27,7 +27,7 @@ import {
   renderAdverseActionNotice,
   renderPreAdverseNotice,
 } from "../lib/fcraNotices";
-import { getUncachableStripeClient } from "../stripeClient";
+import { getUncachableStripeClient, getStripePublishableKey } from "../stripeClient";
 import { createSquareOrderCheckoutLink } from "../squareClient";
 import {
   executePayout,
