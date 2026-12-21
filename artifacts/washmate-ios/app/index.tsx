@@ -29,6 +29,10 @@ import {
 } from "@/lib/webview-routing";
 import { usePush } from "./_layout";
 
+// Keep the runtime WebView unchanged while containing its React JSX type
+// compatibility cast at this native-component boundary.
+const CompatibleWebView = WebView as unknown as React.ComponentType<any>;
+
 export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -146,7 +150,7 @@ export default function HomeScreen() {
       <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
 
       {!hasError && (
-        <WebView
+        <CompatibleWebView
           ref={webViewRef}
           source={{ uri: WASHMATE_URL }}
           style={styles.webview}
@@ -159,7 +163,7 @@ export default function HomeScreen() {
             setIsLoading(false);
             setHasError(true);
           }}
-          onHttpError={({ nativeEvent }) => {
+          onHttpError={({ nativeEvent }: { nativeEvent: { statusCode: number } }) => {
             if (nativeEvent.statusCode >= 400) {
               setIsLoading(false);
               setHasError(true);
