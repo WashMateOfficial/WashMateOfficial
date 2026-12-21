@@ -4,6 +4,7 @@ import { Link } from "expo-router";
 import * as Linking from "expo-linking";
 import type { User } from "@supabase/supabase-js";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { posthog } from "../lib/posthog";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-2-0-preview-tpt9.onrender.com").replace(/\/+$/, "");
 const WEIGHT_PER_BAG: Record<string, number> = { light: 11, typical: 13.5, heavy: 15.5 };
@@ -142,6 +143,7 @@ export default function BookingScreen() {
     }
 
     setBusy(true);
+    posthog?.capture("checkout_attempted", { platform: "mobile", service_type: serviceType });
     try {
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
@@ -173,9 +175,11 @@ export default function BookingScreen() {
       if (!response.ok || typeof result.url !== "string") throw new Error(result.error || "Secure checkout could not be started.");
       const checkoutUrl = new URL(result.url);
       if (checkoutUrl.protocol !== "https:" || !(checkoutUrl.hostname === new URL(API_BASE_URL).hostname || checkoutUrl.hostname === "square.link" || checkoutUrl.hostname.endsWith(".square.link") || checkoutUrl.hostname.endsWith(".squareup.com"))) throw new Error("WashMate received an unexpected checkout address. Please contact support.");
+      posthog?.capture("checkout_started", { platform: "mobile", payment_provider: "square" });
       await Linking.openURL(result.url);
       setMessage("Secure Square checkout opened. Complete payment there; your order will appear after WashMate verifies payment.");
     } catch (caught) {
+      posthog?.capture("checkout_failed", { platform: "mobile", failure_code: "checkout_request_failed" });
       setError(caught instanceof Error ? caught.message : "We could not start checkout. Please try again.");
     } finally {
       setBusy(false);

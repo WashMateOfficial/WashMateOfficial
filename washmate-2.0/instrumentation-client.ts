@@ -8,10 +8,10 @@ if (token) {
     api_host: "/ingest",
     ui_host: host.includes("eu.") ? "https://eu.posthog.com" : "https://us.posthog.com",
     defaults: "2026-08-30",
-    capture_pageview: "history_change",
+    capture_pageview: false,
     autocapture: false,
     disable_session_recording: true,
-    capture_pageleave: false,
+    capture_pageleave: true,
     debug: process.env.NODE_ENV === "development",
   });
 } else if (process.env.NODE_ENV === "development") {
