@@ -193,6 +193,9 @@ export default function RoleSelection() {
               </p>
             )}
             <p className="text-xs text-muted-foreground mt-2">
+              Address matches are provided by Google. You can enter your address manually instead.
+            </p>
+            <p className="text-xs text-muted-foreground mt-2">
               {role === 'washer'
                 ? 'This is the area you serve. It is never shown to customers.'
                 : 'Only revealed to your assigned washer once they accept your order.'}
