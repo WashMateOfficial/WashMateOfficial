@@ -1,6 +1,8 @@
 import PostHog from "posthog-react-native";
 
-const token = process.env.EXPO_PUBLIC_POSTHOG_API_KEY?.trim();
+// This is a public PostHog project ingestion key (safe for client apps), not a personal API secret.
+// EAS can override it at build time; the fallback keeps analytics enabled on configured builds.
+const token = process.env.EXPO_PUBLIC_POSTHOG_API_KEY?.trim() || "phc_BSQpQLkwQ3W43XPWVt7hzRA5ktrVXKcGdxifYcUPhUyn";
 const host = process.env.EXPO_PUBLIC_POSTHOG_HOST?.trim() || "https://us.i.posthog.com";
 
 if (!token && __DEV__) {
