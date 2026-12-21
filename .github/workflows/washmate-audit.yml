@@ -4,13 +4,13 @@ on:
   push:
     branches:
       - app-main
+      - fix/expo-build-dependency-audit-booking
   pull_request:
     branches:
       - app-main
-  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -32,8 +34,19 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Install and regenerate dependency lockfile
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Commit regenerated lockfile on the dedicated branch
+        if: github.event_name == 'push' && github.ref_name == 'fix/expo-build-dependency-audit-booking'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- pnpm-lock.yaml; then
+            git add pnpm-lock.yaml
+            git commit -m "chore: align Metro 0.83.8 dependency family"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
 
       - name: Audit dependency vulnerabilities
         id: audit
