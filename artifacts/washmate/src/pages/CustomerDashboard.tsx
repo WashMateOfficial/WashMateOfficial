@@ -570,27 +570,6 @@ export default function CustomerDashboard() {
                 </section>
               )}
 
-              <div className="pt-4 border-t border-border flex items-center justify-between">
-                <div>
-                  <div className="text-sm text-muted-foreground">Total Flat Fee</div>
-                  <div className="text-3xl font-display font-bold text-foreground">${totalFee}</div>
-                </div>
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="px-5 py-3 rounded-xl font-semibold text-muted-foreground hover:bg-secondary transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={createOrder.isPending}
-                    className="px-6 py-3 rounded-xl font-bold bg-primary text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:opacity-50"
-                  >
-                    {createOrder.isPending ? 'Confirming...' : 'Confirm Pickup'}
-                  </button>
-                </div>
               {bookingStep === 'details' ? (
                 <div className="pt-4 border-t border-border flex items-center justify-between">
                   <div>
