@@ -21,7 +21,8 @@ export default function CustomerDashboard() {
   const retryOrderCheckout = useRetryOrderCheckout();
   const unlockStatus = useCustomerUnlock();
 
-  const [isModalOpen, setIsModalOpen] = useState(false);\n  const [bookingStep, setBookingStep] = useState<'details' | 'estimate'>('details');
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [bookingStep, setBookingStep] = useState<'details' | 'estimate'>('details');
   const [isUnlockOpen, setIsUnlockOpen] = useState(false);
   const [isReconcilingPayment, setIsReconcilingPayment] = useState(false);
   const [returnMessage, setReturnMessage] = useState<string | null>(null);
