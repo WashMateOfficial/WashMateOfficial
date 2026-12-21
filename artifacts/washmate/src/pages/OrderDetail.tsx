@@ -8,6 +8,7 @@ import type { Order } from '@/lib/api';
 import { ORDER_STATUS_LABELS, StatusBadge, type OrderStatus } from '@/components/ui/StatusBadge';
 import { useAuth } from '@/hooks/use-auth';
 import { OrderIncidentReport } from '@/components/IncidentSupport';
+import { OrderFeedback } from '@/components/OrderFeedback';
 
 const LOAD_SIZE_LABELS: Record<string, string> = {
   small: '1 Bag (Small)',
@@ -175,6 +176,7 @@ export default function OrderDetail() {
           })}
         </ol>
       </div>
+      <OrderFeedback orderId={order.id} status={order.status} washerId={order.washerId ?? null} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useAuth } from '@/hooks/use-auth';
-import { LogOut, Droplets, Shield, CreditCard, Settings, ChartNoAxesCombined } from 'lucide-react';
+import { LogOut, Droplets, Shield, CreditCard, Settings, ChartNoAxesCombined, Users } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Link } from 'wouter';
 import { useIncidentAccess } from '@/hooks/use-incidents';
@@ -60,6 +60,7 @@ export function Navbar() {
 
           <Link href="/incidents" className="px-2 py-2 rounded-lg text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary" data-testid="link-incidents">Reports</Link>
           {access.data?.isAdmin && <Link href="/admin/incidents" className="px-2 py-2 rounded-lg text-xs sm:text-sm font-medium text-primary hover:bg-secondary" data-testid="link-admin-incidents">Review</Link>}
+          {access.data?.isAdmin && <Link href="/admin/washers" className="flex items-center gap-2 px-2 py-2 rounded-lg text-xs sm:text-sm font-medium text-primary hover:bg-secondary" data-testid="link-admin-washers"><Users className="h-4 w-4"/><span className="hidden sm:inline">Washers</span></Link>}
           {access.data?.isAdmin && <Link href="/admin/revenue" className="flex items-center gap-2 px-2 py-2 rounded-lg text-xs sm:text-sm font-medium text-primary hover:bg-secondary" data-testid="link-admin-revenue"><ChartNoAxesCombined className="h-4 w-4" /><span className="hidden sm:inline">Revenue</span></Link>}
           <Link href="/privacy">
             <span className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer" data-testid="link-privacy">
