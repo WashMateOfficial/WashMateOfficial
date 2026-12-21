@@ -2,12 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { trackAnalyticsEvent } from "../lib/analytics";
+import { LAUNDRY_SERVICE_CATALOG } from "../lib/service-catalog";
 
-const services = [
-  { id: "wash-fold", name: "Wash & Fold", detail: "Everyday laundry, washed, dried, and neatly folded.", price: "Quote before booking", icon: "✳" },
-  { id: "bulky", name: "Bedding & Bulky", detail: "Freshen up comforters, blankets, and larger items.", price: "Custom quote", icon: "⌂" },
-  { id: "special", name: "Special Care", detail: "Extra attention for the pieces that need it.", price: "Custom quote", icon: "♡" },
-];
+const services = LAUNDRY_SERVICE_CATALOG.map((service) => ({
+  id: service.id,
+  name: service.shortName,
+  detail: service.description,
+  price: service.customerPriceLabel,
+  icon: service.icon,
+}));
 
 export default function Home() {
   const [selected, setSelected] = useState("wash-fold");
@@ -51,11 +54,11 @@ export default function Home() {
       </section>
 
       <section className="section wrap" id="services">
-        <div className="section-heading"><div><span className="mini-label">A FRESH TAKE ON THE EVERYDAY</span><h2>Laundry care that<br /><em>fits your life.</em></h2></div><p>Choose what you need. We’ll help connect you with a local laundry pro who can take it from here.</p></div>
+        <div className="section-heading"><div><span className="mini-label">A FRESH TAKE ON THE EVERYDAY</span><h2>Laundry care that<br /><em>fits your life.</em></h2></div><p>Choose a laundry service. We’ll check for an eligible local washer who offers it in your area.</p></div>
         <div className="service-grid">
           {services.map((service) => <button className={selected === service.id ? "service-card selected" : "service-card"} key={service.id} onClick={() => { setSelected(service.id); trackAnalyticsEvent("service_interest_selected", { service_type: service.id }); }}><span className="service-icon">{service.icon}</span><span className="service-title">{service.name}</span><span className="service-detail">{service.detail}</span><span className="service-bottom"><strong>{service.price}</strong><span className="circle-arrow">↗</span></span></button>)}
         </div>
-        <div className="selection-note"><span className="selection-check">✓</span><span><strong>{selectedService.name}</strong> selected. Final services, availability, and pricing will be confirmed before launch.</span></div><a className="button button-dark service-continue" href={`/book?service=${selected}`}>Continue with {selectedService.name} <span>→</span></a>
+        <div className="selection-note"><span className="selection-check">✓</span><span><strong>{selectedService.name}</strong> selected. Provider availability is confirmed for your ZIP and pickup window before an order can be placed.</span></div><a className="button button-dark service-continue" href={`/book?service=${selected}`}>Continue with {selectedService.name} <span>→</span></a>
       </section>
 
       <section className="how-section" id="how"><div className="wrap how-inner"><div><span className="mini-label">SIMPLE AS 1, 2, 3</span><h2>Time back in<br /><em>your hands.</em></h2></div><div className="steps"><article><b>01</b><div><h3>Tell us what you need</h3><p>Choose your laundry service and preferred pickup window.</p></div></article><article><b>02</b><div><h3>Your local pro takes it from here</h3><p>We connect your order with an eligible laundry provider.</p></div></article><article><b>03</b><div><h3>Enjoy the fresh start</h3><p>Follow your order and get your laundry back, fresh and ready.</p></div></article></div></div></section>

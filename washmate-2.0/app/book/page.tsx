@@ -4,17 +4,19 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 import SquareCardCheckout from "@/components/SquareCardCheckout";
+import { LAUNDRY_ADD_ON_REQUESTS, LAUNDRY_SERVICE_CATALOG, getLaundryService } from "@/lib/service-catalog";
 
 type SquareCheckoutIntent = { orderId: string; orderNumber: number; paymentId: string; amountCents: number; serviceSubtotalCents: number; commissionCents: number; washerShareCents: number; commissionRateBps: number; squareApplicationId: string; squareLocationId: string; squareEnvironment: "sandbox" | "production" };
 type CheckoutBilling = { firstName: string; lastName: string; email: string; phone: string; address: string; unit?: string; city: string; state: string; zip: string };
 
-const serviceOptions = [
-  { value: "wash-fold", label: "Everyday wash & fold" },
-  { value: "bedding", label: "Bedding (sheets, blankets, comforters)" },
-  { value: "bulky", label: "Bulky items (large or oversized loads)" },
-  { value: "mixed", label: "Mixed load" },
-  { value: "special", label: "Special care / delicate items" },
-];
+const serviceOptions = LAUNDRY_SERVICE_CATALOG.map((service) => ({
+  value: service.id,
+  label: service.shortName,
+  description: service.description,
+  price: service.customerPriceLabel,
+  note: service.note,
+  pricingMode: service.pricingMode,
+}));
 
 const BAG_ESTIMATES = [
   { value: "light", label: "Lightly filled", range: "10–12 lb", pounds: 11, detail: "Loose everyday clothes" },
@@ -30,6 +32,7 @@ export default function BookingPage() {
   const [bagFill, setBagFill] = useState("typical");
   const [includesBedding, setIncludesBedding] = useState(false);
   const [includesComforter, setIncludesComforter] = useState(false);
+  const [selectedAddOns, setSelectedAddOns] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutIntent, setCheckoutIntent] = useState<SquareCheckoutIntent | null>(null);
@@ -49,7 +52,7 @@ export default function BookingPage() {
     trackAnalyticsEvent("booking_started", { platform: "web" });
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("service");
-    if (requested && ["wash-fold", "bedding", "bulky", "mixed", "special"].includes(requested)) setService(requested);
+    if (requested && LAUNDRY_SERVICE_CATALOG.some((item) => item.id === requested)) setService(requested);
     const zip = params.get("zip");
     if (zip) {
       const field = document.getElementById("zip") as HTMLInputElement | null;
@@ -79,15 +82,16 @@ export default function BookingPage() {
     return () => { active = false; };
   }, [pickupDate]);
 
-  const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);
+  const selectedService = useMemo(() => getLaundryService(service).shortName, [service]);
+  const selectedServiceConfig = getLaundryService(service);
 
   useEffect(() => {
     trackAnalyticsEvent("booking_service_selected", { service_type: service });
   }, [service]);
   const selectedBagEstimate = BAG_ESTIMATES.find((item) => item.value === bagFill) ?? BAG_ESTIMATES[1];
   const estimatedPounds = Math.max(0, Number(bagCount) || 0) * selectedBagEstimate.pounds;
-  const laundryEstimate = Math.max(25, estimatedPounds * 1.89);
-  const estimatedPrice = service === "wash-fold" || service === "mixed" ? laundryEstimate : null;
+  const laundryEstimate = Math.max((selectedServiceConfig.minimumCents ?? 2500) / 100, estimatedPounds * ((selectedServiceConfig.pricePerPoundCents ?? 189) / 100));
+  const estimatedPrice = selectedServiceConfig.pricingMode === "per-pound" ? laundryEstimate : null;
   const estimatedDistanceFee = 7.99;
   const estimatedTotal = estimatedPrice === null ? null : estimatedPrice + estimatedDistanceFee;
 
@@ -102,7 +106,7 @@ export default function BookingPage() {
     setCheckoutError("");
     setNeedsSignIn(false);
     if (service !== "wash-fold" && service !== "mixed") {
-      setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
+      setCheckoutError("Bedding, bulky, delicate, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
       return;
     }
     if (!pickupDate || !pickupWindow) {
@@ -152,7 +156,7 @@ export default function BookingPage() {
             zip: data.get("zip"),
           },
           pickupNotes: data.get("pickupNotes"),
-          laundryNotes: data.get("laundryNotes"),
+          laundryNotes: [String(data.get("laundryNotes") ?? ""), ...selectedAddOns.map((id) => LAUNDRY_ADD_ON_REQUESTS.find((item) => item.id === id)?.name).filter(Boolean).map((name) => `Requested add-on: ${name}`)].filter(Boolean).join("\n"),
           includesBedding,
           includesComforter,
         }),
@@ -273,7 +277,7 @@ export default function BookingPage() {
                 {serviceOptions.map((option) => <label className={service === option.value ? "choice-card choice-selected" : "choice-card"} key={option.value}>
                   <input type="radio" name="service" value={option.value} checked={service === option.value} onChange={() => { setService(option.value); if (option.value === "bedding" || option.value === "bulky") setIncludesBedding(true); }} />
                   <span className="choice-radio" />
-                  <span className="choice-label">{option.label}</span>
+                  <span className="choice-label" style={{ display: "grid", gap: 5 }}><strong>{option.label}</strong><small style={{ color: "#66756c", fontWeight: 400, lineHeight: 1.4 }}>{option.description}</small><small style={{ color: "#39765b", fontWeight: 700 }}>{option.price}</small>{option.note && <small style={{ color: "#8a6530" }}>{option.note}</small>}</span>
                 </label>)}
               </div>
             </div>
@@ -306,6 +310,16 @@ export default function BookingPage() {
               <label className="equipment-check"><input type="checkbox" checked={includesBedding} onChange={(event) => setIncludesBedding(event.target.checked)} /><span><strong>This load includes bedding or large blankets</strong><small>Sheets, quilts, blankets, or bulky bedding.</small></span></label>
               <label className="equipment-check"><input type="checkbox" checked={includesComforter} onChange={(event) => setIncludesComforter(event.target.checked)} /><span><strong>This load includes one or more comforters</strong><small>We’ll require a washer that has specifically listed comforter capability.</small></span></label>
             </div>
+            <div className="form-field" style={{ marginTop: 18 }}>
+              <span>OPTIONAL CARE PREFERENCES</span>
+              <p style={{ margin: "6px 0 10px", color: "#66756c", fontSize: 13 }}>These are requests, not automatic paid upgrades. The washer must confirm availability and any price before you approve it.</p>
+              <div style={{ display: "grid", gap: 10 }}>
+                {LAUNDRY_ADD_ON_REQUESTS.map((item) => <label key={item.id} className="equipment-check">
+                  <input type="checkbox" checked={selectedAddOns.includes(item.id)} onChange={(event) => setSelectedAddOns((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />
+                  <span><strong>{item.name}</strong><small>{item.description}</small></span>
+                </label>)}
+              </div>
+            </div>
             <label className="form-field"><span>ANYTHING ELSE WE SHOULD KNOW?</span><textarea name="laundryNotes" rows={3} placeholder="For example: two comforters, king-size bedding, stain treatment, fragrance preferences…" /></label>
             <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The pickup and delivery fee is currently $7.99. Checkout shows the estimated total and any applicable tax before you pay. WashMate’s platform commission is deducted from the washer’s settlement; it is not an added customer fee. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount.</p></div>
           </section>}
@@ -321,7 +335,7 @@ export default function BookingPage() {
           <h3>A little more room<br />in your day.</h3>
           <div className="summary-line"><span>Service</span><strong>{selectedService}</strong></div>
           <div className="summary-line"><span>Estimated bags</span><strong>{bagCount} × 13-gallon</strong></div><div className="summary-line"><span>Estimated dry weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div className="summary-line"><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div className="summary-line"><span>Estimated distance fee</span><strong>{step === 2 ? `From ${estimatedDistanceFee.toFixed(2)}` : "Calculated in estimate"}</strong></div><div className="summary-line"><span>Estimated total</span><strong>{step === 2 && estimatedTotal !== null ? `${estimatedTotal.toFixed(2)}+` : "Shown next"}</strong></div><div className="summary-line"><span>Bedding / bulky items</span><strong>{includesBedding || service === "bedding" || service === "bulky" ? "Included" : "Not selected"}</strong></div><div className="summary-line"><span>Comforter capability</span><strong>{includesComforter ? "Required" : "Not required"}</strong></div>
-          <div className="summary-foot">Standard wash & fold uses $1.89/lb with a $25 minimum plus the current $7.99 pickup and delivery fee. WashMate’s platform commission is deducted from the washer’s service settlement; it is not added as a separate customer surcharge. Checkout shows any applicable tax before payment. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount. Bedding, bulky, and special-care services require a custom laundry quote.</div>
+          <div className="summary-foot">Standard wash & fold and mixed everyday laundry are estimated at $1.89/lb with a $25 minimum, plus the current $7.99 pickup and delivery fee. WashMate’s platform commission is deducted from the washer’s service settlement; it is not added as a separate customer surcharge. Checkout shows any applicable tax before payment. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount. Bedding, bulky, delicate, and special-care services require a custom laundry quote and a suitable available washer.</div>
           <div className="summary-art">✳</div>
         </aside>
       </section>
