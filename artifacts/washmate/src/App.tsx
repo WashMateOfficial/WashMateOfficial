@@ -41,6 +41,7 @@ const OrderDetail = lazy(() => import("@/pages/OrderDetail"));
 const Incidents = lazy(() => import("@/pages/Incidents"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const RevenueDashboard = lazy(() => import("@/pages/RevenueDashboard"));
+const AdminWashers = lazy(() => import("@/pages/AdminWashers"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 const Navbar = lazy(() =>
   import("@/components/layout/Navbar").then((module) => ({
@@ -105,6 +106,8 @@ function getPrivatePageMetadata(path: string): PageMetadata | undefined {
                     ? "Incident Support | WashMate"
                     : path === "/admin/revenue"
                       ? "Revenue Dashboard | WashMate"
+                      : path === "/admin/washers"
+                        ? "Washer Management | WashMate"
                       : undefined;
 
   return title
@@ -381,6 +384,7 @@ function Router() {
             <Route path="/admin/incidents/:id" component={Incidents} />
             <Route path="/admin/incidents" component={Incidents} />
             <Route path="/admin/revenue" component={RevenueDashboard} />
+            <Route path="/admin/washers" component={AdminWashers} />
             <Route path="/privacy">
               <PrivacyPolicy />
             </Route>
