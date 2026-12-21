@@ -2,7 +2,7 @@ import posthog from "posthog-js";
 
 type EventProperties = Record<string, string | number | boolean | null | undefined>;
 
-const sensitiveProperty = /^(email|phone|first_name|last_name|full_name|name|address|street|unit|city|state|zip|postal_code|password|token|note|notes|pickup_notes|laundry_notes|card|card_number|amount_cents|price_cents|payment_details)$/i;
+const sensitiveProperty = /(^|_)(email|phone|first_name|last_name|full_name|name|address|street|unit|city|state|zip|postal_code|password|token|notes?|card|card_number|amount_cents|price_cents|payment_details|contact|pickup|booking_details)(_|$)/i;
 
 declare global {
   interface Window {
