@@ -280,7 +280,7 @@ export default function CustomerDashboard() {
                    )}
                 </div>
                 <div className="text-right">
-                  {order.paymentStatus === 'unpaid' && (
+                  {('paymentStatus' in order && order.paymentStatus === 'unpaid') && (
                     <button
                       type="button"
                       onClick={() => retryOrderCheckout.mutate({ orderId: order.id })}

@@ -1,7 +1,8 @@
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
-const { spawn } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
+const os = require("os");
 const { Readable } = require("stream");
 const { pipeline } = require("stream/promises");
 
@@ -85,6 +86,13 @@ function getDeploymentDomain() {
 
   if (process.env.EXPO_PUBLIC_DOMAIN) {
     return stripProtocol(process.env.EXPO_PUBLIC_DOMAIN);
+  }
+
+  // CI verifies the native bundles but does not publish a Replit-hosted
+  // Expo Go deployment. Never invent a deployment hostname in automation.
+  if (process.env.CI) {
+    console.log("No deployment domain in CI; running a non-publishing Expo export check.");
+    return null;
   }
 
   console.error(
@@ -536,6 +544,29 @@ async function main() {
   setupSignalHandlers();
 
   const domain = getDeploymentDomain();
+  if (!domain) {
+    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "washmate-expo-ci-"));
+    try {
+      const result = spawnSync(
+        "pnpm",
+        ["exec", "expo", "export", "--platform", "all", "--output-dir", outputDir],
+        {
+          cwd: projectRoot,
+          env: { ...process.env, CI: "1" },
+          stdio: "inherit",
+        },
+      );
+      if (result.error) throw result.error;
+      if (result.status !== 0) {
+        throw new Error(`Expo CI export failed with exit code ${result.status ?? "unknown"}`);
+      }
+      console.log("Expo CI export completed. No deployment was performed.");
+    } finally {
+      fs.rmSync(outputDir, { recursive: true, force: true });
+    }
+    return;
+  }
+
   const expoPublicReplId = getExpoPublicReplId();
   const baseUrl = `https://${domain}`;
   const timestamp = `${Date.now()}-${process.pid}`;
