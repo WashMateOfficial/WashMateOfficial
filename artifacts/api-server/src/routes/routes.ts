@@ -3,7 +3,7 @@ import type { Server } from "http";
 import { storage } from "../storage";
 import { pool } from "../db";
 import { api } from "../shared-routes";
-import { z } from "zod";
+import { z } from "zod/v3";
 import { isAuthenticated, getUserId, toPublicUser } from "../auth";
 import { profileUpdateSchema, SENSITIVE_FIELD_MASK, type WasherProfile } from "@workspace/db";
 import {
