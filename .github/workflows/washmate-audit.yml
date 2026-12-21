@@ -4,21 +4,30 @@ on:
   push:
     branches:
       - app-main
+      - fix/expo-build-dependency-audit-booking
   pull_request:
     branches:
       - app-main
   workflow_dispatch:
+    inputs:
+      refresh_lockfile:
+        description: Regenerate and commit pnpm-lock.yaml on the selected branch
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -35,15 +44,29 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --no-frozen-lockfile
 
+      - name: Commit regenerated lockfile when explicitly requested
+        if: github.event_name == 'workflow_dispatch' && inputs.refresh_lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- pnpm-lock.yaml; then
+            git add pnpm-lock.yaml
+            git commit -m "chore: refresh patched dependency lockfile"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
+
       - name: Audit dependency vulnerabilities
         shell: bash
         run: |
           set +e
-          pnpm audit --json > pnpm-audit.json
+          pnpm audit --json --audit-level=moderate > pnpm-audit.json
           audit_status=$?
+          set -e
           echo "pnpm audit exit code: $audit_status"
-          cat pnpm-audit.json
-          exit 0
+          if [ "$audit_status" -ne 0 ]; then
+            cat pnpm-audit.json
+            exit "$audit_status"
+          fi
 
       - name: Typecheck and build all workspaces
         run: pnpm run build
