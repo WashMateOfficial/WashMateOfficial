@@ -1,0 +1,86 @@
+name: WashMate isolated Expo and dependency security validation
+
+on:
+  push:
+    branches:
+      - fix/washmate-expo-security-20261221
+
+permissions:
+  contents: write
+
+concurrency:
+  group: washmate-expo-security-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out isolated repair branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install updated dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Persist regenerated pnpm lockfile on this branch only
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "pnpm-lock.yaml is already current."
+          else
+            git commit -m "chore: regenerate lockfile for security updates"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Audit dependencies
+        shell: bash
+        run: |
+          pnpm audit --json > pnpm-audit.json || true
+          node --input-type=commonjs -e '
+            const fs = require("node:fs");
+            const audit = JSON.parse(fs.readFileSync("pnpm-audit.json", "utf8"));
+            const v = audit.metadata?.vulnerabilities ?? {};
+            console.log("Dependency audit totals:", JSON.stringify(v));
+            const blocking = (v.critical ?? 0) + (v.high ?? 0) + (v.moderate ?? 0);
+            if (blocking > 0) process.exit(1);
+          '
+
+      - name: Typecheck and build all workspaces
+        run: pnpm run build
+
+      - name: Run API server tests
+        run: pnpm --filter @workspace/api-server test
+
+      - name: Run Square Sandbox checkout round-trip
+        env:
+          SQUARE_ACCESS_TOKEN: ${{ secrets.SQUARE_SANDBOX_ACCESS_TOKEN }}
+          SQUARE_LOCATION_ID: ${{ secrets.SQUARE_SANDBOX_LOCATION_ID }}
+          SQUARE_ENVIRONMENT: sandbox
+        run: pnpm --filter @workspace/scripts exec tsx src/square-sandbox-checkout.ts
+
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: washmate-security-repair-audit
+          path: |
+            pnpm-audit.json
+            pnpm-lock.yaml
+          if-no-files-found: warn
