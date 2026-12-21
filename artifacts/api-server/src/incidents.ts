@@ -1,7 +1,7 @@
 import express, { type Express, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { deploymentDomains } from "./lib/domains";
-import { z } from "zod";
+import { z } from "zod/v3";
 import { pool } from "./db";
 import { isAuthenticated, getUserId } from "./auth";
 import { canReadIncident, isIncidentAdmin, retryWindowOpen } from "./incidentPolicy";
