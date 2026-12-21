@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { captureServerAnalyticsEvent } from "@/lib/server-analytics";
 import { getSquarePlatformAccessToken, squareApiBase } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
@@ -170,7 +171,7 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
   if (!refundRequest) return;
 
   if (status === "succeeded") {
-    const { data: payment, error: paymentError } = await admin.from("payments").select("amount_cents").eq("id", refundRequest.payment_id).single();
+    const { data: payment, error: paymentError } = await admin.from("payments").select("amount_cents,customer_id").eq("id", refundRequest.payment_id).single();
     if (paymentError) throw paymentError;
     const { data: completed, error: completedError } = await admin.from("refund_requests").select("requested_amount_cents")
       .eq("payment_id", refundRequest.payment_id).eq("status", "succeeded");
@@ -184,6 +185,17 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
         .eq("id", refundRequest.order_id).neq("status", "refunded");
       if (orderError) throw orderError;
     }
+    await captureServerAnalyticsEvent(
+      "refund",
+      payment.customer_id,
+      {
+        transaction_id: String(refundRequest.order_id),
+        value: Number(refund.amount_money?.amount ?? refundRequest.requested_amount_cents ?? 0) / 100,
+        currency: refund.amount_money?.currency ?? "USD",
+        payment_provider: "square",
+      },
+      `washmate-refund-${refund.id}`,
+    );
   }
 
   await admin.from("support_messages").insert({
@@ -295,6 +307,19 @@ export async function POST(request: Request) {
             }).eq("id", localPayment.order_id).eq("status", "pending_payment");
             if (orderUpdateError) throw orderUpdateError;
             await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
+            await captureServerAnalyticsEvent(
+              "purchase",
+              localPayment.customer_id,
+              {
+                transaction_id: String(localOrder.order_number),
+                order_number: localOrder.order_number,
+                value: paidAmount / 100,
+                currency: "USD",
+                payment_provider: "square",
+                platform: String((localOrder.booking_details as Record<string, unknown> | null)?.platform ?? "web"),
+              },
+              `washmate-purchase-${localOrder.order_number}`,
+            );
           }
         } else if (squarePayment && (squarePayment.status === "FAILED" || squarePayment.status === "CANCELED")) {
           const nextStatus = squarePayment.status === "CANCELED" ? "cancelled" : "failed";
