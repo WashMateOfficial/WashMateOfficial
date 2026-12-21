@@ -516,7 +516,7 @@ export default function CustomerDashboard() {
                     <div className="flex items-center justify-between gap-3 mb-3">
                       <div>
                         <h3 className="font-bold text-foreground">Estimated dry laundry weight</h3>
-                        <p className="text-xs text-muted-foreground mt-1">A full 13-gallon bag is typically around 10–16 lb.</p>
+                        <p className="text-xs text-muted-foreground mt-1">A full 13-gallon bag is roughly 13 lb on average, with a 10–16 lb planning range.</p>
                       </div>
                       <Shirt className="h-6 w-6 text-primary shrink-0" />
                     </div>
@@ -555,6 +555,12 @@ export default function CustomerDashboard() {
                       <div className="flex justify-between gap-4 text-sm">
                         <span className="text-muted-foreground">Premium folding</span>
                         <span className="font-medium text-foreground">+$10.00</span>
+                      </div>
+                    )}
+                    {hasPetHair && (
+                      <div className="flex justify-between gap-4 text-sm">
+                        <span className="text-muted-foreground">Pet hair handling</span>
+                        <span className="font-medium text-foreground">Included</span>
                       </div>
                     )}
                     {heavilySoiled && (
