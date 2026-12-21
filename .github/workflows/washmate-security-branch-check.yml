@@ -73,7 +73,7 @@ jobs:
           SQUARE_ACCESS_TOKEN: ${{ secrets.SQUARE_SANDBOX_ACCESS_TOKEN }}
           SQUARE_LOCATION_ID: ${{ secrets.SQUARE_SANDBOX_LOCATION_ID }}
           SQUARE_ENVIRONMENT: sandbox
-        run: pnpm --filter @workspace/scripts exec tsx src/square-sandbox-checkout.ts
+        run: pnpm --filter @workspace/scripts exec tsx square-sandbox-checkout.ts
 
       - name: Upload dependency audit report
         if: always()
