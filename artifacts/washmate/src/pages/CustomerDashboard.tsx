@@ -9,9 +9,9 @@ import { Plus, Info, Shirt, Folders, PawPrint, AlertTriangle, Droplets, ShieldCh
 import { format } from 'date-fns';
 
 const LOAD_SIZES = [
-  { id: 'small' as const, label: '1 Bag (Small)', fee: 25, desc: 'Approx 1-2 loads' },
-  { id: 'medium' as const, label: '2 Bags (Medium)', fee: 35, desc: 'Approx 3-4 loads' },
-  { id: 'large' as const, label: '3+ Bags (Large)', fee: 45, desc: 'Approx 5+ loads' },
+  { id: 'small' as const, label: '1 Bag (Small)', fee: 25, desc: 'Approx. 10–16 lb', weight: '10–16 lb', barWidth: 33 },
+  { id: 'medium' as const, label: '2 Bags (Medium)', fee: 35, desc: 'Approx. 20–32 lb', weight: '20–32 lb', barWidth: 66 },
+  { id: 'large' as const, label: '3+ Bags (Large)', fee: 45, desc: 'Approx. 30+ lb', weight: '30+ lb', barWidth: 100 },
 ];
 
 export default function CustomerDashboard() {
@@ -21,7 +21,7 @@ export default function CustomerDashboard() {
   const retryOrderCheckout = useRetryOrderCheckout();
   const unlockStatus = useCustomerUnlock();
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);\n  const [bookingStep, setBookingStep] = useState<'details' | 'estimate'>('details');
   const [isUnlockOpen, setIsUnlockOpen] = useState(false);
   const [isReconcilingPayment, setIsReconcilingPayment] = useState(false);
   const [returnMessage, setReturnMessage] = useState<string | null>(null);
@@ -48,6 +48,7 @@ export default function CustomerDashboard() {
       }
     }
     if (status.unlocked) {
+      setBookingStep('details');
       setIsModalOpen(true);
     } else {
       setIsUnlockOpen(true);
@@ -62,6 +63,7 @@ export default function CustomerDashboard() {
   const handleUnlocked = useCallback(() => {
     setIsUnlockOpen(false);
     setReturnMessage(null);
+    setBookingStep('details');
     setIsModalOpen(true);
   }, []);
 
@@ -84,6 +86,7 @@ export default function CustomerDashboard() {
           const query = params.toString();
           window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
           setReturnMessage(null);
+          setBookingStep('details');
           setIsModalOpen(true);
         } else {
           setReturnMessage('Your payment is still processing. Open the pickup flow to check again.');
@@ -104,6 +107,10 @@ export default function CustomerDashboard() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (bookingStep === 'details') {
+      setBookingStep('estimate');
+      return;
+    }
 
     createOrder.mutate({
       loadSize: loadSize.id,
@@ -116,6 +123,7 @@ export default function CustomerDashboard() {
     }, {
       onSuccess: () => {
         setIsModalOpen(false);
+        setBookingStep('details');
         setLoadSize(LOAD_SIZES[1]);
         setExtraFolding(false);
         setHasPetHair(false);
@@ -310,11 +318,20 @@ export default function CustomerDashboard() {
             className="w-full max-w-lg bg-card rounded-3xl shadow-2xl border border-border overflow-hidden"
           >
             <div className="p-6 border-b border-border">
-              <h2 className="text-2xl font-display font-bold text-foreground">Schedule Pickup</h2>
-              <p className="text-muted-foreground text-sm mt-1">We'll pick it up from: <span className="font-semibold text-foreground">{user?.address}</span></p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary mb-2">
+                {bookingStep === 'details' ? 'Step 1 of 2' : 'Step 2 of 2'}
+              </p>
+              <h2 className="text-2xl font-display font-bold text-foreground">
+                {bookingStep === 'details' ? 'Schedule Pickup' : 'Your Laundry Estimate'}
+              </h2>
+              <p className="text-muted-foreground text-sm mt-1">
+                Pickup address: <span className="font-semibold text-foreground">{user?.address}</span>
+              </p>
             </div>
             
             <form onSubmit={handleSubmit} className="p-6 space-y-6">
+              {bookingStep === 'details' && (
+                <>
               <div>
                 <label className="block text-sm font-bold text-foreground mb-3">Estimated Load Size</label>
                 <div className="grid gap-3">
@@ -464,7 +481,7 @@ export default function CustomerDashboard() {
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-foreground mb-3">Schedule Routine Pickup</label>
+                <label className="block text-sm font-bold text-foreground mb-3">Pickup Frequency Preference</label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(['none', 'weekly', 'biweekly', 'monthly'] as const).map((interval) => (
                     <button
@@ -484,10 +501,73 @@ export default function CustomerDashboard() {
                 {recurringInterval !== 'none' && (
                   <p className="text-xs text-primary font-medium mt-2 flex items-center gap-1">
                     <Info className="w-3 h-3" />
-                    Automated {recurringInterval} pickups will be created starting today.
+                    This saves your preferred frequency. Each pickup still needs a separate request; automatic scheduling is not active yet.
                   </p>
                 )}
               </div>
+
+              </>
+              )}
+
+              {bookingStep === 'estimate' && (
+                <section className="space-y-5" aria-label="Laundry estimate">
+                  <div className="rounded-2xl border border-border bg-secondary/40 p-4">
+                    <div className="flex items-center justify-between gap-3 mb-3">
+                      <div>
+                        <h3 className="font-bold text-foreground">Estimated dry laundry weight</h3>
+                        <p className="text-xs text-muted-foreground mt-1">A full 13-gallon bag is typically around 10–16 lb.</p>
+                      </div>
+                      <Shirt className="h-6 w-6 text-primary shrink-0" />
+                    </div>
+                    <div className="space-y-3">
+                      {LOAD_SIZES.map((size) => (
+                        <div key={size.id} className="space-y-1">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className={loadSize.id === size.id ? 'font-bold text-primary' : 'text-muted-foreground'}>{size.label}</span>
+                            <span className={loadSize.id === size.id ? 'font-bold text-foreground' : 'text-muted-foreground'}>{size.weight}</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-background overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${loadSize.id === size.id ? 'bg-primary' : 'bg-primary/35'}`}
+                              style={{ width: `${size.barWidth}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-3">
+                      These are planning estimates, not a scale reading. Actual weight varies with fabric and how tightly the bag is packed.
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-border p-4 space-y-3">
+                    <h3 className="font-bold text-foreground">Price breakdown</h3>
+                    <div className="flex justify-between gap-4 text-sm">
+                      <span className="text-muted-foreground">{loadSize.label} · current flat rate</span>
+                      <span className="font-medium text-foreground">${loadSize.fee.toFixed(2)}</span>
+                    </div>
+                    {extraFolding && (
+                      <div className="flex justify-between gap-4 text-sm">
+                        <span className="text-muted-foreground">Premium folding</span>
+                        <span className="font-medium text-foreground">+$10.00</span>
+                      </div>
+                    )}
+                    {heavilySoiled && (
+                      <div className="flex justify-between gap-4 text-sm">
+                        <span className="text-muted-foreground">Heavily soiled handling</span>
+                        <span className="font-medium text-foreground">+$15.00</span>
+                      </div>
+                    )}
+                    <div className="border-t border-border pt-3 flex justify-between items-center gap-4">
+                      <span className="font-bold text-foreground">Estimated total</span>
+                      <span className="text-2xl font-display font-bold text-foreground">${totalFee.toFixed(2)}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Pickup-distance charges are not included in this estimate. Any applicable fee must be shown before payment.
+                    </p>
+                  </div>
+                </section>
+              )}
 
               <div className="pt-4 border-t border-border flex items-center justify-between">
                 <div>
@@ -510,7 +590,53 @@ export default function CustomerDashboard() {
                     {createOrder.isPending ? 'Confirming...' : 'Confirm Pickup'}
                   </button>
                 </div>
-              </div>
+              {bookingStep === 'details' ? (
+                <div className="pt-4 border-t border-border flex items-center justify-between">
+                  <div>
+                    <div className="text-sm text-muted-foreground">Current estimate</div>
+                    <div className="text-3xl font-display font-bold text-foreground">${totalFee}</div>
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsModalOpen(false)}
+                      className="px-5 py-3 rounded-xl font-semibold text-muted-foreground hover:bg-secondary transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={createOrder.isPending}
+                      className="px-6 py-3 rounded-xl font-bold bg-primary text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:opacity-50"
+                    >
+                      Review estimate
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="pt-4 border-t border-border flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm text-muted-foreground">Estimated total</div>
+                    <div className="text-3xl font-display font-bold text-foreground">${totalFee}</div>
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setBookingStep('details')}
+                      className="px-4 py-3 rounded-xl font-semibold text-muted-foreground hover:bg-secondary transition-colors"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={createOrder.isPending}
+                      className="px-5 py-3 rounded-xl font-bold bg-primary text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:opacity-50"
+                    >
+                      {createOrder.isPending ? 'Opening checkout…' : 'Continue to secure checkout'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </form>
           </motion.div>
         </div>
