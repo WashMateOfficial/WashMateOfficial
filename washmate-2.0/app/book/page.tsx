@@ -156,7 +156,7 @@ export default function BookingPage() {
             zip: data.get("zip"),
           },
           pickupNotes: data.get("pickupNotes"),
-          laundryNotes: [String(data.get("laundryNotes") ?? ""), ...selectedAddOns.map((id) => LAUNDRY_ADD_ON_REQUESTS.find((item) => item.id === id)?.name).filter(Boolean).map((name) => `Requested add-on: ${name}`)].filter(Boolean).join("\\n"),
+          laundryNotes: [String(data.get("laundryNotes") ?? ""), ...selectedAddOns.map((id) => LAUNDRY_ADD_ON_REQUESTS.find((item) => item.id === id)?.name).filter(Boolean).map((name) => `Requested add-on: ${name}`)].filter(Boolean).join("\n"),
           includesBedding,
           includesComforter,
         }),
