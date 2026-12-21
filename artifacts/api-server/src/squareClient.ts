@@ -44,6 +44,10 @@ async function squareRequest<T>(path: string, init: RequestInit = {}): Promise<T
   return body as T;
 }
 
+export function assertSquareCheckoutConfigured(): void {
+  squareConfig();
+}
+
 export async function createSquareOrderCheckoutLink(input: {
   orderId: number;
   totalCents: number;
