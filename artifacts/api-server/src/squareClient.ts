@@ -17,6 +17,7 @@ function squareConfig() {
   return {
     accessToken,
     locationId,
+    environment,
     baseUrl: environment === "sandbox"
       ? "https://connect.squareupsandbox.com"
       : "https://connect.squareup.com",
@@ -45,7 +46,26 @@ async function squareRequest<T>(path: string, init: RequestInit = {}): Promise<T
 }
 
 export function assertSquareCheckoutConfigured(): void {
-  squareConfig();
+  const config = squareConfig();
+  if (process.env["NODE_ENV"] === "production") {
+    if (config.environment !== "production") {
+      throw new Error("Live WashMate checkout requires SQUARE_ENVIRONMENT=production.");
+    }
+    const webhookKey = process.env["SQUARE_WEBHOOK_SIGNATURE_KEY"];
+    const webhookUrl = process.env["SQUARE_WEBHOOK_URL"];
+    if (!webhookKey || !webhookUrl) {
+      throw new Error("Live Square checkout requires SQUARE_WEBHOOK_SIGNATURE_KEY and SQUARE_WEBHOOK_URL.");
+    }
+    let parsedWebhookUrl: URL;
+    try {
+      parsedWebhookUrl = new URL(webhookUrl);
+    } catch {
+      throw new Error("SQUARE_WEBHOOK_URL must be a valid HTTPS URL.");
+    }
+    if (parsedWebhookUrl.protocol !== "https:" || parsedWebhookUrl.pathname.replace(/\/$/, "") !== "/api/square/webhook") {
+      throw new Error("SQUARE_WEBHOOK_URL must use HTTPS and point to /api/square/webhook.");
+    }
+  }
 }
 
 export async function createSquareOrderCheckoutLink(input: {
@@ -113,7 +133,7 @@ export async function createSquareCustomerUnlockLink(input: {
   const squareOrderId = response.payment_link?.order_id;
   const checkoutUrl = response.payment_link?.url;
   if (!squareOrderId || !checkoutUrl) {
-    throw new Error("Square did not return a customer unlock payment link.");
+    throw new Error("Square did not return a payment link and order ID.");
   }
   return { squareOrderId, checkoutUrl };
 }
