@@ -192,7 +192,7 @@ export async function registerRoutes(
       return res.status(200).json(toPublicUser(user));
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+        return res.status(400).json({ message: err.issues[0].message, field: err.issues[0].path.join('.') });
       }
       if (err?.message === 'HAS_ACTIVE_ORDERS') {
         return res.status(409).json({
@@ -200,6 +200,79 @@ export async function registerRoutes(
         });
       }
       throw err;
+    }
+  });
+
+  // Address suggestions are biased toward the Kansas City launch area but
+  // are not restricted to it. Keep the Google API key on the server.
+  app.get("/api/address-suggestions", isAuthenticated, async (req: any, res) => {
+    const query = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (query.length < 3) return res.status(200).json({ suggestions: [] });
+    if (query.length > 120) {
+      return res.status(400).json({ message: "Address search is too long." });
+    }
+
+    const apiKey = process.env["GOOGLE_PLACES_API_KEY"];
+    if (!apiKey) {
+      return res.status(503).json({
+        message: "Address suggestions are not configured. You can enter the address manually.",
+        code: "ADDRESS_SUGGESTIONS_UNAVAILABLE",
+      });
+    }
+
+    try {
+      const response = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask": "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text",
+        },
+        body: JSON.stringify({
+          input: query,
+          includedRegionCodes: ["us"],
+          locationBias: {
+            circle: {
+              center: { latitude: 39.0997, longitude: -94.5786 },
+              radius: 50000,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (!response.ok) {
+        logger.warn({ status: response.status }, "Google Places address suggestions failed");
+        return res.status(503).json({
+          message: "Address suggestions are temporarily unavailable. You can enter the address manually.",
+          code: "ADDRESS_SUGGESTIONS_UNAVAILABLE",
+        });
+      }
+
+      const payload = await response.json() as {
+        suggestions?: Array<{
+          placePrediction?: {
+            placeId?: string;
+            text?: { text?: string };
+          };
+        }>;
+      };
+      const suggestions = (payload.suggestions ?? [])
+        .flatMap((item) => {
+          const prediction = item.placePrediction;
+          const placeId = prediction?.placeId;
+          const description = prediction?.text?.text;
+          return placeId && description ? [{ placeId, description }] : [];
+        })
+        .slice(0, 5);
+
+      return res.status(200).json({ suggestions });
+    } catch (error) {
+      logger.warn({ error }, "Google Places address suggestions request failed");
+      return res.status(503).json({
+        message: "Address suggestions are temporarily unavailable. You can enter the address manually.",
+        code: "ADDRESS_SUGGESTIONS_UNAVAILABLE",
+      });
     }
   });
 
@@ -313,7 +386,7 @@ export async function registerRoutes(
       return res.status(201).json({ order: sanitizeOrder(attached), checkoutUrl: checkout.checkoutUrl });
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+        return res.status(400).json({ message: err.issues[0].message, field: err.issues[0].path.join('.') });
       }
       logger.error({ err, orderId: createdOrderId }, "Failed to create Square checkout for WashMate order");
       if (createdOrderId === null) {
@@ -512,7 +585,7 @@ export async function registerRoutes(
       return res.status(200).json(sanitizeOrder(updated));
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       return res.status(404).json({ message: "Order not found" });
     }
@@ -571,7 +644,7 @@ export async function registerRoutes(
       return res.status(200).json({ userId: profile.userId, bgCheckStatus: profile.bgCheckStatus });
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+        return res.status(400).json({ message: err.issues[0].message, field: err.issues[0].path.join('.') });
       }
       if (err?.message === 'WASHER_PROFILE_NOT_FOUND') {
         return res.status(404).json({ message: "Washer profile not found" });
@@ -825,7 +898,7 @@ export async function registerRoutes(
       return res.status(200).json(maskWasherProfile(profile));
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+        return res.status(400).json({ message: err.issues[0].message, field: err.issues[0].path.join('.') });
       }
       throw err;
     }
@@ -1042,7 +1115,7 @@ export async function registerRoutes(
       return res.status(200).json(maskWasherProfile(updated));
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       req.log?.error({ err }, "Failed to complete Financial Connections session");
       return res.status(500).json({
@@ -1203,7 +1276,7 @@ export async function registerRoutes(
       return res.status(204).end();
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       if (err?.message === 'INVALID_PUSH_TOKEN') {
         return res.status(400).json({ message: 'Invalid push token format' });
@@ -1222,7 +1295,7 @@ export async function registerRoutes(
       return res.status(204).end();
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       throw err;
     }

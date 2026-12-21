@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
@@ -15,6 +15,52 @@ export default function RoleSelection() {
   const [, setLocation] = useLocation();
   const [role, setRole] = useState<'customer' | 'washer' | null>(null);
   const [address, setAddress] = useState('');
+  const [addressSelected, setAddressSelected] = useState(false);
+  const [addressSuggestions, setAddressSuggestions] = useState<Array<{ placeId: string; description: string }>>([]);
+  const [addressSuggestionStatus, setAddressSuggestionStatus] = useState<'idle' | 'loading' | 'unavailable'>('idle');
+
+  useEffect(() => {
+    const query = address.trim();
+    if (addressSelected || query.length < 3) {
+      setAddressSuggestions([]);
+      setAddressSuggestionStatus('idle');
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      setAddressSuggestionStatus('loading');
+      try {
+        const response = await fetch('/api/address-suggestions?q=' + encodeURIComponent(query), {
+          credentials: 'include',
+          signal: controller.signal,
+        });
+        if (response.status === 503) {
+          setAddressSuggestions([]);
+          setAddressSuggestionStatus('unavailable');
+          return;
+        }
+        if (!response.ok) throw new Error('Address suggestions unavailable');
+        const result = await response.json() as {
+          suggestions?: Array<{ placeId: string; description: string }>;
+        };
+        if (!controller.signal.aborted) {
+          setAddressSuggestions(Array.isArray(result.suggestions) ? result.suggestions : []);
+          setAddressSuggestionStatus('idle');
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setAddressSuggestions([]);
+          setAddressSuggestionStatus('unavailable');
+        }
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [address, addressSelected]);
 
   const updateProfile = useMutation({
     mutationFn: async (data: { role: 'customer' | 'washer'; address: string }) => {
@@ -96,11 +142,59 @@ export default function RoleSelection() {
             <input
               type="text"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="123 Main St, City, State"
+              onChange={(e) => {
+                setAddressSelected(false);
+                setAddress(e.target.value);
+              }}
+              placeholder="Start typing your street address"
+              autoComplete="street-address"
+              aria-autocomplete="list"
+              aria-controls="address-suggestions"
+              aria-expanded={addressSuggestions.length > 0}
               data-testid="input-address"
               className="w-full px-4 py-3 rounded-xl bg-secondary/50 border border-border/50 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
             />
+            {addressSuggestions.length > 0 && (
+              <div
+                id="address-suggestions"
+                role="listbox"
+                aria-label="Address suggestions"
+                className="mt-2 overflow-hidden rounded-xl border border-border bg-card shadow-lg"
+                data-testid="address-suggestions"
+              >
+                {addressSuggestions.map((suggestion) => (
+                  <button
+                    key={suggestion.placeId}
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setAddress(suggestion.description);
+                      setAddressSelected(true);
+                      setAddressSuggestions([]);
+                      setAddressSuggestionStatus('idle');
+                    }}
+                    className="block w-full border-b border-border px-4 py-3 text-left text-sm text-foreground last:border-b-0 hover:bg-secondary"
+                  >
+                    {suggestion.description}
+                  </button>
+                ))}
+              </div>
+            )}
+            {addressSuggestionStatus === 'loading' && (
+              <p className="mt-2 text-xs text-muted-foreground" role="status">
+                Looking for nearby address matches…
+              </p>
+            )}
+            {addressSuggestionStatus === 'unavailable' && (
+              <p className="mt-2 text-xs text-muted-foreground" role="status">
+                Address suggestions are temporarily unavailable. You can still enter your full address manually.
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground mt-2">
+              Address matches are provided by Google. You can enter your address manually instead.
+            </p>
             <p className="text-xs text-muted-foreground mt-2">
               {role === 'washer'
                 ? 'This is the area you serve. It is never shown to customers.'
