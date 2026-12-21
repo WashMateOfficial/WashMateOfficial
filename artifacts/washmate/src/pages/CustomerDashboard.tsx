@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/hooks/use-auth';
-import { CustomerUnlockRequiredError, useOrders, useCreateOrder } from '@/hooks/use-orders';
+import { CustomerUnlockRequiredError, useOrders, useCreateOrder, useRetryOrderCheckout } from '@/hooks/use-orders';
 import { useCustomerUnlock, confirmCustomerUnlock } from '@/hooks/use-customer-unlock';
 import { CustomerUnlockDialog } from '@/components/CustomerUnlockDialog';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { Plus, Info, Shirt, Folders, PawPrint, AlertTriangle, Droplets, ShieldCheck, Truck, CheckCircle2 } from 'lucide-react';
+import { Plus, Info, Shirt, Folders, PawPrint, AlertTriangle, Droplets, ShieldCheck, Truck, CheckCircle2, CreditCard } from 'lucide-react';
 import { format } from 'date-fns';
 
 const LOAD_SIZES = [
@@ -18,6 +18,7 @@ export default function CustomerDashboard() {
   const { user } = useAuth();
   const { data: orders, isLoading } = useOrders({ pollWhileActive: true });
   const createOrder = useCreateOrder();
+  const retryOrderCheckout = useRetryOrderCheckout();
   const unlockStatus = useCustomerUnlock();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -279,6 +280,18 @@ export default function CustomerDashboard() {
                    )}
                 </div>
                 <div className="text-right">
+                  {order.paymentStatus === 'unpaid' && (
+                    <button
+                      type="button"
+                      onClick={() => retryOrderCheckout.mutate({ orderId: order.id })}
+                      disabled={retryOrderCheckout.isPending}
+                      className="mb-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50"
+                      data-testid={"button-retry-checkout-" + order.id}
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      {retryOrderCheckout.isPending ? 'Opening checkout…' : 'Retry payment'}
+                    </button>
+                  )}
                   <div className="text-2xl font-display font-bold text-foreground">${order.totalFee}</div>
                   <div className="text-xs text-muted-foreground mt-1 font-medium bg-secondary px-2 py-1 rounded-md inline-block">Flat Rate</div>
                 </div>

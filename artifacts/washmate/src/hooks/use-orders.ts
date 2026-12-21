@@ -65,17 +65,50 @@ export function useCreateOrder() {
       queryClient.invalidateQueries({ queryKey: [api.orders.list.path] });
       toast({
         title: "Secure checkout opened",
-        description: "Complete payment on Stripe to release your order for washer fulfillment.",
+        description: "Complete payment through Square to release your order for washer fulfillment.",
       });
       window.location.assign(result.checkoutUrl);
     },
     onError: (error) => {
+      queryClient.invalidateQueries({ queryKey: [api.orders.list.path] });
       toast({
-        title: error instanceof CustomerUnlockRequiredError ? "Account unlock required" : "Error",
+        title: error instanceof CustomerUnlockRequiredError ? "Account unlock required" : "Checkout needs another try",
         description: error.message || "Failed to create order. Please try again.",
         variant: "destructive",
       });
     }
+  });
+}
+
+export function useRetryOrderCheckout() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async ({ orderId }: { orderId: number }) => {
+      const res = await fetch("/api/orders/" + orderId + "/checkout", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({})) as { checkoutUrl?: string; message?: string };
+      if (!res.ok || !data.checkoutUrl) {
+        throw new Error(data.message || "Checkout could not be started. Please try again.");
+      }
+      return data as { checkoutUrl: string };
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: [api.orders.list.path] });
+      window.location.assign(result.checkoutUrl);
+    },
+    onError: (error) => {
+      toast({
+        title: "Checkout could not be started",
+        description: error.message || "Please try again.",
+        variant: "destructive",
+      });
+    },
   });
 }
 

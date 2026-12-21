@@ -158,6 +158,3 @@ overrides:
   ws@8: ^8.21.0
   cross-spawn: ^7.1.1
   yaml@2: ^2.8.4
-
-patchedDependencies:
-  image-size@2.0.4: patches/image-size@2.0.4.patch
