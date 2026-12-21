@@ -73,6 +73,7 @@ export async function createSquareOrderCheckoutLink(input: {
   totalCents: number;
   redirectUrl: string;
 }): Promise<{ squareOrderId: string; checkoutUrl: string }> {
+  assertSquareCheckoutConfigured();
   if (!Number.isSafeInteger(input.orderId) || input.orderId <= 0 ||
       !Number.isSafeInteger(input.totalCents) || input.totalCents <= 0) {
     throw new Error("Invalid WashMate order checkout amount or identifier.");
@@ -109,6 +110,7 @@ export async function createSquareCustomerUnlockLink(input: {
   userId: string;
   redirectUrl: string;
 }): Promise<{ squareOrderId: string; checkoutUrl: string }> {
+  assertSquareCheckoutConfigured();
   if (!input.userId.trim()) throw new Error("Invalid customer unlock user.");
   const { locationId } = squareConfig();
   const response = await squareRequest<{
