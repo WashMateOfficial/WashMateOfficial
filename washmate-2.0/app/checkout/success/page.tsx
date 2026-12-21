@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { trackAnalyticsEvent } from "@/lib/analytics";
 
-type PaymentResult = { paymentStatus?: string; orderStatus?: string; confirmed?: boolean; manualReview?: boolean; pickupWindowStart?: string | null; pickupWindowEnd?: string | null; orderNumber?: string | number | null; error?: string };
+type PaymentResult = { paymentStatus?: string; orderStatus?: string; confirmed?: boolean; manualReview?: boolean; pickupWindowStart?: string | null; pickupWindowEnd?: string | null; orderNumber?: string | number | null; totalCents?: number | null; error?: string };
 
 export default function CheckoutSuccessPage() {
   const [result, setResult] = useState<PaymentResult | null>(null);
@@ -15,7 +16,8 @@ export default function CheckoutSuccessPage() {
     const sessionId = params.get("session_id");
     const orderId = params.get("order_id");
     const checkoutToken = params.get("checkout_token");
-    if (params.get("platform") === "mobile" && (sessionId || orderId)) {
+    const platform = params.get("platform") === "mobile" ? "mobile" : "web";
+    if (platform === "mobile" && (sessionId || orderId)) {
       const key = orderId ? "order_id=" + encodeURIComponent(orderId) : "session_id=" + encodeURIComponent(sessionId ?? "");
       setMobileReturnUrl("washmate://checkout/success?" + key);
     }
@@ -36,6 +38,15 @@ export default function CheckoutSuccessPage() {
           lastError = error instanceof Error ? error.message : "Payment status is unavailable.";
         }
         if (attempt < 7 && active) await new Promise(resolve => window.setTimeout(resolve, 1500));
+      }
+      if (active && lastResult?.confirmed && lastResult.orderNumber != null && Number.isFinite(Number(lastResult.totalCents))) {
+        trackAnalyticsEvent("purchase", {
+          transaction_id: String(lastResult.orderNumber),
+          value: Number(lastResult.totalCents) / 100,
+          currency: "USD",
+          platform,
+          payment_provider: "square",
+        });
       }
       if (active) setResult(lastResult ?? { error: lastError || "We could not retrieve your payment status." });
       if (active) setLoading(false);
