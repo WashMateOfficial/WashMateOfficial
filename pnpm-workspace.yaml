@@ -32,7 +32,7 @@ catalog:
   tsx: ^4.21.0
   vite: ^7.3.8
   wouter: ^3.3.5
-  zod: 3.25.76
+  zod: 4.6.7
 
 minimumReleaseAge: 1440
 
@@ -116,7 +116,9 @@ overrides:
   linkify-it: ^5.0.2
   lodash: ^4.18.1
   markdown-it: ^14.2.0
-  minimatch: ^10.2.3
+  css-what: ^8.1.0
+  glob: ^14.0.6
+  minimatch: ^11.0.8
   nanoid@3: ^3.3.18
   path-to-regexp@8: ^8.4.2
   picomatch@2: ^2.3.2
@@ -149,7 +151,8 @@ overrides:
   rollup>@rollup/rollup-win32-x64-gnu: '-'
   rollup>@rollup/rollup-win32-x64-msvc: '-'
   shell-quote: ^1.11.0
-  tar: ^7.5.21
+  semver: ^7.8.6
+  tar: ^8.0.2
   undici: ^6.28.0
   uuid: ^11.1.1
   vite: ^7.3.8
