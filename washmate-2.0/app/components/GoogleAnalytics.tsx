@@ -17,7 +17,9 @@ export default function GoogleAnalytics() {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!pathname || typeof window.gtag !== "function") return;
+    if (!pathname) return;
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = window.gtag || function (...args: unknown[]) { window.dataLayer?.push(args); };
     window.gtag("event", "page_view", {
       page_path: pathname,
       page_location: window.location.origin + pathname,
