@@ -164,7 +164,13 @@ export function registerIncidentRoutes(app: Express) {
     express.raw({type: ["image/jpeg","image/png","application/pdf"], limit: "5mb"}),
     route(async (req, res) => {
       const type = req.headers["content-type"]?.split(";")[0] ?? "";
-      if (!Buffer.isBuffer(req.body) || !validEvidence(req.body, type)) fail(400, "A valid JPEG, PNG or PDF up to 5MB is required");
+      // Snapshot the untrusted request body once, then narrow its runtime type.
+      // Do not pass req.body directly to storage: Express request bodies may
+      // otherwise be strings, arrays, or other parser-dependent values.
+      const requestBody: unknown = req.body;
+      if (!Buffer.isBuffer(requestBody)) fail(400, "A valid JPEG, PNG or PDF up to 5MB is required");
+      const evidenceBytes: Buffer = requestBody;
+      if (!validEvidence(evidenceBytes, type)) fail(400, "A valid JPEG, PNG or PDF up to 5MB is required");
       const client = await storageClient();
       const result = await transaction(async c => {
         const row = await authorized(c, id(req), getUserId(req), true);
@@ -172,10 +178,10 @@ export function registerIncidentRoutes(app: Express) {
         if ((await c.query("SELECT id FROM incident_evidence WHERE incident_id=$1", [row.id])).rowCount! >= 10) fail(409, "Maximum 10 evidence files per incident");
         const evidenceId = randomUUID();
         const objectKey = `private/incidents/${row.id}/${evidenceId}`;
-        const uploaded = await client.uploadFromBytes(objectKey, req.body);
+        const uploaded = await client.uploadFromBytes(objectKey, evidenceBytes);
         if (!uploaded.ok) fail(503, "Private evidence storage unavailable");
         return (await c.query(`INSERT INTO incident_evidence(id,incident_id,uploader_id,object_key,content_type,size)
-          VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, [evidenceId,row.id,getUserId(req),objectKey,type,req.body.length])).rows[0];
+          VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, [evidenceId,row.id,getUserId(req),objectKey,type,evidenceBytes.length])).rows[0];
       });
       res.status(201).json(evidenceView(result));
     }));
