@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "../storage";
+import { pool } from "../db";
 import { api } from "../shared-routes";
 import { z } from "zod";
 import { isAuthenticated, getUserId, toPublicUser } from "../auth";
@@ -222,7 +223,11 @@ export async function registerRoutes(
     } else if (user.role === 'washer') {
       const washerStatus = await storage.getWasherBgCheckStatus(userId);
       const isCleared = washerStatus?.bgCheckStatus === 'cleared';
-      if (isCleared) {
+      const adminControl = await pool.query("SELECT status FROM washer_admin_controls WHERE washer_id=$1", [userId]);
+      const isSuspended = adminControl.rows[0]?.status === 'suspended';
+      if (isSuspended) {
+        filtered = filtered.filter(o => o.washerId === userId);
+      } else if (isCleared) {
         filtered = filtered.filter(o => o.paymentStatus === 'paid' && (o.status === 'pending' || o.washerId === userId));
       } else {
         filtered = filtered.filter(o => o.washerId === userId);
