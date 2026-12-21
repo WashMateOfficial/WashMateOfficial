@@ -309,6 +309,12 @@ export async function registerRoutes(
         return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
       logger.error({ err, orderId: createdOrderId }, "Failed to create Square checkout for WashMate order");
+      if (createdOrderId === null) {
+        return res.status(502).json({
+          message: "Your order could not be created. Please try again.",
+          code: "ORDER_CREATE_FAILED",
+        });
+      }
       return res.status(502).json({
         message: "Your order was saved, but checkout could not be started. Please retry checkout from your orders.",
         code: "ORDER_CHECKOUT_RETRYABLE",
