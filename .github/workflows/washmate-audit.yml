@@ -10,7 +10,7 @@ on:
       - app-main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
@@ -33,18 +33,7 @@ jobs:
           cache: pnpm
 
       - name: Install locked dependencies
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Commit regenerated lockfile on the dedicated branch
-        if: github.event_name == 'push' && github.ref_name == 'fix/expo-build-dependency-audit-booking'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet -- pnpm-lock.yaml; then
-            git add pnpm-lock.yaml
-            git commit -m "chore: refresh lockfile for drizzle-zod 0.8"
-            git push origin "HEAD:${{ github.ref_name }}"
-          fi
+        run: pnpm install --frozen-lockfile
 
       - name: Audit dependency vulnerabilities
         id: audit
