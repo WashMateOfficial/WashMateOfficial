@@ -1,0 +1,49 @@
+name: Repair pnpm lockfile
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate-and-verify:
+    if: github.event.pull_request.head.ref == 'fix/square-checkout-retry-safety' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repair branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Regenerate the damaged lockfile
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Commit regenerated lockfile to repair branch
+        env:
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- pnpm-lock.yaml; then
+            git add pnpm-lock.yaml
+            git commit -m "Regenerate pnpm lockfile"
+            git push origin "HEAD:${BRANCH_NAME}"
+          else
+            echo "pnpm-lock.yaml did not change"
+          fi
+
+      - name: Run typecheck and package builds
+        run: pnpm run build
