@@ -7,7 +7,7 @@ on:
 
 concurrency:
   group: washmate-expo-security-validation
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   validate:
@@ -27,9 +27,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/washmate_test
-      FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     steps:
       - name: Check out isolated repair branch
         uses: actions/checkout@v4
@@ -68,9 +65,15 @@ jobs:
         run: pnpm run build
 
       - name: Provision ephemeral test database schema
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/washmate_test
+          FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: pnpm --filter @workspace/db push-force
 
       - name: Run API server tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/washmate_test
+          FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: pnpm --filter @workspace/api-server test
 
       - name: Run Square Sandbox checkout round-trip
