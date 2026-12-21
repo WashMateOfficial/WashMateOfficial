@@ -210,10 +210,36 @@ export const profileUpdateSchema = z.object({
 });
 
 export type Order = typeof orders.$inferSelect;
-export type InsertOrder = z.infer<typeof insertOrderSchema>;
+export type InsertOrder = Pick<
+  typeof orders.$inferInsert,
+  | "loadSize"
+  | "extraFolding"
+  | "hasPetHair"
+  | "heavilySoiled"
+  | "soilNotes"
+  | "soapPreference"
+  | "recurringInterval"
+>;
 
 export type WasherProfile = typeof washerProfiles.$inferSelect;
-export type InsertWasherProfile = z.infer<typeof insertWasherProfileSchema>;
+export type InsertWasherProfile = Pick<
+  typeof washerProfiles.$inferInsert,
+  | "legalName"
+  | "dateOfBirth"
+  | "phone"
+  | "taxId"
+  | "businessName"
+  | "bankName"
+  | "accountHolderName"
+  | "routingNumber"
+  | "accountNumber"
+  | "accountType"
+  | "agreedToTerms"
+  | "county"
+  | "state"
+  | "bgCheckConsent"
+  | "bgSelfCertify"
+>;
 export type WasherBgCheckEvent = typeof washerBgCheckEvents.$inferSelect;
 
 export type Payout = typeof payouts.$inferSelect;
