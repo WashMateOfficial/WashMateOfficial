@@ -25,3 +25,8 @@ CREATE TABLE IF NOT EXISTS washer_admin_controls (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS washer_admin_controls_status_idx ON washer_admin_controls(status);
+
+-- These tables are accessed through the authenticated API server only.
+-- Keep direct client/PostgREST access denied unless explicit policies are designed.
+ALTER TABLE order_feedback ENABLE ROW LEVEL SECURITY;
+ALTER TABLE washer_admin_controls ENABLE ROW LEVEL SECURITY;
