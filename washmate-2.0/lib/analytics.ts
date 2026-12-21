@@ -6,7 +6,7 @@ const sensitiveProperty = /^(email|phone|first_name|last_name|full_name|name|add
 
 declare global {
   interface Window {
-    dataLayer?: Array<Record<string, unknown>>;
+    dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
   }
 }
@@ -20,10 +20,9 @@ export function trackAnalyticsEvent(eventName: string, properties: EventProperti
     : undefined;
 
   if (typeof window !== "undefined") {
-    // GA4 is initialized by GoogleAnalytics; this queue also covers events
-    // fired before the external Google tag finishes loading.
     window.dataLayer = window.dataLayer || [];
-    window.gtag = window.gtag || function (...args: unknown[]) { window.dataLayer?.push({ gtagArguments: args }); };
+    // gtag queues commands in dataLayer while its script is still loading.
+    window.gtag = window.gtag || function (...args: unknown[]) { window.dataLayer?.push(args); };
     window.gtag("event", eventName, safeProperties);
     window.dataLayer.push({
       event: eventName,
