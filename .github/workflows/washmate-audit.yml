@@ -45,7 +45,7 @@ jobs:
         run: pnpm install --no-frozen-lockfile
 
       - name: Commit regenerated lockfile when explicitly requested
-        if: github.event_name == 'workflow_dispatch' && inputs.refresh_lockfile
+        if: github.ref_name == 'fix/expo-build-dependency-audit-booking' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.refresh_lockfile))
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -56,20 +56,33 @@ jobs:
           fi
 
       - name: Audit dependency vulnerabilities
+        id: audit
         shell: bash
         run: |
           set +e
           pnpm audit --json --audit-level=moderate > pnpm-audit.json
           audit_status=$?
           set -e
+          echo "status=$audit_status" >> "$GITHUB_OUTPUT"
           echo "pnpm audit exit code: $audit_status"
           if [ "$audit_status" -ne 0 ]; then
             cat pnpm-audit.json
-            exit "$audit_status"
           fi
 
       - name: Typecheck and build all workspaces
+        id: build
         run: pnpm run build
+
+      - name: Enforce audit and build results
+        if: always()
+        env:
+          AUDIT_STATUS: ${{ steps.audit.outputs.status }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          if [ "$AUDIT_STATUS" != "0" ] || [ "$BUILD_OUTCOME" != "success" ]; then
+            echo "Dependency audit or workspace build failed."
+            exit 1
+          fi
 
       - name: Upload audit report
         if: always()
