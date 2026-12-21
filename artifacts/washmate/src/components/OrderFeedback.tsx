@@ -10,7 +10,7 @@ async function request<T>(url:string,init?:RequestInit):Promise<T>{const r=await
 
 export function OrderFeedback({orderId,status,washerId}:{orderId:number;status:string;washerId:string|null}) {
   const {user}=useAuth(); const client=useQueryClient();
-  const [kind,setKind]=useState<"progress_note"|"feedback"|"complaint">("progress_note");
+  const [kind,setKind]=useState<"progress_note"|"feedback"|"complaint">("feedback");
   const [message,setMessage]=useState(""); const [rating,setRating]=useState(5);
   const url=`/api/orders/${orderId}/feedback`;
   const list=useQuery({queryKey:[url],queryFn:()=>request<{feedback:Entry[]}>(url),refetchInterval:20_000});
