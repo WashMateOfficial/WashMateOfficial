@@ -6,7 +6,7 @@ const sensitiveProperty = /^(email|phone|first_name|last_name|full_name|name|add
 
 declare global {
   interface Window {
-    dataLayer?: unknown[];
+    dataLayer: unknown[];
     gtag?: (...args: unknown[]) => void;
   }
 }
