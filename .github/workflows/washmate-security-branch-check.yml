@@ -5,6 +5,9 @@ on:
     branches:
       - fix/washmate-expo-security-20261221
 
+permissions:
+  contents: write
+
 concurrency:
   group: washmate-expo-security-validation
   cancel-in-progress: true
@@ -75,6 +78,20 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/washmate_test
           FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: pnpm --filter @workspace/api-server test
+
+      - name: Persist regenerated pnpm lockfile on this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "pnpm-lock.yaml is already current."
+            exit 0
+          fi
+          git commit -m "chore: persist patched dependency lockfile"
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase "origin/${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Run Square Sandbox checkout round-trip
         env:
