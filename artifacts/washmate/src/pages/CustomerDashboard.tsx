@@ -537,7 +537,11 @@ export default function CustomerDashboard() {
                       ))}
                     </div>
                     <p className="text-xs text-muted-foreground mt-3">
-                      These are planning estimates, not a scale reading. Actual weight varies with fabric and how tightly the bag is packed.
+                      These are planning estimates, not a scale reading. Actual weight varies with fabric and how tightly the bag is packed. The range is based on published laundry-bag estimates and a 13-gallon bag test.
+                      {' '}
+                      <a href="https://www.spinzonelaundry.com/blog/posts/flat-rate-wash-and-fold-laundry-service-in-austin-tx/" target="_blank" rel="noreferrer" className="underline hover:text-foreground">View the bag test</a>
+                      {' · '}
+                      <a href="https://www.laundrpro.com/blog/how-many-pounds-is-a-bag-of-laundry.html" target="_blank" rel="noreferrer" className="underline hover:text-foreground">View weight guide</a>
                     </p>
                   </div>
 
