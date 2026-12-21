@@ -23,3 +23,4 @@ export * from "./models/device-tokens";
 export * from "./push-receipts";
 export * from "./active-users";
 export * from "./revenue-dashboard";
+export * from "./washer-management";
