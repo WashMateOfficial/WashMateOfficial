@@ -203,6 +203,79 @@ export async function registerRoutes(
     }
   });
 
+  // Address suggestions are biased toward the Kansas City launch area but
+  // are not restricted to it. Keep the Google API key on the server.
+  app.get("/api/address-suggestions", isAuthenticated, async (req: any, res) => {
+    const query = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (query.length < 3) return res.status(200).json({ suggestions: [] });
+    if (query.length > 120) {
+      return res.status(400).json({ message: "Address search is too long." });
+    }
+
+    const apiKey = process.env["GOOGLE_PLACES_API_KEY"];
+    if (!apiKey) {
+      return res.status(503).json({
+        message: "Address suggestions are not configured. You can enter the address manually.",
+        code: "ADDRESS_SUGGESTIONS_UNAVAILABLE",
+      });
+    }
+
+    try {
+      const response = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask": "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text",
+        },
+        body: JSON.stringify({
+          input: query,
+          includedRegionCodes: ["us"],
+          locationBias: {
+            circle: {
+              center: { latitude: 39.0997, longitude: -94.5786 },
+              radius: 50000,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (!response.ok) {
+        logger.warn({ status: response.status }, "Google Places address suggestions failed");
+        return res.status(503).json({
+          message: "Address suggestions are temporarily unavailable. You can enter the address manually.",
+          code: "ADDRESS_SUGGESTIONS_UNAVAILABLE",
+        });
+      }
+
+      const payload = await response.json() as {
+        suggestions?: Array<{
+          placePrediction?: {
+            placeId?: string;
+            text?: { text?: string };
+          };
+        }>;
+      };
+      const suggestions = (payload.suggestions ?? [])
+        .flatMap((item) => {
+          const prediction = item.placePrediction;
+          const placeId = prediction?.placeId;
+          const description = prediction?.text?.text;
+          return placeId && description ? [{ placeId, description }] : [];
+        })
+        .slice(0, 5);
+
+      return res.status(200).json({ suggestions });
+    } catch (error) {
+      logger.warn({ error }, "Google Places address suggestions request failed");
+      return res.status(503).json({
+        message: "Address suggestions are temporarily unavailable. You can enter the address manually.",
+        code: "ADDRESS_SUGGESTIONS_UNAVAILABLE",
+      });
+    }
+  });
+
   app.get(api.orders.list.path, isAuthenticated, async (req: any, res) => {
     const userId = getUserId(req);
     const user = await storage.getUser(userId);
