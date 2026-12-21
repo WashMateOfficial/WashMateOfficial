@@ -65,6 +65,7 @@ const washerScreeningDecisionSchema = z.object({
 );
 import { clerkClient } from "@clerk/express";
 import { registerIncidentRoutes } from "../incidents";
+import { registerWasherManagementRoutes } from "../washerManagement";
 
 function sanitizeOrder<T extends { pickupAddress?: string | null; stripeCheckoutSessionId?: string | null; stripePaymentIntentId?: string | null }>(order: T): Omit<T, 'pickupAddress' | 'stripeCheckoutSessionId' | 'stripePaymentIntentId'> {
   const { pickupAddress: _address, stripeCheckoutSessionId: _session, stripePaymentIntentId: _intent, ...safe } = order;
@@ -119,6 +120,7 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   registerIncidentRoutes(app);
+  registerWasherManagementRoutes(app);
   registerRevenueDashboardRoutes(app);
   startRevenueDashboardSchedule();
 
