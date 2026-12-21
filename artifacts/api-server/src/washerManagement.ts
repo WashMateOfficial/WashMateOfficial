@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from "express";
-import { z } from "zod";
+import { z } from "zod/v3";
 import { pool } from "./db";
 import { isAuthenticated, getUserId } from "./auth";
 import { isIncidentAdmin } from "./incidentPolicy";
