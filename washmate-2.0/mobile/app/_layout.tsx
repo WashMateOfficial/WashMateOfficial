@@ -10,9 +10,11 @@ function ScreenAnalytics() {
 
   useEffect(() => {
     if (previousPathname.current !== pathname && pathname) {
-      posthog?.screen(pathname, {
-        previous_screen: previousPathname.current ?? null,
-      });
+      posthog?.screen(pathname, { previous_screen: previousPathname.current ?? null });
+      posthog?.capture("mobile_screen_view", { screen_name: pathname });
+      if (pathname.replace(/^\//, "") === "book") {
+        posthog?.capture("booking_started", { platform: "mobile" });
+      }
       previousPathname.current = pathname;
     }
   }, [pathname]);
