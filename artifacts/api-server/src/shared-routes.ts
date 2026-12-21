@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from "zod/v3";
 import { insertOrderSchema, insertWasherProfileSchema, profileUpdateSchema, orders, washerProfiles, users, SENSITIVE_FIELD_MASK } from '@workspace/db';
 
 export const errorSchemas = {
