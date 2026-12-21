@@ -49,20 +49,15 @@ export function registerWasherManagementRoutes(app: Express) {
         wp.bg_check_status AS "backgroundStatus",
         COALESCE(wac.status, 'active') AS status,
         wac.reason AS "statusReason",
-        COUNT(o.id)::int AS "orderCount",
-        COUNT(o.id) FILTER (WHERE o.status='completed')::int AS "completedOrders",
-        COALESCE(SUM(o.total_fee) FILTER (WHERE o.status='completed'),0)::numeric AS "completedOrderValue",
-        COALESCE(SUM(p.amount_cents) FILTER (WHERE p.status='paid'),0)::int AS "paidEarningsCents",
-        COUNT(i.id)::int AS "incidentCount"
+        (SELECT COUNT(*)::int FROM orders o WHERE o.washer_id=u.id) AS "orderCount",
+        (SELECT COUNT(*)::int FROM orders o WHERE o.washer_id=u.id AND o.status='completed') AS "completedOrders",
+        (SELECT COALESCE(SUM(o.total_fee),0)::numeric FROM orders o WHERE o.washer_id=u.id AND o.status='completed') AS "completedOrderValue",
+        (SELECT COALESCE(SUM(p.amount_cents),0)::int FROM payouts p WHERE p.washer_id=u.id AND p.status='paid') AS "paidEarningsCents",
+        (SELECT COUNT(*)::int FROM incidents i WHERE i.washer_id=u.id) AS "incidentCount"
       FROM users u
       LEFT JOIN washer_profiles wp ON wp.user_id=u.id
       LEFT JOIN washer_admin_controls wac ON wac.washer_id=u.id
-      LEFT JOIN orders o ON o.washer_id=u.id
-      LEFT JOIN payouts p ON p.washer_id=u.id
-      LEFT JOIN incidents i ON i.washer_id=u.id
       WHERE u.role='washer'
-      GROUP BY u.id, u.email, u.first_name, u.last_name, u.created_at,
-        wp.bg_check_status, wac.status, wac.reason
       ORDER BY u.created_at DESC
     `);
     res.json({ washers: result.rows });
