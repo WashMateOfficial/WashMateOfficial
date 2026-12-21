@@ -7,6 +7,7 @@ import { api, SENSITIVE_FIELD_MASK } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { Link } from 'wouter';
 import FcraDisclosureModal from '@/components/FcraDisclosureModal';
+import { WasherOrderHistory } from '@/components/WasherOrderHistory';
 import {
   ArrowLeft,
   CreditCard,
@@ -238,6 +239,7 @@ export default function WasherProfile() {
           Payment information and independent contractor details.
         </p>
 
+        <WasherOrderHistory />
         <form onSubmit={handleSubmit} className="space-y-8">
           <div className="bg-card rounded-2xl border border-border/50 p-6 shadow-sm">
             <div className="flex items-center gap-3 mb-5">
