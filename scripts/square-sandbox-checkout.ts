@@ -2,7 +2,7 @@ import {
   createSquareOrderCheckoutLink,
   retrieveSquareOrder,
   retrieveSquarePayment,
-} from "../../artifacts/api-server/src/squareClient";
+} from "../artifacts/api-server/src/squareClient";
 
 const accessToken = process.env["SQUARE_ACCESS_TOKEN"];
 const locationId = process.env["SQUARE_LOCATION_ID"];
