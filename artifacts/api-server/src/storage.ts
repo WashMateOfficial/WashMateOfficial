@@ -300,6 +300,14 @@ export class DatabaseStorage implements IStorage, CustomerUnlockRepository {
       if (!washerUser || washerUser.role !== 'washer') {
         throw new Error('WASHER_ROLE_LOST');
       }
+      // Admin suspension is enforced at the same transaction boundary as
+      // claiming, so a suspended washer cannot win a concurrent claim.
+      const control = await tx.execute(
+        sql`SELECT status FROM washer_admin_controls WHERE washer_id = ${washerId} FOR UPDATE`
+      );
+      if ((control.rows[0] as { status?: string } | undefined)?.status === 'suspended') {
+        throw new Error('WASHER_ACCOUNT_SUSPENDED');
+      }
       const approved = await tx.execute(sql`SELECT count(*)::integer AS count FROM incidents WHERE washer_id = ${washerId} AND status = 'approved'`);
       if (Number(approved.rows[0]?.count) >= 3) throw new Error('INCIDENT_WORK_BLOCKED');
 
