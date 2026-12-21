@@ -102,16 +102,31 @@ export function registerWasherManagementRoutes(app: Express) {
     if (input.status === "suspended" && input.reason.length < 5) {
       res.status(400).json({ message: "Add a reason of at least 5 characters before suspending a washer." }); return;
     }
-    const user = await pool.query("SELECT id FROM users WHERE id=$1 AND role='washer'", [washerId]);
-    if (!user.rowCount) { res.status(404).json({ message: "Washer not found" }); return; }
-    const result = await pool.query(`
-      INSERT INTO washer_admin_controls (washer_id,status,reason,updated_by,updated_at)
-      VALUES ($1,$2,$3,$4,NOW())
-      ON CONFLICT (washer_id) DO UPDATE SET status=EXCLUDED.status, reason=EXCLUDED.reason,
-        updated_by=EXCLUDED.updated_by, updated_at=NOW()
-      RETURNING washer_id AS "washerId", status, reason, updated_at AS "updatedAt"
-    `, [washerId, input.status, input.status === "suspended" ? input.reason : null, getUserId(req)]);
-    res.json(result.rows[0]);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      // Serialize suspension/reactivation with claimOrder's user-row lock.
+      const user = await client.query("SELECT id FROM users WHERE id=$1 AND role='washer' FOR UPDATE", [washerId]);
+      if (!user.rowCount) {
+        await client.query("ROLLBACK");
+        res.status(404).json({ message: "Washer not found" });
+        return;
+      }
+      const result = await client.query(`
+        INSERT INTO washer_admin_controls (washer_id,status,reason,updated_by,updated_at)
+        VALUES ($1,$2,$3,$4,NOW())
+        ON CONFLICT (washer_id) DO UPDATE SET status=EXCLUDED.status, reason=EXCLUDED.reason,
+          updated_by=EXCLUDED.updated_by, updated_at=NOW()
+        RETURNING washer_id AS "washerId", status, reason, updated_at AS "updatedAt"
+      `, [washerId, input.status, input.status === "suspended" ? input.reason : null, getUserId(req)]);
+      await client.query("COMMIT");
+      res.json(result.rows[0]);
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   }));
 
   app.get("/api/washer/history", isAuthenticated, wrap(async (req, res) => {
