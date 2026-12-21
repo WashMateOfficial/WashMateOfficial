@@ -99,7 +99,14 @@ describe.sequential("database-backed FCRA authorization and adverse-action workf
     const events = await storage.getWasherBgCheckEvents(userId);
     const authEvent = events.find((e) => e.reasonCode === "fcra_authorized");
     expect(authEvent?.actorType).toBe("washer");
-    expect(authEvent?.toStatus).toBe(authed.bgCheckStatus);
+    // Authorization is an audit event, not itself a status transition. The
+    // separate screening_submitted event records not_started -> pending.
+    expect(authEvent?.fromStatus).toBe("not_started");
+    expect(authEvent?.toStatus).toBe("not_started");
+    const submittedEvent = events.find((e) => e.reasonCode === "screening_submitted");
+    expect(authed.bgCheckStatus).toBe("pending");
+    expect(submittedEvent?.fromStatus).toBe("not_started");
+    expect(submittedEvent?.toStatus).toBe(authed.bgCheckStatus);
   });
 
   it("is idempotent for re-authorization under the current version", async () => {
