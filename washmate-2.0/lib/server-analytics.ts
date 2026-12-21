@@ -1,6 +1,6 @@
 type AnalyticsProperties = Record<string, string | number | boolean | null | undefined>;
 
-const privateProperty = /^(email|phone|name|address|street|unit|city|state|zip|postal_code|password|token|notes|pickup_notes|laundry_notes|card|card_number|amount_cents|price_cents)$/i;
+const privateProperty = /(^|_)(email|phone|first_name|last_name|full_name|name|address|street|unit|city|state|zip|postal_code|password|token|notes?|card|card_number|amount_cents|price_cents|payment_details|contact|pickup|booking_details)(_|$)/i;
 
 /**
  * Best-effort server-side PostHog capture. Analytics outages must never fail
