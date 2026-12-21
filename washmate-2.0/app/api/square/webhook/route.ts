@@ -190,7 +190,7 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
       payment.customer_id,
       {
         transaction_id: String(refundRequest.order_id),
-        value: Number(refund.amount_money?.amount ?? refundRequest.requested_amount_cents ?? 0) / 100,
+        value: Number(refund.amount_money?.amount ?? 0) / 100,
         currency: refund.amount_money?.currency ?? "USD",
         payment_provider: "square",
       },
