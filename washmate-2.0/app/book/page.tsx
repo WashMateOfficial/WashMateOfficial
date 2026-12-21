@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 import SquareCardCheckout from "@/components/SquareCardCheckout";
-import { LAUNDRY_SERVICE_CATALOG, getLaundryService } from "@/lib/service-catalog";
+import { LAUNDRY_ADD_ON_REQUESTS, LAUNDRY_SERVICE_CATALOG, getLaundryService } from "@/lib/service-catalog";
 
 type SquareCheckoutIntent = { orderId: string; orderNumber: number; paymentId: string; amountCents: number; serviceSubtotalCents: number; commissionCents: number; washerShareCents: number; commissionRateBps: number; squareApplicationId: string; squareLocationId: string; squareEnvironment: "sandbox" | "production" };
 type CheckoutBilling = { firstName: string; lastName: string; email: string; phone: string; address: string; unit?: string; city: string; state: string; zip: string };
@@ -32,6 +32,7 @@ export default function BookingPage() {
   const [bagFill, setBagFill] = useState("typical");
   const [includesBedding, setIncludesBedding] = useState(false);
   const [includesComforter, setIncludesComforter] = useState(false);
+  const [selectedAddOns, setSelectedAddOns] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutIntent, setCheckoutIntent] = useState<SquareCheckoutIntent | null>(null);
@@ -105,7 +106,7 @@ export default function BookingPage() {
     setCheckoutError("");
     setNeedsSignIn(false);
     if (service !== "wash-fold" && service !== "mixed") {
-      setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
+      setCheckoutError("Bedding, bulky, delicate, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
       return;
     }
     if (!pickupDate || !pickupWindow) {
@@ -155,7 +156,7 @@ export default function BookingPage() {
             zip: data.get("zip"),
           },
           pickupNotes: data.get("pickupNotes"),
-          laundryNotes: data.get("laundryNotes"),
+          laundryNotes: [String(data.get("laundryNotes") ?? ""), ...selectedAddOns.map((id) => LAUNDRY_ADD_ON_REQUESTS.find((item) => item.id === id)?.name).filter(Boolean).map((name) => `Requested add-on: ${name}`)].filter(Boolean).join("\\n"),
           includesBedding,
           includesComforter,
         }),
@@ -308,6 +309,16 @@ export default function BookingPage() {
               <p>Help us match your order with a washer that has enough room.</p>
               <label className="equipment-check"><input type="checkbox" checked={includesBedding} onChange={(event) => setIncludesBedding(event.target.checked)} /><span><strong>This load includes bedding or large blankets</strong><small>Sheets, quilts, blankets, or bulky bedding.</small></span></label>
               <label className="equipment-check"><input type="checkbox" checked={includesComforter} onChange={(event) => setIncludesComforter(event.target.checked)} /><span><strong>This load includes one or more comforters</strong><small>We’ll require a washer that has specifically listed comforter capability.</small></span></label>
+            </div>
+            <div className="form-field" style={{ marginTop: 18 }}>
+              <span>OPTIONAL CARE PREFERENCES</span>
+              <p style={{ margin: "6px 0 10px", color: "#66756c", fontSize: 13 }}>These are requests, not automatic paid upgrades. The washer must confirm availability and any price before you approve it.</p>
+              <div style={{ display: "grid", gap: 10 }}>
+                {LAUNDRY_ADD_ON_REQUESTS.map((item) => <label key={item.id} className="equipment-check">
+                  <input type="checkbox" checked={selectedAddOns.includes(item.id)} onChange={(event) => setSelectedAddOns((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />
+                  <span><strong>{item.name}</strong><small>{item.description}</small></span>
+                </label>)}
+              </div>
             </div>
             <label className="form-field"><span>ANYTHING ELSE WE SHOULD KNOW?</span><textarea name="laundryNotes" rows={3} placeholder="For example: two comforters, king-size bedding, stain treatment, fragrance preferences…" /></label>
             <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The pickup and delivery fee is currently $7.99. Checkout shows the estimated total and any applicable tax before you pay. WashMate’s platform commission is deducted from the washer’s settlement; it is not an added customer fee. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount.</p></div>
