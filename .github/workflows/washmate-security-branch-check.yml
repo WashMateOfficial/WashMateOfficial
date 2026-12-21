@@ -13,6 +13,23 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: washmate_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d washmate_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/washmate_test
+      FIELD_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     steps:
       - name: Check out isolated repair branch
         uses: actions/checkout@v4
@@ -49,6 +66,9 @@ jobs:
 
       - name: Typecheck and build all workspaces
         run: pnpm run build
+
+      - name: Provision ephemeral test database schema
+        run: pnpm --filter @workspace/db push-force
 
       - name: Run API server tests
         run: pnpm --filter @workspace/api-server test
