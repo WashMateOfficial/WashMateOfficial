@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 type SquareMoney = { amount?: number; currency?: string };
 type SquarePayment = { id: string; status: string; order_id?: string; reference_id?: string; location_id?: string; amount_money?: SquareMoney; updated_at?: string };
 type SquareOrder = { id: string; location_id?: string; reference_id?: string; total_money?: SquareMoney; total_tax_money?: SquareMoney };
-type SquareRefund = { id: string; status?: string };
+type SquareRefund = { id: string; status?: string; amount_money?: SquareMoney };
 type SquareWebhookEvent = {
   event_id?: string;
   type?: string;
