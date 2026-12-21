@@ -28,7 +28,8 @@ import {
   renderPreAdverseNotice,
 } from "../lib/fcraNotices";
 import { getUncachableStripeClient, getStripePublishableKey } from "../stripeClient";
-import { createSquareOrderCheckoutLink } from "../squareClient";
+import { assertSquareCheckoutConfigured, createSquareOrderCheckoutLink } from "../squareClient";
+import { logger } from "../lib/logger";
 import {
   executePayout,
   ensureConnectAccount,
@@ -245,6 +246,7 @@ export async function registerRoutes(
   };
 
   app.post(api.orders.create.path, isAuthenticated, async (req: any, res) => {
+    let createdOrderId: number | null = null;
     try {
       const userId = getUserId(req);
       const user = await storage.getUser(userId);
@@ -283,10 +285,14 @@ export async function registerRoutes(
           : undefined);
       if (!appHost) return res.status(503).json({ message: "Order Checkout return URL is not configured." });
 
+      // Validate required Square settings before creating an unpaid order.
+      assertSquareCheckoutConfigured();
+
       const order = await storage.createOrder({
         ...input, customerId: userId, flatFee, pickupFee: 0, soiledFee, totalFee,
         pickupAddress: user.address, paymentStatus: "unpaid",
       });
+      createdOrderId = order.id;
       const baseUrl = appHost.replace(/\/$/, "");
       const checkout = await createSquareOrderCheckoutLink({
         orderId: order.id,
@@ -302,7 +308,71 @@ export async function registerRoutes(
       if (err instanceof z.ZodError) {
         return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
       }
-      throw err;
+      logger.error({ err, orderId: createdOrderId }, "Failed to create Square checkout for WashMate order");
+      return res.status(502).json({
+        message: "Your order was saved, but checkout could not be started. Please retry checkout from your orders.",
+        code: "ORDER_CHECKOUT_RETRYABLE",
+        orderId: createdOrderId,
+      });
+    }
+  });
+
+  // Retry checkout for an existing unpaid order. Square's deterministic
+  // idempotency key (based on the WashMate order ID) prevents duplicate links.
+  app.post("/api/orders/:id/checkout", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = getUserId(req);
+      const user = await storage.getUser(userId);
+      if (!user || user.role !== "customer") {
+        return res.status(403).json({ message: "Only customers can retry order checkout." });
+      }
+
+      const orderId = Number(req.params.id);
+      if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({ message: "Invalid order ID." });
+      }
+      const order = await storage.getOrder(orderId);
+      if (!order || order.customerId !== userId) {
+        return res.status(404).json({ message: "Order not found." });
+      }
+      if (order.paymentStatus !== "unpaid") {
+        return res.status(409).json({ message: "This order is not awaiting payment." });
+      }
+
+      const appHost = process.env["WASHMATE_APP_URL"]
+        ?? process.env["NEXT_PUBLIC_SITE_URL"]
+        ?? (process.env["REPLIT_DOMAINS"]?.split(",")[0]?.trim()
+          ? "https://" + process.env["REPLIT_DOMAINS"]!.split(",")[0].trim()
+          : undefined);
+      if (!appHost) {
+        return res.status(503).json({ message: "Order Checkout return URL is not configured." });
+      }
+      assertSquareCheckoutConfigured();
+      const baseUrl = appHost.replace(/\/$/, "");
+      const checkout = await createSquareOrderCheckoutLink({
+        orderId: order.id,
+        totalCents: order.totalFee * 100,
+        redirectUrl: baseUrl + "/customer?order_checkout_return=1&order_id=" + order.id,
+      });
+
+      if (order.stripeCheckoutSessionId && order.stripeCheckoutSessionId !== checkout.squareOrderId) {
+        logger.error({ orderId, storedCheckoutId: order.stripeCheckoutSessionId, returnedCheckoutId: checkout.squareOrderId },
+          "Square idempotent retry returned a different order ID");
+        return res.status(409).json({ message: "Checkout could not be safely reconciled. Please contact support." });
+      }
+      if (!order.stripeCheckoutSessionId) {
+        const attached = await storage.attachOrderCheckoutSession(order.id, userId, checkout.squareOrderId);
+        if (!attached) {
+          return res.status(409).json({ message: "Checkout changed while retrying. Refresh your orders and try again." });
+        }
+      }
+      return res.status(200).json({ orderId: order.id, checkoutUrl: checkout.checkoutUrl });
+    } catch (err) {
+      logger.error({ err, orderId: req.params.id }, "Failed to retry Square checkout for WashMate order");
+      return res.status(502).json({
+        message: "Checkout could not be started. Please try again.",
+        code: "ORDER_CHECKOUT_RETRYABLE",
+      });
     }
   });
 
