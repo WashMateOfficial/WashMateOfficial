@@ -12,6 +12,11 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
+
+// The installed react-native-webview declaration resolves JSX props to `never`
+// under this workspace TypeScript/React combination. Keep the runtime component,
+// but isolate the declaration mismatch at this boundary until upstream types align.
+const WashMateWebView = WebView as unknown as React.ComponentType<any>;
 import type {
   WebViewNavigation,
   ShouldStartLoadRequest,
@@ -146,7 +151,7 @@ export default function HomeScreen() {
       <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
 
       {!hasError && (
-        <WebView
+        <WashMateWebView
           ref={webViewRef}
           source={{ uri: WASHMATE_URL }}
           style={styles.webview}
@@ -159,7 +164,8 @@ export default function HomeScreen() {
             setIsLoading(false);
             setHasError(true);
           }}
-          onHttpError={({ nativeEvent }) => {
+          onHttpError={(event: { nativeEvent: { statusCode: number } }) => {
+            const { nativeEvent } = event;
             if (nativeEvent.statusCode >= 400) {
               setIsLoading(false);
               setHasError(true);
