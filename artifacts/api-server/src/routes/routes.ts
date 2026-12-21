@@ -3,7 +3,7 @@ import type { Server } from "http";
 import { storage } from "../storage";
 import { pool } from "../db";
 import { api } from "../shared-routes";
-import { z } from "zod/v3";
+import { z } from "zod";
 import { isAuthenticated, getUserId, toPublicUser } from "../auth";
 import { profileUpdateSchema, SENSITIVE_FIELD_MASK, type WasherProfile } from "@workspace/db";
 import {
@@ -192,7 +192,7 @@ export async function registerRoutes(
       return res.status(200).json(toPublicUser(user));
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+        return res.status(400).json({ message: err.issues[0].message, field: err.issues[0].path.join('.') });
       }
       if (err?.message === 'HAS_ACTIVE_ORDERS') {
         return res.status(409).json({
@@ -313,7 +313,7 @@ export async function registerRoutes(
       return res.status(201).json({ order: sanitizeOrder(attached), checkoutUrl: checkout.checkoutUrl });
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+        return res.status(400).json({ message: err.issues[0].message, field: err.issues[0].path.join('.') });
       }
       logger.error({ err, orderId: createdOrderId }, "Failed to create Square checkout for WashMate order");
       if (createdOrderId === null) {
@@ -512,7 +512,7 @@ export async function registerRoutes(
       return res.status(200).json(sanitizeOrder(updated));
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       return res.status(404).json({ message: "Order not found" });
     }
@@ -571,7 +571,7 @@ export async function registerRoutes(
       return res.status(200).json({ userId: profile.userId, bgCheckStatus: profile.bgCheckStatus });
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+        return res.status(400).json({ message: err.issues[0].message, field: err.issues[0].path.join('.') });
       }
       if (err?.message === 'WASHER_PROFILE_NOT_FOUND') {
         return res.status(404).json({ message: "Washer profile not found" });
@@ -825,7 +825,7 @@ export async function registerRoutes(
       return res.status(200).json(maskWasherProfile(profile));
     } catch (err) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message, field: err.errors[0].path.join('.') });
+        return res.status(400).json({ message: err.issues[0].message, field: err.issues[0].path.join('.') });
       }
       throw err;
     }
@@ -1042,7 +1042,7 @@ export async function registerRoutes(
       return res.status(200).json(maskWasherProfile(updated));
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       req.log?.error({ err }, "Failed to complete Financial Connections session");
       return res.status(500).json({
@@ -1203,7 +1203,7 @@ export async function registerRoutes(
       return res.status(204).end();
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       if (err?.message === 'INVALID_PUSH_TOKEN') {
         return res.status(400).json({ message: 'Invalid push token format' });
@@ -1222,7 +1222,7 @@ export async function registerRoutes(
       return res.status(204).end();
     } catch (err: any) {
       if (err instanceof z.ZodError) {
-        return res.status(400).json({ message: err.errors[0].message });
+        return res.status(400).json({ message: err.issues[0].message });
       }
       throw err;
     }
