@@ -8,10 +8,9 @@ const accessToken = process.env["SQUARE_ACCESS_TOKEN"];
 const locationId = process.env["SQUARE_LOCATION_ID"];
 
 if (!accessToken || !locationId) {
-  console.log(
-    "SKIPPED: Set the GitHub Actions secrets SQUARE_SANDBOX_ACCESS_TOKEN and SQUARE_SANDBOX_LOCATION_ID to run the Square sandbox checkout test.",
+  throw new Error(
+    "Square Sandbox test cannot run: configure the GitHub Actions secrets SQUARE_SANDBOX_ACCESS_TOKEN and SQUARE_SANDBOX_LOCATION_ID. No payment was attempted.",
   );
-  process.exit(0);
 }
 
 if (process.env["SQUARE_ENVIRONMENT"] !== "sandbox") {
