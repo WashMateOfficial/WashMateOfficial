@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { Link, useLocalSearchParams } from "expo-router";
 import { supabase } from "../../lib/supabase";
+import { posthog } from "../../lib/posthog";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-2-0-preview-tpt9.onrender.com").replace(/\/+$/, "");
 
@@ -9,6 +10,7 @@ type CheckoutStatus = {
   paymentStatus?: string;
   orderStatus?: string;
   orderNumber?: string | number | null;
+  totalCents?: number | null;
   confirmed?: boolean;
   error?: string;
 };
@@ -20,6 +22,7 @@ export default function CheckoutSuccessScreen() {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<CheckoutStatus | null>(null);
   const [error, setError] = useState("");
+  const capturedOrder = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -44,6 +47,17 @@ export default function CheckoutSuccessScreen() {
           if (active) setStatus(lastStatus);
           if (lastStatus.confirmed) break;
           if (attempt < 7 && active) await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+        if (active && lastStatus?.confirmed && lastStatus.orderNumber != null && capturedOrder.current !== String(lastStatus.orderNumber)) {
+          posthog?.capture("purchase", {
+            transaction_id: String(lastStatus.orderNumber),
+            value: Number(lastStatus.totalCents ?? 0) / 100,
+            currency: "USD",
+            platform: "mobile",
+            payment_provider: "square",
+            $insert_id: `washmate-purchase-${lastStatus.orderNumber}`,
+          });
+          capturedOrder.current = String(lastStatus.orderNumber);
         }
         if (active) setStatus(lastStatus);
       } catch (caught) {
