@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     if ("response" in auth) return auth.response;
     const db = createAdminClient();
     const { data: orders, error: ordersError } = await db.from("orders")
-      .select("id,order_number,status,customer_id,provider_id,pickup_address,pickup_window_start,pickup_window_end,service_type,load_category,estimated_weight_lbs,estimated_bag_count,total_cents,currency,created_at,booking_details")
+      .select("id,order_number,status,customer_id,provider_id,pickup_address,requested_pickup_window_start,requested_pickup_window_end,service_type,load_category,estimated_weight_lbs,estimated_bag_count,total_cents,currency,created_at,booking_details")
       .or("status.eq.pending_payment,and(status.eq.placed,provider_id.is.null)")
       .order("created_at", { ascending: true });
     if (ordersError) throw ordersError;
@@ -81,9 +81,15 @@ export async function GET(request: Request) {
     const customerById = new Map((customerRows ?? []).map(row => [row.id, row.full_name]));
     const resultOrders = (orders ?? []).map(order => {
       const payment = paymentByOrder.get(order.id);
+      const booking = (order.booking_details ?? {}) as Record<string, unknown>;
+      const contact = (booking.contact ?? {}) as Record<string, unknown>;
       return {
         ...order,
-        customer_name: customerById.get(order.customer_id) || "Customer",
+        pickup_window_start: order.requested_pickup_window_start,
+        pickup_window_end: order.requested_pickup_window_end,
+        customer_name: customerById.get(order.customer_id) || [contact.firstName, contact.lastName].filter(Boolean).join(" ") || "Customer",
+        customer_email: String(contact.email ?? ""),
+        customer_phone: String(contact.phone ?? ""),
         payment_status: payment?.status ?? null,
         payment_provider: payment?.payment_provider ?? null,
         pickup_zip: pickupZip(order.pickup_address),
