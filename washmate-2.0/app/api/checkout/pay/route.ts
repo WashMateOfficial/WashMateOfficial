@@ -149,7 +149,7 @@ export async function POST(request: Request) {
 
     if (completed) {
       const [{ error: orderUpdateError }, { error: holdError }] = await Promise.all([
-        admin.from("orders").update({ status: "placed", updated_at: new Date().toISOString() })
+        admin.from("orders").update({ status: "pickup_scheduled", updated_at: new Date().toISOString() })
           .eq("id", orderId).eq("customer_id", customerId).eq("status", "pending_payment"),
         admin.from("pickup_window_holds").update({
           status: "confirmed", confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
