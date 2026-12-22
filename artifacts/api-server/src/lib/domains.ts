@@ -1,8 +1,9 @@
-// Order matters: explicit public URL configuration wins over Vercel's
-// automatically injected deployment hostnames.
+// Order matters: explicit public URL configuration wins over hosting-platform
+// deployment hostnames. Render and Vercel values are injected by their runtimes.
 const DOMAIN_ENV_VARS = [
   "REPLIT_DOMAINS",
   "ALLOWED_DOMAINS",
+  "RENDER_EXTERNAL_HOSTNAME",
   "VERCEL_PROJECT_PRODUCTION_URL",
   "VERCEL_BRANCH_URL",
   "VERCEL_URL",
@@ -11,14 +12,16 @@ const DOMAIN_ENV_VARS = [
 const APP_URL_ENV_VARS = [
   "WASHMATE_APP_URL",
   "NEXT_PUBLIC_SITE_URL",
+  "RENDER_EXTERNAL_URL",
+  "RENDER_EXTERNAL_HOSTNAME",
   "VERCEL_PROJECT_PRODUCTION_URL",
   "VERCEL_URL",
 ] as const;
 
 /**
  * Resolve the public base URL used for hosted checkout return links.
- * Vercel supplies VERCEL_URL on deployments, so a missing custom URL no
- * longer leaves checkout dependent on the retired Replit domain variable.
+ * Render and Vercel provide deployment URLs automatically; an explicit
+ * WashMate URL remains preferred for a stable custom domain.
  */
 export function getPublicAppUrl(
   env: NodeJS.ProcessEnv = process.env,
