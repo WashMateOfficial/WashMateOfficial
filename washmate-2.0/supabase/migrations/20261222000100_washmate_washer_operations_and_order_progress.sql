@@ -124,12 +124,12 @@ select
   coalesce(nullif(trim(substr(trim(pa.contact_name), length(split_part(trim(pa.contact_name), ' ', 1)) + 1)), ''), 'Pending'),
   coalesce(nullif(trim(pa.contact_email), ''), 'unknown+' || pa.user_id::text || '@invalid.local'),
   coalesce(nullif(trim(pa.contact_phone), ''), 'Not provided'),
-  coalesce(nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,city}'), ''), 'Not provided'),
-  coalesce(nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,state}'), ''), 'MO'),
-  coalesce(nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,zip}'), ''), '00000'),
-  coalesce(nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end ->> 'availability'), ''), 'Flexible / varies'),
-  coalesce((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end -> 'equipment'), '{}'::jsonb),
-  nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end ->> 'experience'), ''),
+  coalesce(nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,city}'), ''), 'Not provided'),
+  coalesce(nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,state}'), ''), 'MO'),
+  coalesce(nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,zip}'), ''), '00000'),
+  coalesce(nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end ->> 'availability'), ''), 'Flexible / varies'),
+  coalesce((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end -> 'equipment'), '{}'::jsonb),
+  nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end ->> 'experience'), ''),
   case when pa.status = 'rejected' then 'rejected' else 'submitted' end,
   'authorization_required'
 from public.provider_applications pa
