@@ -19,7 +19,17 @@ export async function POST(request: Request) {
 
     const firstName = clean(body.firstName, 80);
     const lastName = clean(body.lastName, 80);
-    const email = clean(body.email, 254).toLowerCase();
+    const accountEmail = clean(user.email, 254).toLowerCase();
+    const submittedEmail = clean(body.email, 254).toLowerCase();
+    if (!accountEmail || submittedEmail !== accountEmail) {
+      return NextResponse.json({
+        error: "Your application email must match the WashMate account you are signed into. Sign out, then sign in or create an account with the email you want associated with this washer application.",
+        emailMismatch: true,
+      }, { status: 409 });
+    }
+    // Always bind the application to the authenticated account's verified identity,
+    // rather than trusting a separately typed email from the application form.
+    const email = accountEmail;
     const phone = clean(body.phone, 40);
     const city = clean(body.city, 100);
     const state = clean(body.state, 40);
