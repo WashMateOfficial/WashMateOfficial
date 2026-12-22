@@ -172,7 +172,7 @@ export default function WasherDispatchPage() {
           <>
             <div className="dispatch-panel">
               <div className="dispatch-panel-heading"><div><span className="mini-label">AVAILABLE PICKUPS</span><h2>Build a nearby pickup route</h2></div><span className="dispatch-count">{available.length} available</span></div>
-              <p className="dispatch-help">Orders are sorted by distance from your registered service address and grouped by pickup ZIP. The normal range is 15 miles; it can expand to 30 miles when local unclaimed demand reaches the configured threshold. Orders without verified map coordinates are held out of matching.</p>
+              <p className="dispatch-help">The oldest unclaimed orders are prioritized first, with distance, service radius, equipment capacity, and pickup-window eligibility enforced. Your normal range is 15 miles; it can expand to 30 miles when local unclaimed demand reaches the configured threshold. Orders without verified map coordinates are held out of matching.</p>
               {groups.length ? groups.map(([group, orders]) => (
                 <section className="dispatch-group" key={group}>
                   <h3>Pickup area · {group}</h3>
