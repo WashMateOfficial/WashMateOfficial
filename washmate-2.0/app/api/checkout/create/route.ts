@@ -122,8 +122,9 @@ export async function POST(request: Request) {
         ...orderArgs,
         p_window_start: slot.window_start,
       });
-      if (!error && Array.isArray(data) && data.length > 0) {
-        orderRows = data as unknown as CreatedOrder[];
+      const rows = data as unknown as CreatedOrder[] | null;
+      if (!error && rows && rows.length > 0) {
+        orderRows = rows;
         reservedWindow = slot;
         break;
       }
