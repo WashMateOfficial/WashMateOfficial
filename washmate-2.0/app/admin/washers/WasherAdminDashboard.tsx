@@ -11,7 +11,7 @@ type Application = {
   business_disclosure_version: string | null; business_disclosure_accepted_at: string | null;
   driver_license_uploaded_at: string | null; driver_license_url: string | null;
   machine_photo_url: string | null; uses_partner_laundromat: boolean; partner_laundromat_id: string | null;
-  review_notes: string | null; created_at: string;
+  review_notes: string | null; created_at: string; provisional_clearance_until: string | null; provisional_clearance_reason: string | null; provisional_clearance_approved_at: string | null; provisional_identity_reviewed_at: string | null;
 };
 
 export default function WasherAdminDashboard() {
@@ -23,6 +23,9 @@ export default function WasherAdminDashboard() {
   const [vendor, setVendor] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
+  const [provisionalReason, setProvisionalReason] = useState("");
+  const [provisionalDays, setProvisionalDays] = useState("14");
+  const [identityReviewed, setIdentityReviewed] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
@@ -43,11 +46,11 @@ export default function WasherAdminDashboard() {
     try {
       const response = await fetch("/api/admin/washers", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ applicationId, action, screeningVendor: vendor, screeningReference: reference, notes }),
+        body: JSON.stringify({ applicationId, action, screeningVendor: vendor, screeningReference: reference, notes, reason: provisionalReason, durationDays: Number(provisionalDays), manualIdentityReviewed: identityReviewed }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Washer application update failed.");
-      setMessage(action === "approve" ? "Washer approved. Complete service location and Square setup before dispatch." : "Washer application updated.");
+      setMessage(action === "approve" ? "Washer approved. Complete service location and Square setup before dispatch." : action === "approve_provisional" ? "Temporary provisional clearance recorded. The washer is not marked background-checked." : "Washer application updated.");
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Washer application update failed.");
@@ -67,6 +70,7 @@ export default function WasherAdminDashboard() {
           <span>Training: <strong>{app.training_completed_at ? "Complete" : "Incomplete"}</strong></span>
           <span>Quiz: <strong>{app.quiz_score === null ? "Not taken" : `${app.quiz_score}% · ${app.quiz_attempts} attempt(s)`}</strong></span>
           <span>Background authorization: <strong>{app.authorized_at ? "Recorded" : "Missing"}</strong></span>
+          <span>Provisional clearance: <strong>{app.provisional_clearance_until && new Date(app.provisional_clearance_until) > new Date() ? `Active until ${new Date(app.provisional_clearance_until).toLocaleDateString()}` : "Not active"}</strong></span>
           <span>Screening result: <strong>{app.screening_completed_at ? "Recorded" : "Missing"}</strong></span>
           <span>Business disclosure: <strong>{app.business_disclosure_version ?? "Not accepted"}</strong></span>
           <span>Driver's license: <strong>{app.driver_license_uploaded_at ? "Uploaded" : "Missing"}</strong></span>
@@ -88,6 +92,14 @@ export default function WasherAdminDashboard() {
             <button className="button button-light" type="button" disabled={busy === app.id || !vendor.trim() || !reference.trim()} onClick={() => void act(app.id, "screening_clear")}>Record clear screening result</button>
             <button className="button button-light" type="button" disabled={busy === app.id || !notes.trim()} onClick={() => void act(app.id, "reject")}>Reject application</button>
             <button className="button button-dark" type="button" disabled={busy === app.id} onClick={() => void act(app.id, "approve")}>Approve washer</button>
+            <div style={{ border: "1px solid #e5b96b", borderRadius: 12, padding: 14, display: "grid", gap: 10, width: "100%" }}>
+              <strong>Temporary founding-washer exception</strong>
+              <p className="dispatch-help">This does not mark the applicant background-checked. It is an auditable, expiring pilot clearance, limited to three active washers and 7 or 14 days. Identity document review, training, quiz, equipment evidence, and disclosure acknowledgment remain required.</p>
+              <label className="equipment-check"><input type="checkbox" checked={identityReviewed} onChange={e => setIdentityReviewed(e.target.checked)} /><span><strong>I personally reviewed this applicant's identity document.</strong><small>Do not tick this unless you actually inspected the uploaded document and matched it to the applicant.</small></span></label>
+              <label className="form-field"><span>EXCEPTION DURATION</span><select value={provisionalDays} onChange={e => setProvisionalDays(e.target.value)}><option value="7">7 days</option><option value="14">14 days</option></select></label>
+              <label className="form-field"><span>WHY IS THIS STARTUP EXCEPTION NEEDED? (20+ CHARACTERS)</span><textarea value={provisionalReason} onChange={e => setProvisionalReason(e.target.value)} rows={2} placeholder="Example: Founding washer for supervised initial pilot while formal screening setup is completed." /></label>
+              <button className="button button-light" type="button" disabled={busy === app.id || !identityReviewed || provisionalReason.trim().length < 20} onClick={() => void act(app.id, "approve_provisional")}>Grant temporary provisional clearance</button>
+            </div>
           </div>
         </>}
       </article>)}
