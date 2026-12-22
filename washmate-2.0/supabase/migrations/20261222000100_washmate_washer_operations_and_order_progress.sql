@@ -12,6 +12,7 @@ alter table public.washer_applications
   add column if not exists business_disclosure_accepted_name text,
   add column if not exists driver_license_object_path text,
   add column if not exists driver_license_uploaded_at timestamptz,
+  add column if not exists machine_photo_object_path text,
   add column if not exists uses_partner_laundromat boolean not null default false,
   add column if not exists partner_laundromat_id uuid references public.laundromat_partners(id) on delete set null;
 
