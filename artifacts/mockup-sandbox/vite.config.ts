@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import path from "path";
 import { mockupPreviewPlugin } from "./mockupPreviewPlugin";
 
 const isBuild = process.argv.includes("build");
@@ -31,12 +32,12 @@ export default defineConfig({
   plugins: [mockupPreviewPlugin(), react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": new URL("./src", import.meta.url).pathname,
+      "@": path.resolve(import.meta.dirname, "src"),
     },
   },
-  root: new URL(".", import.meta.url).pathname,
+  root: path.resolve(import.meta.dirname),
   build: {
-    outDir: new URL("./dist", import.meta.url).pathname,
+    outDir: path.resolve(import.meta.dirname, "dist"),
     emptyOutDir: true,
   },
   server: {
