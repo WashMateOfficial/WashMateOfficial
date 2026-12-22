@@ -12,14 +12,11 @@ export function assertRequiredEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (!env["DATABASE_URL"]) missing.push("DATABASE_URL");
   if (!env["FIELD_ENCRYPTION_KEY"]) missing.push("FIELD_ENCRYPTION_KEY");
 
-  // Stripe credentials come either from explicit env keys (Vercel) or from
-  // the Replit connector proxy — one of the two must be configured.
+  // Stripe Connect payouts require explicit deployment-managed credentials.
+  // The retired Replit connector is not a supported credential source.
   const hasStripeKeys = Boolean(env["STRIPE_SECRET_KEY"] && env["STRIPE_PUBLISHABLE_KEY"]);
-  const hasReplitConnector = Boolean(
-    env["REPLIT_CONNECTORS_HOSTNAME"] && (env["REPL_IDENTITY"] || env["WEB_REPL_RENEWAL"]),
-  );
-  if (!hasStripeKeys && !hasReplitConnector) {
-    missing.push("STRIPE_SECRET_KEY/STRIPE_PUBLISHABLE_KEY (or Replit Stripe connector)");
+  if (!hasStripeKeys) {
+    missing.push("STRIPE_SECRET_KEY and STRIPE_PUBLISHABLE_KEY");
   }
   if (missing.length > 0) {
     throw new Error(
@@ -46,8 +43,7 @@ export function assertRequiredEnv(env: NodeJS.ProcessEnv = process.env): void {
   // unreachable from the web app.
   if (env["NODE_ENV"] === "production" && deploymentDomains(env).length === 0) {
     throw new Error(
-      "No production deployment domains configured — set ALLOWED_DOMAINS (or " +
-        "REPLIT_DOMAINS) to the comma-separated production hostnames.",
+      "No production deployment domains configured — set ALLOWED_DOMAINS or configure VERCEL_PROJECT_PRODUCTION_URL/VERCEL_URL.",
     );
   }
 
