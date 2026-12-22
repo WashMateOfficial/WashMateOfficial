@@ -27,6 +27,8 @@ type LocalOrderReceipt = {
   pickup_address: Record<string, unknown> | null;
   booking_details: Record<string, unknown> | null;
   created_at: string;
+  requested_pickup_window_start: string | null;
+  requested_pickup_window_end: string | null;
 };
 
 function safeEqual(a: string, b: string) {
@@ -308,14 +310,16 @@ export async function POST(request: Request) {
             }).eq("id", localPayment.id).eq("payment_provider", "square");
             if (paymentUpdateError) throw paymentUpdateError;
             const { data: orderDataLocal, error: orderLookupError } = await admin.from("orders")
-              .select("order_number,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at")
+              .select("order_number,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at,requested_pickup_window_start,requested_pickup_window_end")
               .eq("id", localPayment.order_id).single();
             if (orderLookupError || !orderDataLocal) throw new Error("WashMate order was not found for the confirmed Square payment.");
             const localOrder = orderDataLocal as LocalOrderReceipt;
             const { error: orderUpdateError } = await admin.from("orders").update({
-              status: "pickup_scheduled", tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
+              status: "pickup_scheduled", pickup_window_start: orderDataLocal.requested_pickup_window_start, pickup_window_end: orderDataLocal.requested_pickup_window_end, tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
             }).eq("id", localPayment.order_id).eq("status", "pending_payment");
             if (orderUpdateError) throw orderUpdateError;
+            const { error: pickupHoldError } = await admin.from("pickup_window_holds").update({ status: "confirmed", confirmed_at: now, updated_at: now }).eq("order_id", localPayment.order_id).eq("status", "held");
+            if (pickupHoldError) throw pickupHoldError;
             await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
             await captureServerAnalyticsEvent(
               "purchase",
