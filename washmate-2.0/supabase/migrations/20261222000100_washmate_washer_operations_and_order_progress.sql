@@ -339,16 +339,16 @@ revoke all on function private.wm_advance_order_progress(uuid,text,text) from pu
 grant execute on function private.wm_advance_order_progress(uuid,text,text) to authenticated;
 
 create or replace function public.wm_mark_order_processing(p_order_id uuid)
-returns boolean language sql set search_path = ''
+returns boolean language sql security definer set search_path = ''
 as $$ select private.wm_advance_order_progress(p_order_id, 'picked_up', 'processing'); $$;
 create or replace function public.wm_mark_order_ready(p_order_id uuid)
-returns boolean language sql set search_path = ''
+returns boolean language sql security definer set search_path = ''
 as $$ select private.wm_advance_order_progress(p_order_id, 'processing', 'ready'); $$;
 create or replace function public.wm_mark_order_out_for_delivery(p_order_id uuid)
-returns boolean language sql set search_path = ''
+returns boolean language sql security definer set search_path = ''
 as $$ select private.wm_advance_order_progress(p_order_id, 'ready', 'out_for_delivery'); $$;
 create or replace function public.wm_mark_order_delivered(p_order_id uuid)
-returns boolean language sql set search_path = ''
+returns boolean language sql security definer set search_path = ''
 as $$ select private.wm_advance_order_progress(p_order_id, 'out_for_delivery', 'delivered'); $$;
 
 revoke all on function public.wm_mark_order_processing(uuid) from public, anon;
