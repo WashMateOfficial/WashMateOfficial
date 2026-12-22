@@ -110,6 +110,17 @@ export async function POST(request: Request) {
   try {
     const auth = await authorize(request);
     if ("response" in auth) return auth.response;
+    const appId = process.env.SQUARE_APPLICATION_ID;
+    const encryptionKey = process.env.SQUARE_TOKEN_ENCRYPTION_KEY;
+    const environment = process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox";
+    const host = new URL(request.url).hostname;
+    if (!appId || !encryptionKey) return NextResponse.json({ error: "Square checkout is not configured yet. No checkout link was created." }, { status: 503 });
+    if (host === "washmate-2-0-preview-tpt9.onrender.com" && environment !== "sandbox") {
+      return NextResponse.json({ error: "The WashMate preview can issue Sandbox checkout links only." }, { status: 503 });
+    }
+    if (environment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
+      return NextResponse.json({ error: "Live Square checkout is disabled. No live checkout link was created." }, { status: 503 });
+    }
     const body = await request.json().catch(() => null);
     const orderId = typeof body?.orderId === "string" ? body.orderId : "";
     const providerId = typeof body?.providerId === "string" ? body.providerId : "";
