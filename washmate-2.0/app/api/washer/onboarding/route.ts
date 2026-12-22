@@ -59,14 +59,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Type your full legal name exactly as shown on your application to record acceptance." }, { status: 400 });
     }
 
+    const usesPartnerLaundromat = body?.usesPartnerLaundromat === true;
+    const partnerLaundromatId = typeof body?.partnerLaundromatId === "string" ? body.partnerLaundromatId : "";
+    if (usesPartnerLaundromat) {
+      if (!/^[0-9a-f-]{36}$/i.test(partnerLaundromatId)) {
+        return NextResponse.json({ error: "Choose an approved WashMate partner laundromat." }, { status: 400 });
+      }
+      const { data: partner, error: partnerError } = await result.admin.from("laundromat_partners")
+        .select("id").eq("id", partnerLaundromatId).eq("status", "approved").maybeSingle();
+      if (partnerError) throw partnerError;
+      if (!partner) {
+        return NextResponse.json({ error: "That partner laundromat is not currently available. Refresh the list and choose an approved partner." }, { status: 409 });
+      }
+    }
+
     const update: Record<string, unknown> = {
       training_version: TRAINING_VERSION,
       quiz_score: score,
       quiz_attempts: Number(result.application.quiz_attempts ?? 0) + 1,
       training_completed_at: passed ? new Date().toISOString() : null,
       quiz_passed_at: passed ? new Date().toISOString() : null,
-      uses_partner_laundromat: body?.usesPartnerLaundromat === true,
-      partner_laundromat_id: typeof body?.partnerLaundromatId === "string" ? body.partnerLaundromatId : null,
+      uses_partner_laundromat: usesPartnerLaundromat,
+      partner_laundromat_id: usesPartnerLaundromat ? partnerLaundromatId : null,
       updated_at: new Date().toISOString(),
     };
     if (disclosureAccepted) {
@@ -78,15 +92,15 @@ export async function POST(request: Request) {
     const { error } = await result.admin.from("washer_applications").update(update).eq("id", result.application.id);
     if (error) throw error;
 
-    if (body?.usesPartnerLaundromat === true && typeof body?.partnerLaundromatId === "string") {
+    if (usesPartnerLaundromat) {
       const { data: existingAccess, error: accessLookupError } = await result.admin.from("washer_laundromat_access")
         .select("id,status").eq("provider_id", result.user.id)
-        .eq("partner_id", body.partnerLaundromatId).maybeSingle();
+        .eq("partner_id", partnerLaundromatId).maybeSingle();
       if (accessLookupError) throw accessLookupError;
       if (!existingAccess) {
         const { error: accessInsertError } = await result.admin.from("washer_laundromat_access").insert({
           provider_id: result.user.id,
-          partner_id: body.partnerLaundromatId,
+          partner_id: partnerLaundromatId,
           status: "requested",
           requested_at: new Date().toISOString(),
         });
