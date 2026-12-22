@@ -14,7 +14,9 @@ export async function createClient() {
 
   const cookieStore = await cookies();
 
+  const rememberDevice = cookieStore.get("wm_remember_device")?.value === "1";
   return createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: { maxAge: rememberDevice ? 60 * 60 * 24 * 30 : undefined },
     cookies: {
       getAll() {
         return cookieStore.getAll();

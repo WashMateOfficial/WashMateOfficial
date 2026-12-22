@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 
 
@@ -12,6 +12,8 @@ const serviceOptions = [
   { value: "mixed", label: "Mixed load" },
   { value: "special", label: "Special care / delicate items" },
 ];
+
+type SavedAddress = { id:string; label:string|null; recipient_name:string; phone:string|null; address_line1:string; address_line2:string|null; city:string; state:string; postal_code:string; is_default:boolean };
 
 const BAG_ESTIMATES = [
   { value: "light", label: "Lightly filled", range: "10–12 lb", pounds: 11, detail: "Loose everyday clothes" },
@@ -40,10 +42,68 @@ export default function BookingPage() {
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [windowsError, setWindowsError] = useState("");
   const [zipPrefill, setZipPrefill] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+  const restoringDraft = useRef(false);
+  const pendingDraftWindow = useRef("");
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
 
 
   useEffect(() => {
+    fetch("/api/customer/profile", { cache: "no-store" }).then(async response => {
+      if (!response.ok) return null;
+      return response.json();
+    }).then(data => {
+      if (!data || !formRef.current) return;
+      setSavedAddresses(data.addresses ?? []);
+      if (restoringDraft.current) return;
+      const profileName = String(data.profile?.full_name ?? "").trim().split(" ");
+      const values: Record<string,string> = {
+        firstName: profileName[0] ?? "",
+        lastName: profileName.slice(1).join(" "),
+        email: data.email ?? "",
+        phone: data.profile?.phone ?? "",
+      };
+      for (const [name,value] of Object.entries(values)) {
+        const field = formRef.current.elements.namedItem(name) as HTMLInputElement | null;
+        if (field && !field.value) field.value = value;
+      }
+      const defaultAddress = (data.addresses ?? []).find((item:SavedAddress) => item.is_default) ?? (data.addresses ?? [])[0];
+      if (defaultAddress) applySavedAddress(defaultAddress);
+    }).catch(() => undefined);
+  }, []);
+
+  function applySavedAddress(address: SavedAddress) {
+    const form = formRef.current;
+    if (!form) return;
+    const values: Record<string,string> = {
+      address: address.address_line1 ?? "", unit: address.address_line2 ?? "",
+      city: address.city ?? "", state: address.state ?? "", zip: address.postal_code ?? "",
+      firstName: String(address.recipient_name ?? "").trim().split(" ")[0] ?? "",
+      phone: address.phone ?? "",
+    };
+    const recipientParts = String(address.recipient_name ?? "").trim().split(" ");
+    values.firstName = recipientParts[0] ?? "";
+    values.lastName = recipientParts.slice(1).join(" ");
+    for (const [name,value] of Object.entries(values)) {
+      const field = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+      if (field) field.value = value;
+    }
+  }
+
+  useEffect(() => {
     trackAnalyticsEvent("booking_started", { platform: "web" });
+    const draft = sessionStorage.getItem("washmate_booking_draft");
+    if (draft) {
+      restoringDraft.current = true;
+      try {
+        const saved = JSON.parse(draft);
+        setService(saved.service ?? "wash-fold"); setBagCount(saved.bagCount ?? "1"); setBagFill(saved.bagFill ?? "typical");
+        setPickupDate(saved.pickupDate ?? pickupDate); pendingDraftWindow.current = saved.pickupWindow ?? "";
+        setFulfillmentDelayAccepted(saved.fulfillmentDelayAccepted === true); setIncludesBedding(saved.includesBedding === true); setIncludesComforter(saved.includesComforter === true);
+        setTimeout(() => { const form = formRef.current; if (form && saved.fields) for (const [name,value] of Object.entries(saved.fields)) { const field=form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|null; if(field) field.value=String(value??""); } }, 0);
+      } catch { /* Ignore an invalid temporary booking draft. */ }
+      sessionStorage.removeItem("washmate_booking_draft");
+    }
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("service");
     if (requested && ["wash-fold", "bedding", "bulky", "mixed", "special"].includes(requested)) setService(requested);
@@ -56,12 +116,20 @@ export default function BookingPage() {
     let active = true;
     setWindowsLoading(true);
     setWindowsError("");
-    setPickupWindow("");
     fetch(`/api/pickup-windows?date=${encodeURIComponent(pickupDate)}`, { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Pickup availability is unavailable.");
-        if (active) setPickupWindows(data.windows ?? []);
+        if (active) {
+          setPickupWindows(data.windows ?? []);
+          const pending = pendingDraftWindow.current;
+          if (pending) {
+            if ((data.windows ?? []).some((slot: {start:string;available:boolean}) => slot.start.slice(0, 5) === pending && slot.available)) setPickupWindow(pending);
+            pendingDraftWindow.current = "";
+          } else if (pickupWindow && !(data.windows ?? []).some((slot: {start:string;available:boolean}) => slot.start.slice(0, 5) === pickupWindow && slot.available)) {
+            setPickupWindow("");
+          }
+        }
       })
       .catch((error) => {
         if (active) {
@@ -162,12 +230,17 @@ export default function BookingPage() {
         failureTracked = true;
       }
       if (response.status === 401) {
-        setNeedsSignIn(true);
-        setCheckoutError("Sign in or create a WashMate customer account to continue. Your booking details will remain on this page.");
+        const bookingDraft = { fields: Object.fromEntries(new FormData(form).entries()), service, bagCount, bagFill, pickupDate, pickupWindow, fulfillmentDelayAccepted, includesBedding, includesComforter };
+        sessionStorage.setItem("washmate_booking_draft", JSON.stringify(bookingDraft));
+        window.location.assign("/auth?mode=signin&next=%2Fbook");
         return;
       }
       if (!response.ok || !result.orderId) throw new Error(result.error || "Your order request could not be submitted.");
       trackAnalyticsEvent("order_request_submitted", { service_type: service, order_number: result.orderNumber, fulfillment: "admin_assignment_first" });
+      const contactName = [data.get("firstName"), data.get("lastName")].map(value=>String(value??"").trim()).filter(Boolean).join(" ");
+      fetch("/api/customer/profile", { method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({full_name:contactName,phone:data.get("phone")}) }).catch(()=>undefined);
+      const duplicateAddress = savedAddresses.some((address:SavedAddress) => String(address.address_line1).toLowerCase()===String(data.get("address")).trim().toLowerCase() && String(address.postal_code)===String(data.get("zip")).trim());
+      if (!duplicateAddress) fetch("/api/customer/addresses", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({label:"Home",recipient_name:contactName,phone:data.get("phone"),address_line1:data.get("address"),address_line2:data.get("unit"),city:data.get("city"),state:String(data.get("state")).toUpperCase(),postal_code:data.get("zip"),is_default:savedAddresses.length===0}) }).catch(()=>undefined);
       setSubmittedOrder({ orderId: result.orderId, orderNumber: result.orderNumber });
     } catch (error) {
       if (!failureTracked) trackAnalyticsEvent("order_request_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
@@ -192,7 +265,7 @@ export default function BookingPage() {
       </section>
 
       <section className="booking-form-wrap wrap">
-        <form className="customer-form" style={submittedOrder ? { display: "none" } : undefined} onSubmit={handleSubmit}>
+        <form ref={formRef} className="customer-form" style={submittedOrder ? { display: "none" } : undefined} onSubmit={handleSubmit}>
           <section className="form-section">
             <div className="form-section-heading"><span>01</span><div><h2>Your contact details</h2><p>How can your laundry pro reach you?</p></div></div>
             <div className="form-grid">
@@ -205,6 +278,7 @@ export default function BookingPage() {
 
           <section className="form-section">
             <div className="form-section-heading"><span>02</span><div><h2>Pickup address</h2><p>Where should we plan to pick up your laundry?</p></div></div>
+            {savedAddresses.length > 0 && <label className="form-field" style={{marginBottom:16}}><span>USE A SAVED PICKUP ADDRESS</span><select defaultValue="" onChange={event=>{const selected=savedAddresses.find((address:SavedAddress)=>address.id===event.target.value);if(selected)applySavedAddress(selected);}}><option value="">Enter a new address</option>{savedAddresses.map((address:SavedAddress)=><option key={address.id} value={address.id}>{address.label||"Saved address"} — {address.address_line1}, {address.city}</option>)}</select></label>}
             <div className="form-grid">
               <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Street number and street name" maxLength={180} required /></label>
               <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" maxLength={100} required /></label>
