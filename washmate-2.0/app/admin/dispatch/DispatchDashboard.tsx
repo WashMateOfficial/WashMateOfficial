@@ -8,7 +8,7 @@ type Order = {
   id: string; order_number: number; status: string; provider_id: string | null; pickup_address: Record<string, unknown> | null;
   pickup_window_start: string | null; pickup_window_end: string | null; service_type: string | null;
   estimated_weight_lbs: number | null; estimated_bag_count: number | null; total_cents: number;
-  currency: string; created_at: string; customer_name: string; payment_status: string | null;
+  currency: string; created_at: string; customer_name: string; customer_email: string; customer_phone: string; payment_status: string | null;
   payment_provider: string | null; pickup_zip: string | null; booking_details: Record<string, unknown> | null;
 };
 type Queue = { orders: Order[]; providers: Provider[] };
@@ -141,6 +141,8 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
             <div style={{ flex: 1, minWidth: 250 }}>
               <strong>WashMate #{order.order_number} · {order.status.replaceAll("_", " ")}</strong>
               <p>{order.customer_name} · {dollars(order.total_cents, order.currency)}</p>
+              {order.customer_email ? <small>Customer email: {order.customer_email}</small> : null}
+              {order.customer_phone ? <small>Customer phone: {order.customer_phone}</small> : null}
               <small>{addressLabel(order.pickup_address)}</small>
               <small>ZIP {order.pickup_zip || "not available"} · {order.service_type || "Laundry"} · {order.estimated_weight_lbs ?? "—"} lb · {order.estimated_bag_count ?? "—"} bags</small>
               <small>Payment: {order.payment_status || "not recorded"}{order.payment_provider ? ` · ${order.payment_provider}` : ""}</small>
