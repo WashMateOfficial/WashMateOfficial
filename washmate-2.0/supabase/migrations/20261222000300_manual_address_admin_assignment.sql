@@ -50,7 +50,7 @@ begin
   insert into public.orders(
     customer_id,status,pickup_address,delivery_address,customer_notes,
     subtotal_cents,tax_cents,platform_fee_cents,total_cents,currency,
-    pickup_latitude,pickup_longitude,load_category,requires_bedding_support,
+    pickup_latitude,pickup_longitude,minimum_washer_capacity_lbs,load_category,requires_bedding_support,
     requires_comforter_support,service_type,estimated_weight_lbs,
     estimated_bag_count,distance_fee_cents,booking_details,
     commission_rate_bps,commission_cents,washer_share_cents
@@ -58,7 +58,7 @@ begin
   values(
     v_customer_id,'pending_payment',p_pickup_address,p_pickup_address,
     nullif(trim(concat_ws(E'\\n',p_pickup_notes,p_laundry_notes)),''),
-    v_laundry_cents,0,0,v_total_cents,'usd',null,null,v_load_category,
+    v_laundry_cents,0,0,v_total_cents,'usd',null,null,ceil(v_weight)::integer,v_load_category,
     coalesce(p_includes_bedding,false),coalesce(p_includes_comforter,false),
     p_service_type,v_weight,p_bag_count,v_distance_cents,
     jsonb_build_object(
