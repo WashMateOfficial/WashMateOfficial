@@ -6,6 +6,7 @@ alter table public.washer_applications
   add column if not exists training_version text,
   add column if not exists training_completed_at timestamptz,
   add column if not exists quiz_score integer,
+  add column if not exists quiz_attempts integer not null default 0,
   add column if not exists quiz_passed_at timestamptz,
   add column if not exists business_disclosure_version text,
   add column if not exists business_disclosure_accepted_at timestamptz,
