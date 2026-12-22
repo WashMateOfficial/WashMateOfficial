@@ -39,11 +39,11 @@ export function assertRequiredEnv(env: NodeJS.ProcessEnv = process.env): void {
   }
 
   // Credentialed CORS and the Clerk proxy allowlist are derived from the
-  // deployment domains; with none configured in production the API is
-  // unreachable from the web app.
+  // deployment domains. Render injects RENDER_EXTERNAL_HOSTNAME; a custom
+  // domain can instead be supplied through ALLOWED_DOMAINS.
   if (env["NODE_ENV"] === "production" && deploymentDomains(env).length === 0) {
     throw new Error(
-      "No production deployment domains configured — set ALLOWED_DOMAINS or configure VERCEL_PROJECT_PRODUCTION_URL/VERCEL_URL.",
+      "No production deployment domains configured — set ALLOWED_DOMAINS or use the hosting platform's injected hostname (RENDER_EXTERNAL_HOSTNAME on Render; VERCEL_PROJECT_PRODUCTION_URL/VERCEL_URL on Vercel).",
     );
   }
 
@@ -83,7 +83,7 @@ export function assertRequiredEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (!fcraDetails.isConfigured) {
     logger.warn(
       "FCRA business details (FCRA_BUSINESS_NAME/FCRA_BUSINESS_ADDRESS/FCRA_BUSINESS_PHONE) " +
-        "are not configured; adverse-action notices cannot be generated until they are set. " +
+        "are not configured; adverse-action notices cannot be generated until these are set. " +
         "Have employment counsel review the notice templates before configuring.",
     );
   }
