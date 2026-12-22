@@ -51,7 +51,7 @@ export async function GET(request: Request) {
       ?? "";
     const state = component(components, "administrative_area_level_1");
     const postalCode = component(components, "postal_code")?.longText ?? "";
-    const zip = postalCode.match(/^\\d{5}/)?.[0] ?? "";
+    const zip = postalCode.match(/^\d{5}/)?.[0] ?? "";
     const country = component(components, "country")?.shortText ?? "";
 
     if (country !== "US" || !streetNumber || !route || !city || !state?.shortText || !zip) {
