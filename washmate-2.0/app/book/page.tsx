@@ -33,7 +33,7 @@ export default function BookingPage() {
   const [checkoutError, setCheckoutError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
-  const [pickupDate, setPickupDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()));
+  const [pickupDate, setPickupDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000)));
   const [pickupWindow, setPickupWindow] = useState("");
   const [fulfillmentDelayAccepted, setFulfillmentDelayAccepted] = useState(false);
   const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; available: boolean }[]>([]);
@@ -223,7 +223,7 @@ export default function BookingPage() {
               <p style={{ margin: "7px 0 12px", color: "#66756c", fontSize: 13 }}>Choose a date and an available pickup window. Times are shown in Central Time.</p>
               <label className="form-field" style={{ maxWidth: 260 }}>
                 <span>PICKUP DATE</span>
-                <input type="date" value={pickupDate} min={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())} onChange={(event) => setPickupDate(event.target.value)} required />
+                <input type="date" value={pickupDate} min={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000))} onChange={(event) => setPickupDate(event.target.value)} required />
               </label>
               {windowsLoading ? <p role="status">Checking available pickup windows…</p> : windowsError ? <p role="alert" style={{ color: "#8f3028" }}>{windowsError}</p> : (
                 <div className="service-choice-grid" style={{ marginTop: 12 }}>
