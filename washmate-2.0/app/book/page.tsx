@@ -126,7 +126,7 @@ export default function BookingPage() {
           if (pending) {
             if ((data.windows ?? []).some((slot: {start:string;available:boolean}) => slot.start.slice(0, 5) === pending && slot.available)) setPickupWindow(pending);
             pendingDraftWindow.current = "";
-          } else if (pickupWindow && !(data.windows ?? []).some((slot: any) => slot.start.slice(0, 5) === pickupWindow && slot.available)) {
+          } else if (pickupWindow && !(data.windows ?? []).some((slot: {start:string;available:boolean}) => slot.start.slice(0, 5) === pickupWindow && slot.available)) {
             setPickupWindow("");
           }
         }
@@ -278,7 +278,7 @@ export default function BookingPage() {
 
           <section className="form-section">
             <div className="form-section-heading"><span>02</span><div><h2>Pickup address</h2><p>Where should we plan to pick up your laundry?</p></div></div>
-            {savedAddresses.length > 0 && <label className="form-field" style={{marginBottom:16}}><span>USE A SAVED PICKUP ADDRESS</span><select defaultValue="" onChange={event=>{const selected=savedAddresses.find((address:any)=>address.id===event.target.value);if(selected)applySavedAddress(selected);}}><option value="">Enter a new address</option>{savedAddresses.map((address:any)=><option key={address.id} value={address.id}>{address.label||"Saved address"} — {address.address_line1}, {address.city}</option>)}</select></label>}
+            {savedAddresses.length > 0 && <label className="form-field" style={{marginBottom:16}}><span>USE A SAVED PICKUP ADDRESS</span><select defaultValue="" onChange={event=>{const selected=savedAddresses.find((address:SavedAddress)=>address.id===event.target.value);if(selected)applySavedAddress(selected);}}><option value="">Enter a new address</option>{savedAddresses.map((address:SavedAddress)=><option key={address.id} value={address.id}>{address.label||"Saved address"} — {address.address_line1}, {address.city}</option>)}</select></label>}
             <div className="form-grid">
               <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Street number and street name" maxLength={180} required /></label>
               <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" maxLength={100} required /></label>
