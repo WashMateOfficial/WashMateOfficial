@@ -10,7 +10,7 @@ on:
       - app-main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
@@ -19,10 +19,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-        with:
-          # Check out the PR head (not GitHub's synthetic merge commit) so the
-          # lockfile refresh can be pushed back to this isolated repair branch.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -35,23 +31,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-
-      - name: Refresh lockfile for the isolated security-repair branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/production-readiness-audit'
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Commit regenerated lockfile for the isolated security-repair branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/production-readiness-audit'
-        run: |
-          if git diff --quiet -- pnpm-lock.yaml; then
-            echo "Lockfile is already current."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pnpm-lock.yaml
-          git commit -m "chore: refresh pnpm lockfile for security fixes"
-          git push origin "HEAD:${GITHUB_HEAD_REF}"
 
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
@@ -74,7 +53,7 @@ jobs:
         run: pnpm --dir artifacts/api-server exec vitest run src/lib/domains.test.ts src/lib/env.test.ts
 
       - name: Test WashMate GA4 and GTM event tracking
-        run: pnpm --dir artifacts/washmate exec vitest run src/lib/analytics.test.ts
+        run: pnpm --dir artifacts/washmate test
 
       - name: Typecheck and build all workspaces
         id: build
