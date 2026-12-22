@@ -29,9 +29,6 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
   const [checkoutLinks, setCheckoutLinks] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [squareConnected, setSquareConnected] = useState(false);
-  const [squareStatusLoading, setSquareStatusLoading] = useState(true);
-  const [squareConnecting, setSquareConnecting] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true); setError("");
@@ -46,29 +43,6 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/square/connect/status", { cache: "no-store" })
-      .then(response => response.ok ? response.json() : Promise.reject(new Error("status unavailable")))
-      .then(body => { if (active) setSquareConnected(body.connected === true); })
-      .catch(() => { if (active) setSquareConnected(false); })
-      .finally(() => { if (active) setSquareStatusLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  async function connectWashMateSquare() {
-    setSquareConnecting(true); setError("");
-    try {
-      const response = await fetch("/api/square/connect/start", { method: "POST" });
-      const body = await response.json();
-      if (!response.ok || !body.authorizationUrl) throw new Error(body.error || "Could not start Square connection.");
-      window.location.assign(body.authorizationUrl);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start Square connection.");
-      setSquareConnecting(false);
-    }
-  }
 
   async function assign(orderId: string) {
     const providerId = choices[orderId];
@@ -122,11 +96,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
     <section className="dispatch-content wrap">
       <div className="dispatch-panel">
         <div className="dispatch-panel-heading"><div><span className="mini-label">ADMIN DISPATCH QUEUE</span><h2>Orders awaiting washer assignment</h2></div><button className="button button-light" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
-        <div className="dispatch-empty" style={{ marginBottom: 18 }}>
-          <strong>{squareStatusLoading ? "Checking Square…" : squareConnected ? "Square is connected" : "Square account needs connecting"}</strong><br />
-          {squareConnected ? "Washers must connect an active Square account before they can be assigned an order." : "WashMate’s Square setup is not connected. Washer checkout links cannot be issued until Square is connected."}
-          {!squareConnected ? <div style={{ marginTop: 12 }}><button className="button button-dark" type="button" disabled={squareConnecting || squareStatusLoading} onClick={() => void connectWashMateSquare()}>{squareConnecting ? "Connecting…" : "Connect WashMate Square"}</button></div> : null}
-        </div>
+        <p className="dispatch-help" style={{ marginBottom: 18 }}>Only approved washers with an active Square connection are offered for assignment. The selected washer&apos;s service ZIP coverage and equipment capacity are checked again before assignment.</p>
         <div className="equipment-grid" style={{ marginBottom: 20 }}>
           <div className="dispatch-empty"><strong>{assignable.length}</strong><br />Awaiting washer assignment</div>
           <div className="dispatch-empty"><strong>{awaitingPayment.filter(order => !!order.provider_id).length}</strong><br />Assigned · awaiting customer payment</div>
