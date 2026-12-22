@@ -110,10 +110,20 @@ export async function POST(request: Request) {
         application.screening_status !== "clear" ? "a clear completed background-screening result" : null,
         !application.training_completed_at ? "completed washing and folding tutorial" : null,
         !application.quiz_passed_at || Number(application.quiz_score ?? 0) < 80 ? "passed training quiz (80% or higher)" : null,
-        !application.business_disclosure_version || !application.business_disclosure_accepted_at ? "accepted washer business disclosure" : null,
+        application.business_disclosure_version !== "washmate-provider-disclosure-v1" || !application.business_disclosure_accepted_at ? "accepted, legally reviewed washer business disclosure (draft acceptance is not sufficient)" : null,
         !application.driver_license_object_path ? "driver's-license verification document" : null,
         !application.machine_photo_object_path && !application.uses_partner_laundromat ? "machine photo or approved partner laundromat selection" : null,
       ].filter(Boolean);
+      if (application.uses_partner_laundromat) {
+        if (!application.partner_laundromat_id) missing.push("selected partner laundromat");
+        else {
+          const { data: access, error: accessError } = await admin.from("washer_laundromat_access")
+            .select("id").eq("provider_id", application.user_id)
+            .eq("partner_id", application.partner_laundromat_id).eq("status", "approved").maybeSingle();
+          if (accessError) throw accessError;
+          if (!access) missing.push("approved access from the selected partner laundromat");
+        }
+      }
       if (missing.length) {
         return NextResponse.json({ error: "Approval is blocked. Complete: " + missing.join("; ") + "." }, { status: 409 });
       }
