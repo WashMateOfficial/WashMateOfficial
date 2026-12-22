@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import AddressAutocomplete from "../../../components/AddressAutocomplete";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { createClient } from "../../../lib/supabase/client";
@@ -18,8 +19,7 @@ export default function LaundromatPartnerPage() {
   const [access,setAccess] = useState<Access[]>([]);
   const [name,setName] = useState(""); const [contact,setContact] = useState("");
   const [email,setEmail] = useState(""); const [phone,setPhone] = useState("");
-  const [street,setStreet] = useState(""); const [city,setCity] = useState("");
-  const [state,setState] = useState(""); const [zip,setZip] = useState("");
+
   const [machineLabel,setMachineLabel] = useState("Commercial washer");
   const [capacity,setCapacity] = useState("40");
   const [bedding,setBedding] = useState(false); const [comforters,setComforters] = useState(false);
@@ -48,9 +48,17 @@ export default function LaundromatPartnerPage() {
 
   async function submitApplication(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); if(!userId)return; setBusy(true);setNotice("");
+    const formData = new FormData(event.currentTarget);
     const {error}=await supabase.from("laundromat_partners").insert({
       owner_user_id:userId,business_name:name.trim(),contact_name:contact.trim(),contact_email:email.trim(),contact_phone:phone.trim(),
-      address:{address_line1:street.trim(),city:city.trim(),state:state.trim(),postal_code:zip.trim()},status:"pending"
+      address:{
+        address_line1:String(formData.get("street") ?? "").trim(),
+        city:String(formData.get("city") ?? "").trim(),
+        state:String(formData.get("state") ?? "").trim(),
+        postal_code:String(formData.get("zip") ?? "").trim(),
+        place_id:String(formData.get("placeId") ?? "").trim(),
+        address_source:String(formData.get("address_source") ?? ""),
+      },status:"pending"
     });
     if(error)setNotice(error.message);else{setNotice("Application submitted. WashMate will review the business before listing it as a partner.");await refresh();}
     setBusy(false);
@@ -84,9 +92,7 @@ export default function LaundromatPartnerPage() {
           <label className="form-field"><span>BUSINESS NAME</span><input value={name} onChange={e=>setName(e.target.value)} required /></label>
           <div className="equipment-grid"><label className="form-field"><span>CONTACT NAME</span><input value={contact} onChange={e=>setContact(e.target.value)} required /></label><label className="form-field"><span>CONTACT EMAIL</span><input type="email" value={email} onChange={e=>setEmail(e.target.value)} required /></label></div>
           <label className="form-field"><span>CONTACT PHONE</span><input value={phone} onChange={e=>setPhone(e.target.value)} required /></label>
-          <label className="form-field"><span>STREET ADDRESS</span><input value={street} onChange={e=>setStreet(e.target.value)} required /></label>
-          <div className="equipment-grid"><label className="form-field"><span>CITY</span><input value={city} onChange={e=>setCity(e.target.value)} required /></label><label className="form-field"><span>STATE</span><input value={state} onChange={e=>setState(e.target.value)} required maxLength={2} /></label></div>
-          <label className="form-field"><span>ZIP CODE</span><input value={zip} onChange={e=>setZip(e.target.value)} required pattern="[0-9]{5}" maxLength={5} /></label>
+          <div className="full-field"><AddressAutocomplete addressName="street" cityName="city" stateName="state" zipName="zip" placeIdName="placeId" label="BUSINESS STREET ADDRESS *" /></div>
           <button className="button button-dark" disabled={busy}>{busy?"Submitting…":"Submit partner application →"}</button>
         </form>
       </div> : <div className="dispatch-panel"><span className="mini-label">YOUR PARTNER STATUS</span><h2>{partner.business_name}</h2><p className="dispatch-help">Application status: <strong>{partner.status.replaceAll("_"," ")}</strong></p>

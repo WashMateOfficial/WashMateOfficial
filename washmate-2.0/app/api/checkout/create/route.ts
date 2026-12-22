@@ -12,65 +12,61 @@ function normalizeUsState(value: unknown): string {
   return state;
 }
 
-type GeocodedPickup = {
-  properties: { state?: string; statecode?: string; county?: string };
+type GooglePickup = {
+  address: string;
+  city: string;
+  stateCode: string;
+  zip: string;
+  county: string;
   coordinates: [number, number];
 };
 
-async function geocodePickupAddress(fullAddress: string): Promise<GeocodedPickup | null> {
-  const photonUrl = new URL("https://photon.komoot.io/api/");
-  photonUrl.search = new URLSearchParams({ q: fullAddress, countrycode: "us", limit: "1", lang: "en" }).toString();
+async function geocodeGooglePlace(placeId: string): Promise<GooglePickup | null> {
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+  if (!apiKey || !/^[A-Za-z0-9_-]{1,200}$/.test(placeId)) return null;
 
   try {
-    const response = await fetch(photonUrl, {
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (response.ok) {
-      const data = await response.json();
-      const match = data.features?.[0];
-      const coordinates = match?.geometry?.coordinates;
-      if (match?.properties && Array.isArray(coordinates) && coordinates.length >= 2) {
-        return {
-          properties: match.properties,
-          coordinates: [Number(coordinates[0]), Number(coordinates[1])],
-        };
-      }
-    }
-  } catch {
-    // Try the independent OpenStreetMap Nominatim endpoint below.
-  }
-
-  try {
-    const nominatimUrl = new URL("https://nominatim.openstreetmap.org/search");
-    nominatimUrl.search = new URLSearchParams({
-      q: fullAddress,
-      format: "jsonv2",
-      addressdetails: "1",
-      limit: "1",
-      countrycodes: "us",
-    }).toString();
-    const response = await fetch(nominatimUrl, {
+    const response = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
       headers: {
-        Accept: "application/json",
-        "User-Agent": "WashMate/1.0 (washmate56@gmail.com)",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": "id,addressComponents,location",
       },
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
-    if (!response.ok) return null;
-    const results = await response.json();
-    const match = results?.[0];
-    if (!match?.address || !match?.lon || !match?.lat) return null;
+    if (!response.ok) {
+      console.error("Google Places checkout verification failed:", response.status);
+      return null;
+    }
+
+    const place = await response.json();
+    const components: Array<{ longText?: string; shortText?: string; types?: string[] }> =
+      Array.isArray(place.addressComponents) ? place.addressComponents : [];
+    const get = (type: string) => components.find((item) => item.types?.includes(type));
+    const streetNumber = get("street_number")?.longText ?? "";
+    const route = get("route")?.longText ?? "";
+    const city = get("locality")?.longText ?? get("postal_town")?.longText ?? get("sublocality_level_1")?.longText ?? "";
+    const state = get("administrative_area_level_1");
+    const postalCode = get("postal_code")?.longText ?? "";
+    const zip = postalCode.match(/^\d{5}/)?.[0] ?? "";
+    const country = get("country")?.shortText ?? "";
+    const county = get("administrative_area_level_2")?.longText ?? "";
+    const latitude = Number(place.location?.latitude);
+    const longitude = Number(place.location?.longitude);
+
+    if (country !== "US" || !streetNumber || !route || !city || !state?.shortText || !/^\d{5}$/.test(zip)
+      || !county || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+
     return {
-      properties: {
-        state: match.address.state,
-        county: match.address.county,
-      },
-      coordinates: [Number(match.lon), Number(match.lat)],
+      address: `${streetNumber} ${route}`.trim(),
+      city,
+      stateCode: state.shortText.toUpperCase(),
+      zip,
+      county,
+      coordinates: [longitude, latitude],
     };
-  } catch {
+  } catch (error) {
+    console.error("Google Places checkout verification error:", error);
     return null;
   }
 }
@@ -133,17 +129,30 @@ export async function POST(request: Request) {
     if (!pickup.address || !pickup.city || !pickup.state || !/^\d{5}$/.test(pickup.zip)) return fail("Please complete the pickup address.");
     if (!["MO", "KS"].includes(pickup.stateCode)) return fail("Please enter Missouri (MO) or Kansas (KS) as your state.");
 
-    const fullAddress = [pickup.address, pickup.unit, pickup.city, pickup.state, pickup.zip, "USA"].filter(Boolean).join(", ");
-    const geocoded = await geocodePickupAddress(fullAddress);
+    const placeId = String(body.pickup?.placeId ?? "").trim();
+    if (!placeId || body.pickup?.addressSource !== "google_places" || body.pickup?.addressSelectionStatus !== "selected") {
+      return fail("Choose your pickup address from the Google address suggestions before checkout.");
+    }
+    const geocoded = await geocodeGooglePlace(placeId);
     if (!geocoded) {
-      return fail("Address verification is temporarily unavailable. Please try again in a moment. No payment was taken.", 503);
+      return fail("Google address verification is temporarily unavailable. Please try again in a moment. No payment was taken.", 503);
     }
-    const properties = geocoded.properties;
-    if (normalizeUsState(properties.state ?? properties.statecode) !== pickup.stateCode) {
-      return fail("We couldn't confirm this address. Please check the street, city, state, and ZIP code.");
+    const normalizeAddressText = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (normalizeAddressText(pickup.address) !== normalizeAddressText(geocoded.address)
+      || normalizeAddressText(pickup.city) !== normalizeAddressText(geocoded.city)
+      || pickup.stateCode !== geocoded.stateCode
+      || pickup.zip !== geocoded.zip) {
+      return fail("The selected Google address did not match the submitted address fields. Please select it again.");
     }
-    pickup.county = String(properties.county ?? "").trim();
-    if (!pickup.county) return fail("We couldn't confirm the county for this address. Please check the address.");
+    pickup.address = geocoded.address;
+    pickup.city = geocoded.city;
+    pickup.state = geocoded.stateCode;
+    pickup.stateCode = geocoded.stateCode;
+    pickup.zip = geocoded.zip;
+    pickup.county = geocoded.county;
+    (pickup as typeof pickup & { placeId: string; addressSource: string; addressSelectionStatus: string }).placeId = placeId;
+    (pickup as typeof pickup & { placeId: string; addressSource: string; addressSelectionStatus: string }).addressSource = "google_places";
+    (pickup as typeof pickup & { placeId: string; addressSource: string; addressSelectionStatus: string }).addressSelectionStatus = "selected";
     const allowed = pickup.stateCode === "MO"
       ? ["bates", "caldwell", "cass", "clay", "clinton", "jackson", "lafayette", "platte", "ray"]
       : ["johnson", "leavenworth", "linn", "miami", "wyandotte"];

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 import SquareCardCheckout from "@/components/SquareCardCheckout";
+import AddressAutocomplete from "@/components/AddressAutocomplete";
 
 type SquareCheckoutIntent = { orderId: string; orderNumber: number; paymentId: string; amountCents: number; serviceSubtotalCents: number; commissionCents: number; washerShareCents: number; commissionRateBps: number; squareApplicationId: string; squareLocationId: string; squareEnvironment: "sandbox" | "production" };
 type CheckoutBilling = { firstName: string; lastName: string; email: string; phone: string; address: string; unit?: string; city: string; state: string; zip: string };
@@ -43,6 +44,7 @@ export default function BookingPage() {
   const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; available: boolean }[]>([]);
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [windowsError, setWindowsError] = useState("");
+  const [zipPrefill, setZipPrefill] = useState("");
 
 
   useEffect(() => {
@@ -51,10 +53,7 @@ export default function BookingPage() {
     const requested = params.get("service");
     if (requested && ["wash-fold", "bedding", "bulky", "mixed", "special"].includes(requested)) setService(requested);
     const zip = params.get("zip");
-    if (zip) {
-      const field = document.getElementById("zip") as HTMLInputElement | null;
-      if (field) field.value = zip;
-    }
+    if (zip) setZipPrefill(zip);
   }, []);
 
 
@@ -150,6 +149,11 @@ export default function BookingPage() {
             state: data.get("state"),
             stateCode: String(data.get("state") ?? "").trim().toUpperCase() === "MISSOURI" ? "MO" : String(data.get("state") ?? "").trim().toUpperCase() === "KANSAS" ? "KS" : String(data.get("state") ?? "").trim().toUpperCase(),
             zip: data.get("zip"),
+            placeId: data.get("placeId"),
+            latitude: data.get("latitude"),
+            longitude: data.get("longitude"),
+            addressSource: data.get("address_source"),
+            addressSelectionStatus: data.get("address_selection_status"),
           },
           pickupNotes: data.get("pickupNotes"),
           laundryNotes: data.get("laundryNotes"),
@@ -223,11 +227,8 @@ export default function BookingPage() {
           <section className="form-section">
             <div className="form-section-heading"><span>02</span><div><h2>Pickup address</h2><p>Where should we plan to pick up your laundry?</p></div></div>
             <div className="form-grid">
-              <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Street address" required /></label>
-              <label className="form-field"><span>APARTMENT / UNIT</span><input name="unit" placeholder="Apt, suite, unit (optional)" /></label>
-              <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" required /></label>
-              <label className="form-field"><span>STATE *</span><input name="state" autoComplete="address-level1" placeholder="State (MO or KS)" required /></label>
-              <label className="form-field"><span>ZIP CODE *</span><input id="zip" name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} placeholder="5-digit ZIP code" required /></label>
+              <div className="form-field full-field"><AddressAutocomplete zipId="zip" initialZip={zipPrefill} /></div>
+              <label className="form-field"><span>APARTMENT / UNIT</span><input name="unit" autoComplete="address-line2" placeholder="Apt, suite, unit (optional)" /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
             <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Enter your complete pickup address. WashMate will check service-area availability before checkout.</p>
