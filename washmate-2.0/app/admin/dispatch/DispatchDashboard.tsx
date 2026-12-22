@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-type Provider = { id: string; name: string; services: string[]; zipCodes: string[] };
+type Provider = { id: string; name: string; services: string[]; zipCodes: string[]; clearance: string };
 type Order = {
   id: string; order_number: number; status: string; provider_id: string | null; pickup_address: Record<string, unknown> | null;
   pickup_window_start: string | null; pickup_window_end: string | null; service_type: string | null;
@@ -122,7 +122,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
             {canAssign ? <div style={{ minWidth: 240, display: "grid", gap: 8, alignContent: "start" }}>
               <select aria-label={`Washer for order ${order.order_number}`} value={choices[order.id] ?? ""} onChange={event => setChoices(current => ({ ...current, [order.id]: event.target.value }))}>
                 <option value="">Choose eligible washer…</option>
-                {eligible.map(provider => <option key={provider.id} value={provider.id}>{provider.name} · {provider.services.join(", ")}</option>)}
+                {eligible.map(provider => <option key={provider.id} value={provider.id}>{provider.name} · {provider.clearance} · {provider.services.join(", ")}</option>)}
               </select>
               <button className="button button-dark" type="button" disabled={!choices[order.id] || saving === order.id} onClick={() => void assign(order.id)}>{saving === order.id ? "Assigning…" : "Assign washer & create checkout link"}</button>
               {eligible.length === 0 ? <small>No approved active washer currently lists this pickup ZIP. Add provider approval, an active service, and ZIP coverage first.</small> : null}
