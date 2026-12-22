@@ -42,6 +42,7 @@ export default function BookingPage() {
   const [zipPrefill, setZipPrefill] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const restoringDraft = useRef(false);
+  const pendingDraftWindow = useRef("");
   const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
 
 
@@ -95,7 +96,7 @@ export default function BookingPage() {
       try {
         const saved = JSON.parse(draft);
         setService(saved.service ?? "wash-fold"); setBagCount(saved.bagCount ?? "1"); setBagFill(saved.bagFill ?? "typical");
-        setPickupDate(saved.pickupDate ?? pickupDate); setPickupWindow(saved.pickupWindow ?? "");
+        setPickupDate(saved.pickupDate ?? pickupDate); pendingDraftWindow.current = saved.pickupWindow ?? "";
         setFulfillmentDelayAccepted(saved.fulfillmentDelayAccepted === true); setIncludesBedding(saved.includesBedding === true); setIncludesComforter(saved.includesComforter === true);
         setTimeout(() => { const form = formRef.current; if (form && saved.fields) for (const [name,value] of Object.entries(saved.fields)) { const field=form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|null; if(field) field.value=String(value??""); } }, 0);
       } catch { /* Ignore an invalid temporary booking draft. */ }
@@ -113,12 +114,20 @@ export default function BookingPage() {
     let active = true;
     setWindowsLoading(true);
     setWindowsError("");
-    setPickupWindow("");
     fetch(`/api/pickup-windows?date=${encodeURIComponent(pickupDate)}`, { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Pickup availability is unavailable.");
-        if (active) setPickupWindows(data.windows ?? []);
+        if (active) {
+          setPickupWindows(data.windows ?? []);
+          const pending = pendingDraftWindow.current;
+          if (pending) {
+            if ((data.windows ?? []).some((slot: any) => slot.start.slice(0, 5) === pending && slot.available)) setPickupWindow(pending);
+            pendingDraftWindow.current = "";
+          } else if (pickupWindow && !(data.windows ?? []).some((slot: any) => slot.start.slice(0, 5) === pickupWindow && slot.available)) {
+            setPickupWindow("");
+          }
+        }
       })
       .catch((error) => {
         if (active) {
