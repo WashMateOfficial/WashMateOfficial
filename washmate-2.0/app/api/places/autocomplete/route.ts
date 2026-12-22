@@ -34,7 +34,7 @@ export async function POST(request: Request) {
         locationBias: {
           circle: {
             center: { latitude: 39.0997, longitude: -94.5786 },
-            radius: 80000,
+            radius: 50000,
           },
         },
       }),
