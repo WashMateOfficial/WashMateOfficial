@@ -96,7 +96,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
     <section className="dispatch-content wrap">
       <div className="dispatch-panel">
         <div className="dispatch-panel-heading"><div><span className="mini-label">ADMIN DISPATCH QUEUE</span><h2>Orders awaiting washer assignment</h2></div><button className="button button-light" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
-        <p className="dispatch-help" style={{ marginBottom: 18 }}>Only approved washers with an active Square connection are offered for assignment. The selected washer&apos;s service ZIP coverage and equipment capacity are checked again before assignment.</p>
+        <p className="dispatch-help" style={{ marginBottom: 18 }}>Only washers with a current approved standard or provisional pilot clearance and an active Square connection are offered for assignment. The selected washer&apos;s service ZIP coverage and equipment capacity are checked again before assignment.</p>
         <div className="equipment-grid" style={{ marginBottom: 20 }}>
           <div className="dispatch-empty"><strong>{assignable.length}</strong><br />Awaiting washer assignment</div>
           <div className="dispatch-empty"><strong>{awaitingPayment.filter(order => !!order.provider_id).length}</strong><br />Assigned · awaiting customer payment</div>
