@@ -136,15 +136,11 @@ export async function POST(request: Request) {
       await db.from("square_checkout_sessions").update({ expires_at: new Date().toISOString() })
         .eq("order_id", orderId).is("used_at", null);
       const holdExpiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const { error: holdExtendError } = await db.from("pickup_window_holds").update({ expires_at: holdExpiry, updated_at: assignedAt }).eq("order_id", orderId).eq("status", "held");
-    if (holdExtendError) {
-      await Promise.all([
-        db.from("payments").update({ provider_id: null, updated_at: new Date().toISOString() }).eq("id", payment.id).eq("provider_id", providerId),
-        db.from("orders").update({ provider_id: null, provider_assigned_at: null, updated_at: new Date().toISOString() }).eq("id", orderId).eq("provider_id", providerId),
-      ]);
-      throw holdExtendError;
-    }
-    const checkoutToken = randomBytes(32).toString("hex");
+      const { error: holdExtendError } = await db.from("pickup_window_holds")
+        .update({ expires_at: holdExpiry, updated_at: new Date().toISOString() })
+        .eq("order_id", orderId).eq("status", "held");
+      if (holdExtendError) throw holdExtendError;
+      const checkoutToken = randomBytes(32).toString("hex");
       const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
       const { error: tokenError } = await db.from("square_checkout_sessions").insert({
@@ -222,6 +218,18 @@ export async function POST(request: Request) {
       await db.from("orders").update({ provider_id: null, provider_assigned_at: null, updated_at: new Date().toISOString() }).eq("id", orderId).eq("provider_id", providerId);
       if (paymentUpdateError) throw paymentUpdateError;
       return NextResponse.json({ error: "Payment assignment could not be saved. Please refresh and try again." }, { status: 409 });
+    }
+
+    const holdExpiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const { error: holdExtendError } = await db.from("pickup_window_holds")
+      .update({ expires_at: holdExpiry, updated_at: assignedAt })
+      .eq("order_id", orderId).eq("status", "held");
+    if (holdExtendError) {
+      await Promise.all([
+        db.from("payments").update({ provider_id: null, updated_at: new Date().toISOString() }).eq("id", payment.id).eq("provider_id", providerId),
+        db.from("orders").update({ provider_id: null, provider_assigned_at: null, updated_at: new Date().toISOString() }).eq("id", orderId).eq("provider_id", providerId),
+      ]);
+      throw holdExtendError;
     }
 
     const checkoutToken = randomBytes(32).toString("hex");
