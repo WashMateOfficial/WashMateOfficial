@@ -18,7 +18,8 @@ import { mountCheckrWebhook } from "./routes/checkrWebhook";
  * requests to the API.
  *
  * Allowed origins:
- *   - Any hostname listed in REPLIT_DOMAINS (production domains, comma-separated)
+ *   - Any hostname listed in ALLOWED_DOMAINS or the hosting platform's
+ *     injected hostname (RENDER_EXTERNAL_HOSTNAME on Render)
  *   - localhost (any port) — development only
  *
  * Rejecting all other origins prevents login-CSRF / account-forcing attacks
@@ -31,8 +32,8 @@ function buildAllowedOrigins(): Set<string> {
   if (domains.length === 0 && process.env["NODE_ENV"] === "production") {
     logger.warn(
       "No deployment domains are configured in production — no origins " +
-        "will be allowed for credentialed CORS. Set ALLOWED_DOMAINS (or " +
-        "REPLIT_DOMAINS) to the comma-separated list of production hostnames.",
+        "will be allowed for credentialed CORS. Set ALLOWED_DOMAINS or " +
+        "use the hosting platform's injected hostname.",
     );
   }
 
