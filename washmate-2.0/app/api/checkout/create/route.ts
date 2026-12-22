@@ -12,6 +12,7 @@ function normalizeUsState(value: unknown): "MO" | "KS" | "" {
 }
 
 type PickupWindow = { window_start: string; window_end: string; available: boolean };
+type CreatedOrder = { order_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
 
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
@@ -113,7 +114,7 @@ export async function POST(request: Request) {
 
     // Reserve the earliest available two-hour slot. If another customer takes
     // it between the availability read and reservation, try the next slot.
-    let orderRows: Array<{ order_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number }> | null = null;
+    let orderRows: CreatedOrder[] | null = null;
     let reservedWindow: PickupWindow | null = null;
     let lastReservationError: { code?: string; message?: string } | null = null;
     for (const slot of availableWindows) {
@@ -121,8 +122,8 @@ export async function POST(request: Request) {
         ...orderArgs,
         p_window_start: slot.window_start,
       });
-      if (!error && data?.length) {
-        orderRows = data as typeof orderRows;
+      if (!error && Array.isArray(data) && data.length > 0) {
+        orderRows = data as unknown as CreatedOrder[];
         reservedWindow = slot;
         break;
       }
@@ -131,7 +132,7 @@ export async function POST(request: Request) {
       if (!capacityRace) break;
     }
 
-    if (!orderRows?.length) {
+    if (!orderRows || orderRows.length === 0) {
       if (lastReservationError) console.error("WashMate pickup reservation failed:", lastReservationError.code ?? "unknown");
       return fail("We couldn't reserve a pickup appointment for that date. Please choose another date or try again.", 409);
     }
