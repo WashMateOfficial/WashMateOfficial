@@ -31,7 +31,7 @@ export default function BookingPage() {
   const [includesComforter, setIncludesComforter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [submittedOrder, setSubmittedOrder] = useState<{ orderId: string; orderNumber: number } | null>(null);
+  const [submittedOrder, setSubmittedOrder] = useState<{ orderId: string; orderNumber: number; pickupDate: string; pickupWindowStart: string; pickupWindowEnd: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
@@ -235,7 +235,7 @@ export default function BookingPage() {
       fetch("/api/customer/profile", { method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({full_name:contactName,phone:data.get("phone")}) }).catch(()=>undefined);
       const duplicateAddress = savedAddresses.some((address:SavedAddress) => String(address.address_line1).toLowerCase()===String(data.get("address")).trim().toLowerCase() && String(address.postal_code)===String(data.get("zip")).trim());
       if (!duplicateAddress) fetch("/api/customer/addresses", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({label:"Home",recipient_name:contactName,phone:data.get("phone"),address_line1:data.get("address"),address_line2:data.get("unit"),city:data.get("city"),state:String(data.get("state")).toUpperCase(),postal_code:data.get("zip"),is_default:savedAddresses.length===0}) }).catch(()=>undefined);
-      setSubmittedOrder({ orderId: result.orderId, orderNumber: result.orderNumber });
+      setSubmittedOrder({ orderId: result.orderId, orderNumber: result.orderNumber, pickupDate: result.pickupDate, pickupWindowStart: result.pickupWindowStart, pickupWindowEnd: result.pickupWindowEnd });
     } catch (error) {
       if (!failureTracked) trackAnalyticsEvent("order_request_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
       setCheckoutError(error instanceof Error ? error.message : "We could not start checkout. Please try again.");
@@ -358,7 +358,7 @@ export default function BookingPage() {
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
 
-        {submittedOrder && <section className="dispatch-panel" role="status" style={{ marginTop: 20 }}><span className="mini-label">REQUEST RECEIVED</span><h2>Your order request is in the queue.</h2><p>WashMate order #{submittedOrder.orderNumber} has been saved. An administrator will match your ZIP code, service needs, and pickup window with an eligible washer.</p><p><strong>You have not been charged.</strong> After the washer is assigned, WashMate will provide a secure Square checkout link. Your order is not confirmed until payment succeeds.</p><Link className="button button-dark" href="/account">View your account</Link></section>}
+        {submittedOrder && <section className="dispatch-panel" role="status" style={{ marginTop: 20 }}><span className="mini-label">REQUEST RECEIVED</span><h2>Your order request is in the queue.</h2><p>WashMate order #{submittedOrder.orderNumber} has been saved. Your pickup appointment is reserved for <strong>{new Date(`${submittedOrder.pickupDate}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })}</strong>, <strong>{new Date(`2000-01-01T${submittedOrder.pickupWindowStart}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })}–{new Date(`2000-01-01T${submittedOrder.pickupWindowEnd}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })} Central Time</strong>. An administrator will match your ZIP code and service needs with an eligible washer.</p><p><strong>You have not been charged.</strong> After the washer is assigned, WashMate will provide a secure Square checkout link. Your order is not confirmed until payment succeeds.</p><Link className="button button-dark" href="/account">View your account</Link></section>}
 
         <aside className="booking-summary">
           <span className="mini-label">YOUR REQUEST SO FAR</span>
