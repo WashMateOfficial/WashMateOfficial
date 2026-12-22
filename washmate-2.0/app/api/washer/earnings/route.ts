@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const paymentByOrder = new Map((payments ?? []).map((payment) => [payment.order_id, payment]));
   const customerById = new Map((customers ?? []).map((customer) => [customer.id, customer.full_name]));
   const customerLabel = (value: string | null) => {
-    const parts = String(value ?? "").trim().split(/\\s+/).filter(Boolean);
+    const parts = String(value ?? "").trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return "Customer";
     return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0];
   };
