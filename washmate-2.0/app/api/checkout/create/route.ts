@@ -53,7 +53,7 @@ async function geocodeGooglePlace(placeId: string): Promise<GooglePickup | null>
     const latitude = Number(place.location?.latitude);
     const longitude = Number(place.location?.longitude);
 
-    if (country !== "US" || !streetNumber || !route || !city || !state?.shortText || !/^\\d{5}$/.test(zip)
+    if (country !== "US" || !streetNumber || !route || !city || !state?.shortText || !/^\d{5}$/.test(zip)
       || !county || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
 
     return {
