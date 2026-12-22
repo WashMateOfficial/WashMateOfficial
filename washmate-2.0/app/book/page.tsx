@@ -36,7 +36,6 @@ export default function BookingPage() {
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
   const [pickupDate, setPickupDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000)));
-  const [pickupWindow, setPickupWindow] = useState("");
   const [fulfillmentDelayAccepted, setFulfillmentDelayAccepted] = useState(false);
   const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; available: boolean }[]>([]);
   const [windowsLoading, setWindowsLoading] = useState(false);
@@ -44,7 +43,6 @@ export default function BookingPage() {
   const [zipPrefill, setZipPrefill] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const restoringDraft = useRef(false);
-  const pendingDraftWindow = useRef("");
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
 
 
@@ -98,7 +96,7 @@ export default function BookingPage() {
       try {
         const saved = JSON.parse(draft);
         setService(saved.service ?? "wash-fold"); setBagCount(saved.bagCount ?? "1"); setBagFill(saved.bagFill ?? "typical");
-        setPickupDate(saved.pickupDate ?? pickupDate); pendingDraftWindow.current = saved.pickupWindow ?? "";
+        setPickupDate(saved.pickupDate ?? pickupDate);
         setFulfillmentDelayAccepted(saved.fulfillmentDelayAccepted === true); setIncludesBedding(saved.includesBedding === true); setIncludesComforter(saved.includesComforter === true);
         setTimeout(() => { const form = formRef.current; if (form && saved.fields) for (const [name,value] of Object.entries(saved.fields)) { const field=form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|null; if(field) field.value=String(value??""); } }, 0);
       } catch { /* Ignore an invalid temporary booking draft. */ }
@@ -122,13 +120,6 @@ export default function BookingPage() {
         if (!response.ok) throw new Error(data.error || "Pickup availability is unavailable.");
         if (active) {
           setPickupWindows(data.windows ?? []);
-          const pending = pendingDraftWindow.current;
-          if (pending) {
-            if ((data.windows ?? []).some((slot: {start:string;available:boolean}) => slot.start.slice(0, 5) === pending && slot.available)) setPickupWindow(pending);
-            pendingDraftWindow.current = "";
-          } else if (pickupWindow && !(data.windows ?? []).some((slot: {start:string;available:boolean}) => slot.start.slice(0, 5) === pickupWindow && slot.available)) {
-            setPickupWindow("");
-          }
         }
       })
       .catch((error) => {
@@ -167,12 +158,16 @@ export default function BookingPage() {
       setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
       return;
     }
-    if (!pickupDate || !pickupWindow) {
-      setCheckoutError("Choose an available pickup date and two-hour window before submitting your order request.");
+    if (!pickupDate) {
+      setCheckoutError("Choose a pickup date before submitting your order request.");
       return;
     }
-    if (!pickupDate || !pickupWindow) {
-      setCheckoutError("Choose an available pickup date and two-hour window before continuing to secure checkout.");
+    if (windowsLoading || windowsError) {
+      setCheckoutError("We’re still checking pickup availability. Please wait a moment and try again.");
+      return;
+    }
+    if (!pickupWindows.some((slot) => slot.available)) {
+      setCheckoutError("There are no pickup appointments left on that date. Please choose another date.");
       return;
     }
     if (!fulfillmentDelayAccepted) {
@@ -197,7 +192,6 @@ export default function BookingPage() {
           bagCount: Number(bagCount),
           bagFill,
           pickupDate,
-          pickupWindowStart: pickupWindow,
           fulfillmentDelayAccepted,
           contact: {
             firstName: data.get("firstName"),
@@ -230,7 +224,7 @@ export default function BookingPage() {
         failureTracked = true;
       }
       if (response.status === 401) {
-        const bookingDraft = { fields: Object.fromEntries(new FormData(form).entries()), service, bagCount, bagFill, pickupDate, pickupWindow, fulfillmentDelayAccepted, includesBedding, includesComforter };
+        const bookingDraft = { fields: Object.fromEntries(new FormData(form).entries()), service, bagCount, bagFill, pickupDate, fulfillmentDelayAccepted, includesBedding, includesComforter };
         sessionStorage.setItem("washmate_booking_draft", JSON.stringify(bookingDraft));
         window.location.assign("/auth?mode=signin&next=%2Fbook");
         return;
@@ -293,26 +287,19 @@ export default function BookingPage() {
           {step === 2 && <section className="form-section">
             <div className="form-section-heading"><span>03</span><div><h2>Tell us about your laundry</h2><p>Choose the type of service and approximate load size.</p></div></div>
             <div className="form-field" style={{ marginTop: 20, padding: 18, border: "1px solid #dfe8df", borderRadius: 14, background: "#fbfcf8" }}>
-              <span>PICKUP DATE &amp; TWO-HOUR WINDOW *</span>
-              <p style={{ margin: "7px 0 12px", color: "#66756c", fontSize: 13 }}>Choose a date and an available pickup window. Times are shown in Central Time.</p>
+              <span>PICKUP DATE *</span>
+              <p style={{ margin: "7px 0 12px", color: "#66756c", fontSize: 13 }}>Choose the day that works best. WashMate will automatically reserve one available two-hour pickup appointment for you. Times are shown in Central Time.</p>
               <label className="form-field" style={{ maxWidth: 260 }}>
                 <span>PICKUP DATE</span>
-                <input type="date" value={pickupDate} min={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000))} onChange={(event) => setPickupDate(event.target.value)} required />
+                <input type="date" value={pickupDate} min={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000))} max={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 7 * 86_400_000))} onChange={(event) => setPickupDate(event.target.value)} required />
               </label>
-              {windowsLoading ? <p role="status">Checking available pickup windows…</p> : windowsError ? <p role="alert" style={{ color: "#8f3028" }}>{windowsError}</p> : (
-                <div className="service-choice-grid" style={{ marginTop: 12 }}>
-                  {pickupWindows.map((slot) => {
-                    const normalizedStart = slot.start.slice(0, 5);
-                    const startLabel = new Date(`2000-01-01T${slot.start}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
-                    const endLabel = new Date(`2000-01-01T${slot.end}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
-                    return <label key={slot.start} className={pickupWindow === normalizedStart && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : 0.5 }}>
-                      <input type="radio" name="pickupWindow" value={normalizedStart} checked={pickupWindow === normalizedStart} disabled={!slot.available} onChange={() => setPickupWindow(normalizedStart)} />
-                      <span className="choice-radio" />
-                      <span className="choice-label">{startLabel}–{endLabel} · {slot.available ? `${slot.remaining} spots left` : "Full or unavailable"}</span>
-                    </label>;
-                  })}
-                </div>
-              )}
+              {windowsLoading ? <p role="status">Checking pickup availability…</p> : windowsError ? <p role="alert" style={{ color: "#8f3028" }}>{windowsError}</p> : (() => {
+                const earliest = pickupWindows.find((slot) => slot.available);
+                if (!earliest) return <p role="status" style={{ color: "#8f3028", marginTop: 12 }}>No pickup appointments are available on this date. Please choose another date.</p>;
+                const startLabel = new Date(`2000-01-01T${earliest.start}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+                const endLabel = new Date(`2000-01-01T${earliest.end}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+                return <p role="status" style={{ marginTop: 12, color: "#315a42", lineHeight: 1.6 }}>Available. WashMate will automatically reserve the earliest available two-hour pickup appointment: <strong>{startLabel}–{endLabel} Central Time</strong>. Your exact appointment will be saved with your request.</p>;
+              })()}
             </div>
             <div style={{ marginTop: 16, padding: 16, border: "1px solid #d8c69b", borderRadius: 12, background: "#fffaf0" }}>
               <span className="mini-label">WASHMATE LAUNCH-PERIOD SCHEDULING NOTICE</span>
