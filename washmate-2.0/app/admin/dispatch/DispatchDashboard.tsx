@@ -137,10 +137,10 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
       <aside className="dispatch-panel">
         <h2>Dispatch rules</h2>
         <ol>
-          <li>New launch-period orders remain unassigned and are fulfilled by WashMate after Square confirms payment.</li>
-          <li>Marketplace assignment remains available for future expansion; it is not required for owner-operated orders.</li>
-          <li>Assignment is saved on the order and remains “placed” until the washer accepts it.</li>
-          <li>Customer and provider notifications are not yet connected to this first admin dispatch screen.</li>
+          <li>Customer requests are saved without payment and without map coordinates.</li>
+          <li>Assign only an approved washer with active services, matching ZIP coverage, suitable equipment, and an active Square connection.</li>
+          <li>Assignment creates a one-time Square checkout link that expires after 30 minutes. Copy and send it to the customer.</li>
+          <li>The order is confirmed only after Square verifies payment.</li>
         </ol>
       </aside>
     </section>
