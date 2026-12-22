@@ -12,7 +12,9 @@ export async function middleware(request: NextRequest) {
 
   let response = NextResponse.next({ request });
 
+  const rememberDevice = request.cookies.get("wm_remember_device")?.value === "1";
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookieOptions: { maxAge: rememberDevice ? 60 * 60 * 24 * 30 : undefined },
     cookies: {
       getAll() {
         return request.cookies.getAll();
