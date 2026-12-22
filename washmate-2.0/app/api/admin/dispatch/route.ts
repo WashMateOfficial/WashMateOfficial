@@ -48,8 +48,33 @@ export async function GET(request: Request) {
       .select("user_id").eq("status", "approved");
     if (applicationError) throw applicationError;
     const approvedIds = [...new Set((applications ?? []).map(row => row.user_id))];
-    const { data: squareRows, error: squareRowsError } = approvedIds.length
-      ? await db.from("square_seller_connections").select("provider_id").in("provider_id", approvedIds).eq("connection_status", "active")
+    const { data: washerApps, error: washerAppsError } = approvedIds.length
+      ? await db.from("washer_applications").select("user_id,application_status,screening_status,authorized_at,authorization_revoked_at,provisional_clearance_until,provisional_clearance_approved_by,provisional_identity_reviewed_at,provisional_identity_reviewed_by,training_completed_at,quiz_passed_at,quiz_score,driver_license_object_path,machine_photo_object_path,uses_partner_laundromat,partner_laundromat_id").in("user_id", approvedIds).eq("application_status", "approved")
+      : { data: [], error: null };
+    if (washerAppsError) throw washerAppsError;
+    const partnerCandidates = (washerApps ?? []).filter(row => row.uses_partner_laundromat && row.partner_laundromat_id);
+    const { data: partnerAccessRows, error: partnerAccessError } = partnerCandidates.length
+      ? await db.from("washer_laundromat_access").select("provider_id,partner_id").eq("status", "approved")
+        .in("provider_id", partnerCandidates.map(row => row.user_id))
+        .in("partner_id", partnerCandidates.map(row => row.partner_laundromat_id))
+      : { data: [], error: null };
+    if (partnerAccessError) throw partnerAccessError;
+    const eligibleWasherIds = (washerApps ?? []).filter(row => {
+      const standardClearance = row.screening_status === "clear" && !!row.authorized_at && !row.authorization_revoked_at;
+      const provisionalClearance = !!row.provisional_clearance_until
+        && new Date(row.provisional_clearance_until).getTime() > Date.now()
+        && !!row.provisional_clearance_approved_by
+        && !!row.provisional_identity_reviewed_at
+        && !!row.provisional_identity_reviewed_by;
+      const onboardingComplete = !!row.training_completed_at && !!row.quiz_passed_at
+        && Number(row.quiz_score ?? 0) >= 80 && !!row.driver_license_object_path;
+      const worksiteReady = row.uses_partner_laundromat
+        ? !!row.partner_laundromat_id && (partnerAccessRows ?? []).some(access => access.provider_id === row.user_id && access.partner_id === row.partner_laundromat_id)
+        : !!row.machine_photo_object_path;
+      return (standardClearance || provisionalClearance) && onboardingComplete && worksiteReady;
+    }).map(row => row.user_id);
+    const { data: squareRows, error: squareRowsError } = eligibleWasherIds.length
+      ? await db.from("square_seller_connections").select("provider_id").in("provider_id", eligibleWasherIds).eq("connection_status", "active")
       : { data: [], error: null };
     if (squareRowsError) throw squareRowsError;
     const squareConnectedIds = [...new Set((squareRows ?? []).map(row => row.provider_id))];
@@ -167,15 +192,17 @@ export async function POST(request: Request) {
     const db = createAdminClient();
     const [{ data: order, error: orderError }, { data: payment, error: paymentError },
       { data: application, error: applicationError }, { data: provider, error: providerError },
-      { data: seller, error: sellerError }, { data: pickupHold, error: holdError }] = await Promise.all([
+      { data: washerApplication, error: washerApplicationError }, { data: seller, error: sellerError },
+      { data: pickupHold, error: holdError }] = await Promise.all([
       db.from("orders").select("id,order_number,customer_id,status,provider_id,pickup_address,minimum_washer_capacity_lbs,requires_bedding_support,requires_comforter_support,booking_details").eq("id", orderId).maybeSingle(),
       db.from("payments").select("id,status,provider_id,payment_provider").eq("order_id", orderId).maybeSingle(),
       db.from("provider_applications").select("id").eq("user_id", providerId).eq("status", "approved").limit(1).maybeSingle(),
       db.from("profiles").select("id").eq("id", providerId).eq("role", "provider").maybeSingle(),
+      db.from("washer_applications").select("application_status,screening_status,authorized_at,authorization_revoked_at,provisional_clearance_until,provisional_clearance_approved_by,provisional_identity_reviewed_at,provisional_identity_reviewed_by,training_completed_at,quiz_passed_at,quiz_score,driver_license_object_path,machine_photo_object_path,uses_partner_laundromat,partner_laundromat_id").eq("user_id", providerId).maybeSingle(),
       db.from("square_seller_connections").select("location_id,connection_status").eq("provider_id", providerId).maybeSingle(),
       db.from("pickup_window_holds").select("status,expires_at").eq("order_id", orderId).maybeSingle(),
     ]);
-    if (orderError || paymentError || applicationError || providerError || sellerError || holdError) throw orderError || paymentError || applicationError || providerError || sellerError || holdError;
+    if (orderError || paymentError || applicationError || providerError || washerApplicationError || sellerError || holdError) throw orderError || paymentError || applicationError || providerError || washerApplicationError || sellerError || holdError;
     if (!order || order.status !== "pending_payment" || order.provider_id) {
       return NextResponse.json({ error: "This order is no longer awaiting washer assignment." }, { status: 409 });
     }
@@ -186,6 +213,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "The unpaid Square payment record could not be verified." }, { status: 409 });
     }
     if (!application || !provider) return NextResponse.json({ error: "The selected washer is not an approved provider." }, { status: 400 });
+    const standardClearance = washerApplication?.screening_status === "clear"
+      && !!washerApplication.authorized_at && !washerApplication.authorization_revoked_at;
+    const provisionalClearance = !!washerApplication?.provisional_clearance_until
+      && new Date(washerApplication.provisional_clearance_until).getTime() > Date.now()
+      && !!washerApplication.provisional_clearance_approved_by
+      && !!washerApplication.provisional_identity_reviewed_at
+      && !!washerApplication.provisional_identity_reviewed_by;
+    const onboardingComplete = washerApplication?.application_status === "approved"
+      && !!washerApplication.training_completed_at && !!washerApplication.quiz_passed_at
+      && Number(washerApplication.quiz_score ?? 0) >= 80 && !!washerApplication.driver_license_object_path;
+    const worksiteReady = washerApplication?.uses_partner_laundromat
+      ? !!washerApplication.partner_laundromat_id
+      : !!washerApplication?.machine_photo_object_path;
+    if (!(standardClearance || provisionalClearance) || !onboardingComplete || !worksiteReady) {
+      return NextResponse.json({ error: "This washer has not completed the required onboarding, identity review, and worksite checks. A current provisional approval or completed clear screening is required." }, { status: 409 });
+    }
+    if (washerApplication?.uses_partner_laundromat && washerApplication.partner_laundromat_id) {
+      const { data: partnerAccess, error: partnerAccessError } = await db.from("washer_laundromat_access")
+        .select("id").eq("provider_id", providerId).eq("partner_id", washerApplication.partner_laundromat_id).eq("status", "approved").maybeSingle();
+      if (partnerAccessError) throw partnerAccessError;
+      if (!partnerAccess) return NextResponse.json({ error: "The washer's partner laundromat access must be approved before assignment." }, { status: 409 });
+    }
     if (!seller || seller.connection_status !== "active" || !seller.location_id) {
       return NextResponse.json({ error: "The selected washer must connect an active Square account before assignment." }, { status: 409 });
     }
