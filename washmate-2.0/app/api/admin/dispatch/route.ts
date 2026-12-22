@@ -103,6 +103,34 @@ export async function POST(request: Request) {
     const orderId = typeof body?.orderId === "string" ? body.orderId : "";
     const providerId = typeof body?.providerId === "string" ? body.providerId : "";
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (body?.action === "create_checkout_link") {
+      if (!uuid.test(orderId)) return NextResponse.json({ error: "Select a valid order." }, { status: 400 });
+      const db = createAdminClient();
+      const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
+        db.from("orders").select("id,order_number,customer_id,provider_id,status").eq("id", orderId).maybeSingle(),
+        db.from("payments").select("id,status,provider_id,payment_provider").eq("order_id", orderId).maybeSingle(),
+      ]);
+      if (orderError || paymentError) throw orderError || paymentError;
+      if (!order || order.status !== "pending_payment" || !order.provider_id || !payment || payment.status !== "pending" || payment.provider_id !== order.provider_id || payment.payment_provider !== "square") {
+        return NextResponse.json({ error: "This order is not assigned and awaiting Square payment." }, { status: 409 });
+      }
+      const { data: seller, error: sellerError } = await db.from("square_seller_connections")
+        .select("location_id,connection_status").eq("provider_id", order.provider_id).maybeSingle();
+      if (sellerError) throw sellerError;
+      if (!seller || seller.connection_status !== "active" || !seller.location_id) return NextResponse.json({ error: "The assigned washer's Square connection is not active." }, { status: 409 });
+      await db.from("square_checkout_sessions").update({ expires_at: new Date().toISOString() })
+        .eq("order_id", orderId).is("used_at", null);
+      const checkoutToken = randomBytes(32).toString("hex");
+      const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+      const { error: tokenError } = await db.from("square_checkout_sessions").insert({
+        token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt,
+      });
+      if (tokenError) throw tokenError;
+      const checkoutUrl = new URL("/checkout/square", process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin);
+      checkoutUrl.searchParams.set("token", checkoutToken);
+      return NextResponse.json({ ok: true, orderNumber: order.order_number, checkoutUrl: checkoutUrl.toString(), checkoutExpiresInMinutes: 30 });
+    }
     if (!uuid.test(orderId) || !uuid.test(providerId)) return NextResponse.json({ error: "Select a valid order and washer." }, { status: 400 });
 
     const db = createAdminClient();
