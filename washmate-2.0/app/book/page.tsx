@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 
 
@@ -40,10 +40,64 @@ export default function BookingPage() {
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [windowsError, setWindowsError] = useState("");
   const [zipPrefill, setZipPrefill] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
 
 
   useEffect(() => {
+    fetch("/api/customer/profile", { cache: "no-store" }).then(async response => {
+      if (!response.ok) return null;
+      return response.json();
+    }).then(data => {
+      if (!data || !formRef.current) return;
+      setSavedAddresses(data.addresses ?? []);
+      const profileName = String(data.profile?.full_name ?? "").trim().split(/\\s+/);
+      const values: Record<string,string> = {
+        firstName: profileName[0] ?? "",
+        lastName: profileName.slice(1).join(" "),
+        email: data.email ?? "",
+        phone: data.profile?.phone ?? "",
+      };
+      for (const [name,value] of Object.entries(values)) {
+        const field = formRef.current.elements.namedItem(name) as HTMLInputElement | null;
+        if (field && !field.value) field.value = value;
+      }
+      const defaultAddress = (data.addresses ?? []).find((item:any) => item.is_default) ?? (data.addresses ?? [])[0];
+      if (defaultAddress) applySavedAddress(defaultAddress);
+    }).catch(() => undefined);
+  }, []);
+
+  function applySavedAddress(address: any) {
+    const form = formRef.current;
+    if (!form) return;
+    const values: Record<string,string> = {
+      address: address.address_line1 ?? "", unit: address.address_line2 ?? "",
+      city: address.city ?? "", state: address.state ?? "", zip: address.postal_code ?? "",
+      firstName: String(address.recipient_name ?? "").trim().split(/\\s+/)[0] ?? "",
+      phone: address.phone ?? "",
+    };
+    const recipientParts = String(address.recipient_name ?? "").trim().split(/\\s+/);
+    values.firstName = recipientParts[0] ?? "";
+    values.lastName = recipientParts.slice(1).join(" ");
+    for (const [name,value] of Object.entries(values)) {
+      const field = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+      if (field) field.value = value;
+    }
+  }
+
+  useEffect(() => {
     trackAnalyticsEvent("booking_started", { platform: "web" });
+    const draft = sessionStorage.getItem("washmate_booking_draft");
+    if (draft) {
+      try {
+        const saved = JSON.parse(draft);
+        setService(saved.service ?? "wash-fold"); setBagCount(saved.bagCount ?? "1"); setBagFill(saved.bagFill ?? "typical");
+        setPickupDate(saved.pickupDate ?? pickupDate); setPickupWindow(saved.pickupWindow ?? "");
+        setFulfillmentDelayAccepted(saved.fulfillmentDelayAccepted === true); setIncludesBedding(saved.includesBedding === true); setIncludesComforter(saved.includesComforter === true);
+        setTimeout(() => { const form = formRef.current; if (form && saved.fields) for (const [name,value] of Object.entries(saved.fields)) { const field=form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|null; if(field) field.value=String(value??""); } }, 0);
+      } catch { /* Ignore an invalid temporary booking draft. */ }
+      sessionStorage.removeItem("washmate_booking_draft");
+    }
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("service");
     if (requested && ["wash-fold", "bedding", "bulky", "mixed", "special"].includes(requested)) setService(requested);
@@ -162,12 +216,17 @@ export default function BookingPage() {
         failureTracked = true;
       }
       if (response.status === 401) {
-        setNeedsSignIn(true);
-        setCheckoutError("Sign in or create a WashMate customer account to continue. Your booking details will remain on this page.");
+        const bookingDraft = { fields: Object.fromEntries(new FormData(form).entries()), service, bagCount, bagFill, pickupDate, pickupWindow, fulfillmentDelayAccepted, includesBedding, includesComforter };
+        sessionStorage.setItem("washmate_booking_draft", JSON.stringify(bookingDraft));
+        window.location.assign("/auth?mode=signin&next=%2Fbook");
         return;
       }
       if (!response.ok || !result.orderId) throw new Error(result.error || "Your order request could not be submitted.");
       trackAnalyticsEvent("order_request_submitted", { service_type: service, order_number: result.orderNumber, fulfillment: "admin_assignment_first" });
+      const contactName = [data.get("firstName"), data.get("lastName")].map(value=>String(value??"").trim()).filter(Boolean).join(" ");
+      fetch("/api/customer/profile", { method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({full_name:contactName,phone:data.get("phone")}) }).catch(()=>undefined);
+      const duplicateAddress = savedAddresses.some((address:any) => String(address.address_line1).toLowerCase()===String(data.get("address")).trim().toLowerCase() && String(address.postal_code)===String(data.get("zip")).trim());
+      if (!duplicateAddress) fetch("/api/customer/addresses", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({label:"Home",recipient_name:contactName,phone:data.get("phone"),address_line1:data.get("address"),address_line2:data.get("unit"),city:data.get("city"),state:String(data.get("state")).toUpperCase(),postal_code:data.get("zip"),is_default:savedAddresses.length===0}) }).catch(()=>undefined);
       setSubmittedOrder({ orderId: result.orderId, orderNumber: result.orderNumber });
     } catch (error) {
       if (!failureTracked) trackAnalyticsEvent("order_request_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
@@ -192,7 +251,7 @@ export default function BookingPage() {
       </section>
 
       <section className="booking-form-wrap wrap">
-        <form className="customer-form" style={submittedOrder ? { display: "none" } : undefined} onSubmit={handleSubmit}>
+        <form ref={formRef} className="customer-form" style={submittedOrder ? { display: "none" } : undefined} onSubmit={handleSubmit}>
           <section className="form-section">
             <div className="form-section-heading"><span>01</span><div><h2>Your contact details</h2><p>How can your laundry pro reach you?</p></div></div>
             <div className="form-grid">
