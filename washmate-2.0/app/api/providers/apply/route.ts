@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "../../../../lib/supabase/server";
+import { createAdminClient } from "../../../../lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,19 +34,41 @@ export async function POST(request: Request) {
     const validAnswers = answers.every(key => ["yes", "no", "plan-to-obtain"].includes(String(equipment[key] ?? "")));
     if (!validAnswers) return NextResponse.json({ error: "Answer each equipment and essentials question." }, { status: 400 });
 
-    // Use the signed-in applicant's Supabase session so RLS enforces ownership.
-    // This avoids depending on a server service-role secret for public applications.
-    const { data: existing, error: lookupError } = await supabase.from("provider_applications")
-      .select("id,status").eq("user_id", user.id).eq("status", "pending")
-      .order("submitted_at", { ascending: false }).limit(1).maybeSingle();
-    if (lookupError) throw lookupError;
+    // The checkout reservation flow reads washer_applications, while the legacy
+    // provider interest workflow reads provider_applications. Keep both records
+    // synchronized so a submitted application can never disappear from eligibility.
+    const admin = createAdminClient();
+    const { data: washerExisting, error: washerLookupError } = await admin.from("washer_applications")
+      .select("id,application_status").eq("user_id", user.id).maybeSingle();
+    if (washerLookupError) throw washerLookupError;
 
-    if (existing) {
-      return NextResponse.json({ ok: true, applicationId: existing.id, status: existing.status, alreadySubmitted: true });
+    let washerApplication = washerExisting;
+    if (!washerApplication) {
+      const { data: insertedWasher, error: washerInsertError } = await admin.from("washer_applications").insert({
+        user_id: user.id,
+        first_name: firstName,
+        last_name: lastName,
+        email,
+        phone,
+        city,
+        state,
+        postal_code: zip,
+        availability,
+        equipment,
+        experience: experience || null,
+        application_status: "submitted",
+        screening_status: "authorization_required",
+      }).select("id,application_status").single();
+      if (washerInsertError) throw washerInsertError;
+      washerApplication = insertedWasher;
     }
 
+    const { data: providerExisting, error: providerLookupError } = await admin.from("provider_applications")
+      .select("id,status").eq("user_id", user.id).order("submitted_at", { ascending: false }).limit(1).maybeSingle();
+    if (providerLookupError) throw providerLookupError;
+
     const description = JSON.stringify({
-      application_version: 1,
+      application_version: 2,
       service_area: { city, state, zip },
       availability,
       equipment,
@@ -57,19 +80,38 @@ export async function POST(request: Request) {
       },
     });
 
-    const { data: saved, error: insertError } = await supabase.from("provider_applications").insert({
-      user_id: user.id,
-      business_name: `Independent Washer - ${firstName} ${lastName}`,
-      contact_name: `${firstName} ${lastName}`,
-      contact_phone: phone,
-      contact_email: email,
-      description,
-      status: "pending",
-      submitted_at: new Date().toISOString(),
-    }).select("id,status").single();
-    if (insertError) throw insertError;
+    if (providerExisting) {
+      if (providerExisting.status === "pending" || providerExisting.status === "under_review") {
+        const { error: providerUpdateError } = await admin.from("provider_applications")
+          .update({
+            business_name: `Independent Washer - ${firstName} ${lastName}`,
+            contact_name: `${firstName} ${lastName}`,
+            contact_phone: phone,
+            contact_email: email,
+            description,
+          }).eq("id", providerExisting.id);
+        if (providerUpdateError) throw providerUpdateError;
+      }
+    } else {
+      const { error: providerInsertError } = await admin.from("provider_applications").insert({
+        user_id: user.id,
+        business_name: `Independent Washer - ${firstName} ${lastName}`,
+        contact_name: `${firstName} ${lastName}`,
+        contact_phone: phone,
+        contact_email: email,
+        description,
+        status: "pending",
+        submitted_at: new Date().toISOString(),
+      });
+      if (providerInsertError) throw providerInsertError;
+    }
 
-    return NextResponse.json({ ok: true, applicationId: saved.id, status: saved.status });
+    return NextResponse.json({
+      ok: true,
+      applicationId: washerApplication.id,
+      status: washerApplication.application_status,
+      alreadySubmitted: Boolean(washerExisting),
+    });
   } catch (error) {
     const diagnostic = error as { name?: unknown; message?: unknown; code?: unknown };
     console.error("WashMate provider application submission failed:", {
