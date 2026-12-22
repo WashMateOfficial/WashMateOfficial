@@ -22,7 +22,7 @@ export default async function AccountPage() {
     .order("created_at", { ascending: false }).limit(10);
 
   const { data: notifications } = await supabase.from("customer_notifications")
-    .select("id,order_id,notification_type,title,message,read_at,created_at,pickup_window_start,pickup_window_end")
+    .select("id,order_id,notification_type,title,message,read_at,created_at,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
     .eq("customer_id", user.id).order("created_at", { ascending: false }).limit(10);
 
   return (
@@ -48,7 +48,7 @@ export default async function AccountPage() {
             {profile?.role === "provider" && <><Link className="button button-light" href="/washer/dispatch">Open washer dispatch <span>→</span></Link><Link className="button button-light" href="/washer/equipment">Manage washer capacity <span>→</span></Link></>}
             {profile?.role === "admin" && <><Link className="button button-light" href="/admin/dispatch">Open dispatch center <span>→</span></Link><Link className="button button-light" href="/admin/washers">Review washer applications <span>→</span></Link><Link className="button button-light" href="/admin/support">Customer service inbox <span>→</span></Link><Link className="button button-light" href="/admin/receipts">Private receipt archive <span>→</span></Link><Link className="button button-light" href="/admin/laundromats">Review laundromat applications <span>→</span></Link></>}
           </div>
-          <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Paid orders appear below after Stripe verifies payment. Provider matching and dispatch are separate steps; washer dispatch is available only to approved provider accounts.</p>
+          <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Paid orders appear below after Square verifies payment. Your order status and one-hour return window are shown here as your washer updates each checkpoint.</p>
           {pickupOrders?.length ? <section className="account-order-windows"><span className="mini-label">YOUR ORDERS</span><h2>Pickup and order status</h2>{pickupOrders.map((order) => <article className="account-order-window" key={order.id}><div><strong>WashMate #{order.order_number}</strong><small>{String(order.status).replaceAll("_", " ")}</small></div>{order.pickup_window_start && <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}{order.delivery_window_start && order.delivery_window_end && <p><strong>Drop-off ETA</strong><br />{new Date(order.delivery_window_start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} – {new Date(order.delivery_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}</article>)}</section> : null}
           <CustomerNotifications customerId={user.id} initialNotifications={notifications ?? []} />
         </div>
