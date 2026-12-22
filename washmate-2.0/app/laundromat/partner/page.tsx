@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import AddressAutocomplete from "../../../components/AddressAutocomplete";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { createClient } from "../../../lib/supabase/client";
@@ -56,8 +55,7 @@ export default function LaundromatPartnerPage() {
         city:String(formData.get("city") ?? "").trim(),
         state:String(formData.get("state") ?? "").trim(),
         postal_code:String(formData.get("zip") ?? "").trim(),
-        place_id:String(formData.get("placeId") ?? "").trim(),
-        address_source:String(formData.get("address_source") ?? ""),
+        address_source:"manual",
       },status:"pending"
     });
     if(error)setNotice(error.message);else{setNotice("Application submitted. WashMate will review the business before listing it as a partner.");await refresh();}
@@ -92,7 +90,7 @@ export default function LaundromatPartnerPage() {
           <label className="form-field"><span>BUSINESS NAME</span><input value={name} onChange={e=>setName(e.target.value)} required /></label>
           <div className="equipment-grid"><label className="form-field"><span>CONTACT NAME</span><input value={contact} onChange={e=>setContact(e.target.value)} required /></label><label className="form-field"><span>CONTACT EMAIL</span><input type="email" value={email} onChange={e=>setEmail(e.target.value)} required /></label></div>
           <label className="form-field"><span>CONTACT PHONE</span><input value={phone} onChange={e=>setPhone(e.target.value)} required /></label>
-          <div className="full-field"><AddressAutocomplete addressName="street" cityName="city" stateName="state" zipName="zip" placeIdName="placeId" label="BUSINESS STREET ADDRESS *" /></div>
+          <label className="form-field"><span>BUSINESS STREET ADDRESS *</span><input name="street" autoComplete="street-address" required /></label><div className="equipment-grid"><label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" required /></label><label className="form-field"><span>STATE *</span><select name="state" autoComplete="address-level1" defaultValue="" required><option value="" disabled>Select state</option><option value="MO">Missouri</option><option value="KS">Kansas</option></select></label><label className="form-field"><span>ZIP CODE *</span><input name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} required /></label></div>
           <button className="button button-dark" disabled={busy}>{busy?"Submitting…":"Submit partner application →"}</button>
         </form>
       </div> : <div className="dispatch-panel"><span className="mini-label">YOUR PARTNER STATUS</span><h2>{partner.business_name}</h2><p className="dispatch-help">Application status: <strong>{partner.status.replaceAll("_"," ")}</strong></p>
