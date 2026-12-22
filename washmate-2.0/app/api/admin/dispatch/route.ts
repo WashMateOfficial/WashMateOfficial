@@ -48,12 +48,17 @@ export async function GET(request: Request) {
       .select("user_id").eq("status", "approved");
     if (applicationError) throw applicationError;
     const approvedIds = [...new Set((applications ?? []).map(row => row.user_id))];
+    const { data: squareRows, error: squareRowsError } = approvedIds.length
+      ? await db.from("square_seller_connections").select("provider_id").in("provider_id", approvedIds).eq("connection_status", "active")
+      : { data: [], error: null };
+    if (squareRowsError) throw squareRowsError;
+    const squareConnectedIds = [...new Set((squareRows ?? []).map(row => row.provider_id))];
 
     let providers: Array<{ id: string; name: string; services: string[]; zipCodes: string[] }> = [];
-    if (approvedIds.length) {
+    if (squareConnectedIds.length) {
       const [{ data: profiles, error: profilesError }, { data: services, error: servicesError }] = await Promise.all([
-        db.from("profiles").select("id,full_name").in("id", approvedIds).eq("role", "provider"),
-        db.from("provider_services").select("id,provider_id,display_name,service_id").in("provider_id", approvedIds).eq("active", true),
+        db.from("profiles").select("id,full_name").in("id", squareConnectedIds).eq("role", "provider"),
+        db.from("provider_services").select("id,provider_id,display_name,service_id").in("provider_id", squareConnectedIds).eq("active", true),
       ]);
       if (profilesError) throw profilesError;
       if (servicesError) throw servicesError;
