@@ -68,7 +68,13 @@ alter table public.washer_applications
   add column if not exists driver_license_uploaded_at timestamptz,
   add column if not exists machine_photo_object_path text,
   add column if not exists uses_partner_laundromat boolean not null default false,
-  add column if not exists partner_laundromat_id uuid references public.laundromat_partners(id) on delete set null;
+  add column if not exists partner_laundromat_id uuid references public.laundromat_partners(id) on delete set null,
+  add column if not exists provisional_clearance_until timestamptz,
+  add column if not exists provisional_clearance_reason text,
+  add column if not exists provisional_clearance_approved_by uuid references public.profiles(id) on delete set null,
+  add column if not exists provisional_clearance_approved_at timestamptz,
+  add column if not exists provisional_identity_reviewed_at timestamptz,
+  add column if not exists provisional_identity_reviewed_by uuid references public.profiles(id) on delete set null;
 
 alter table public.washer_equipment
   add column if not exists photo_object_path text;
@@ -131,6 +137,21 @@ where not exists (
   select 1 from public.washer_applications wa where wa.user_id = pa.user_id
 )
 on conflict (user_id) do nothing;
+
+-- Temporary founding-washer pilot exception. This never changes the screening
+-- result to "clear"; it records a separate, time-limited admin decision.
+alter table public.washer_applications
+  drop constraint if exists washer_provisional_clearance_pair_check;
+alter table public.washer_applications
+  add constraint washer_provisional_clearance_pair_check check (
+    (provisional_clearance_until is null and provisional_clearance_reason is null
+      and provisional_clearance_approved_by is null and provisional_clearance_approved_at is null
+      and provisional_identity_reviewed_at is null and provisional_identity_reviewed_by is null)
+    or
+    (provisional_clearance_until is not null and provisional_clearance_reason is not null
+      and provisional_clearance_approved_by is not null and provisional_clearance_approved_at is not null
+      and provisional_identity_reviewed_at is not null and provisional_identity_reviewed_by is not null)
+  );
 
 -- Default new washer accounts to offline until they finish verification and
 -- deliberately turn availability on.
