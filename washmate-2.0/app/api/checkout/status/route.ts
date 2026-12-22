@@ -37,7 +37,7 @@ export async function GET(request: Request) {
         pickupWindowEnd: order.requested_pickup_window_end,
         pickupWindowStatus: hold?.status ?? null,
         totalCents: order.total_cents,
-        confirmed: payment?.status === "succeeded" && order.status === "placed" && hold?.status === "confirmed",
+        confirmed: payment?.status === "succeeded" && order.status === "pickup_scheduled" && hold?.status === "confirmed",
         manualReview: false,
       });
     }
@@ -62,7 +62,7 @@ export async function GET(request: Request) {
         pickupWindowEnd: order.requested_pickup_window_end,
         pickupWindowStatus: hold?.status ?? null,
         totalCents: order.total_cents,
-        confirmed: payment?.status === "succeeded" && order.status === "placed" && hold?.status === "confirmed",
+        confirmed: payment?.status === "succeeded" && order.status === "pickup_scheduled" && hold?.status === "confirmed",
         manualReview: false,
       });
     }
