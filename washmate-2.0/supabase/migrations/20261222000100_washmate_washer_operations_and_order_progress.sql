@@ -2,6 +2,59 @@
 -- secure verification metadata, and customer-visible order progress.
 -- This migration is additive; it does not approve any existing washer or enable live payments.
 
+-- Reconcile staging databases that predate the washer-verification migration.
+create table if not exists public.washer_applications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null unique references public.profiles(id) on delete cascade,
+  first_name text not null,
+  last_name text not null,
+  email text not null,
+  phone text not null,
+  city text not null,
+  state text not null,
+  postal_code text not null,
+  availability text not null,
+  equipment jsonb not null default '{}'::jsonb,
+  experience text,
+  application_status text not null default 'submitted'
+    check (application_status in ('submitted','under_review','approved','rejected')),
+  screening_status text not null default 'authorization_required'
+    check (screening_status in ('authorization_required','authorized','ordered','clear','review_required','adverse_action_pending','not_eligible','cancelled')),
+  authorization_version text,
+  authorized_name text,
+  authorized_at timestamptz,
+  authorization_revoked_at timestamptz,
+  screening_vendor text,
+  screening_reference text,
+  screening_cost_cents integer check (screening_cost_cents is null or screening_cost_cents >= 0),
+  screening_completed_at timestamptz,
+  review_notes text,
+  reviewed_by uuid references public.profiles(id) on delete set null,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint washer_screening_authorization_pair check (
+    (authorized_at is null and authorization_version is null and authorized_name is null) or
+    (authorized_at is not null and authorization_version is not null and authorized_name is not null)
+  )
+);
+alter table public.washer_applications enable row level security;
+revoke all on public.washer_applications from public, anon, authenticated;
+grant all on public.washer_applications to service_role;
+
+create table if not exists public.washer_daily_workload_overrides (
+  provider_id uuid not null references public.profiles(id) on delete cascade,
+  pickup_date date not null,
+  daily_limit_lbs integer not null check (daily_limit_lbs between 121 and 200),
+  reason text not null check (char_length(trim(reason)) between 10 and 1000),
+  created_by uuid not null references public.profiles(id),
+  created_at timestamptz not null default now(),
+  primary key (provider_id, pickup_date)
+);
+alter table public.washer_daily_workload_overrides enable row level security;
+revoke all on public.washer_daily_workload_overrides from public, anon, authenticated;
+grant all on public.washer_daily_workload_overrides to service_role;
+
 alter table public.washer_applications
   add column if not exists training_version text,
   add column if not exists training_completed_at timestamptz,
@@ -23,11 +76,15 @@ alter table public.washer_equipment
 alter table public.orders
   add column if not exists delivery_window_start timestamptz,
   add column if not exists delivery_window_end timestamptz,
-  add column if not exists delivered_at timestamptz,
-  add constraint orders_delivery_window_pair_check check (
+  add column if not exists delivered_at timestamptz;
+do $ begin
+  if not exists (select 1 from pg_constraint where conname = 'orders_delivery_window_pair_check') then
+    alter table public.orders add constraint orders_delivery_window_pair_check check (
     (delivery_window_start is null and delivery_window_end is null) or
     (delivery_window_start is not null and delivery_window_end = delivery_window_start + interval '1 hour')
-  );
+    );
+  end if;
+end $;
 
 alter table public.customer_notifications
   add column if not exists delivery_window_start timestamptz,
@@ -77,6 +134,8 @@ on conflict (user_id) do nothing;
 
 -- Default new washer accounts to offline until they finish verification and
 -- deliberately turn availability on.
+alter table public.provider_service_locations
+  add column if not exists is_online boolean not null default false;
 alter table public.provider_service_locations
   alter column is_online set default false;
 
