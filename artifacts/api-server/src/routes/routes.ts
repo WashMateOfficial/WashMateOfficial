@@ -13,6 +13,7 @@ import {
 } from "../push";
 import { extractPickupArea } from "../lib/address-privacy";
 import { resolveClientIp } from "../lib/tos";
+import { getPublicAppUrl } from "../lib/domains";
 import { getCheckrConfig, startWasherScreening } from "../lib/checkr";
 import {
   FCRA_DISCLOSURE_VERSION,
@@ -156,11 +157,7 @@ export async function registerRoutes(
 
   app.post('/api/customer-unlock/payment', isAuthenticated, async (req: any, res) => {
     try {
-      const appHost = process.env["WASHMATE_APP_URL"]
-        ?? process.env["NEXT_PUBLIC_SITE_URL"]
-        ?? (process.env["REPLIT_DOMAINS"]?.split(",")[0]?.trim()
-          ? `https://${process.env["REPLIT_DOMAINS"]!.split(",")[0].trim()}`
-          : undefined);
+      const appHost = getPublicAppUrl();
       if (!appHost) return res.status(503).json({ message: "Customer unlock return URL is not configured." });
       const result = await unlockService().payment(
         getUserId(req),
@@ -358,11 +355,7 @@ export async function registerRoutes(
       const soiledFee = input.heavilySoiled ? 15 : 0;
       const totalFee = flatFee + (input.extraFolding ? 10 : 0) + soiledFee;
 
-      const appHost = process.env["WASHMATE_APP_URL"]
-        ?? process.env["NEXT_PUBLIC_SITE_URL"]
-        ?? (process.env["REPLIT_DOMAINS"]?.split(",")[0]?.trim()
-          ? `https://${process.env["REPLIT_DOMAINS"]!.split(",")[0].trim()}`
-          : undefined);
+      const appHost = getPublicAppUrl();
       if (!appHost) return res.status(503).json({ message: "Order Checkout return URL is not configured." });
 
       // Validate required Square settings before creating an unpaid order.
@@ -425,11 +418,7 @@ export async function registerRoutes(
         return res.status(409).json({ message: "This order is not awaiting payment." });
       }
 
-      const appHost = process.env["WASHMATE_APP_URL"]
-        ?? process.env["NEXT_PUBLIC_SITE_URL"]
-        ?? (process.env["REPLIT_DOMAINS"]?.split(",")[0]?.trim()
-          ? "https://" + process.env["REPLIT_DOMAINS"]!.split(",")[0].trim()
-          : undefined);
+      const appHost = getPublicAppUrl();
       if (!appHost) {
         return res.status(503).json({ message: "Order Checkout return URL is not configured." });
       }
