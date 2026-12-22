@@ -10,5 +10,6 @@ export function createClient() {
     );
   }
 
-  return createBrowserClient(supabaseUrl, supabaseAnonKey);
+  const rememberDevice = typeof document !== "undefined" && document.cookie.split(";").some((part) => part.trim() === "wm_remember_device=1");
+  return createBrowserClient(supabaseUrl, supabaseAnonKey, { cookieOptions: { maxAge: rememberDevice ? 60 * 60 * 24 * 30 : undefined } });
 }
