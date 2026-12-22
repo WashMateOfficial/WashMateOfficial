@@ -31,12 +31,11 @@ export default function BookingPage() {
   const [includesComforter, setIncludesComforter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [submittedOrder, setSubmittedOrder] = useState<{ orderId: string; orderNumber: number } | null>(null);
+  const [submittedOrder, setSubmittedOrder] = useState<{ orderId: string; orderNumber: number; pickupDate: string; pickupWindowStart: string; pickupWindowEnd: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
   const [pickupDate, setPickupDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000)));
-  const [pickupWindow, setPickupWindow] = useState("");
   const [fulfillmentDelayAccepted, setFulfillmentDelayAccepted] = useState(false);
   const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; available: boolean }[]>([]);
   const [windowsLoading, setWindowsLoading] = useState(false);
@@ -44,7 +43,6 @@ export default function BookingPage() {
   const [zipPrefill, setZipPrefill] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const restoringDraft = useRef(false);
-  const pendingDraftWindow = useRef("");
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
 
 
@@ -98,7 +96,7 @@ export default function BookingPage() {
       try {
         const saved = JSON.parse(draft);
         setService(saved.service ?? "wash-fold"); setBagCount(saved.bagCount ?? "1"); setBagFill(saved.bagFill ?? "typical");
-        setPickupDate(saved.pickupDate ?? pickupDate); pendingDraftWindow.current = saved.pickupWindow ?? "";
+        setPickupDate(saved.pickupDate ?? pickupDate);
         setFulfillmentDelayAccepted(saved.fulfillmentDelayAccepted === true); setIncludesBedding(saved.includesBedding === true); setIncludesComforter(saved.includesComforter === true);
         setTimeout(() => { const form = formRef.current; if (form && saved.fields) for (const [name,value] of Object.entries(saved.fields)) { const field=form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|null; if(field) field.value=String(value??""); } }, 0);
       } catch { /* Ignore an invalid temporary booking draft. */ }
@@ -122,13 +120,6 @@ export default function BookingPage() {
         if (!response.ok) throw new Error(data.error || "Pickup availability is unavailable.");
         if (active) {
           setPickupWindows(data.windows ?? []);
-          const pending = pendingDraftWindow.current;
-          if (pending) {
-            if ((data.windows ?? []).some((slot: {start:string;available:boolean}) => slot.start.slice(0, 5) === pending && slot.available)) setPickupWindow(pending);
-            pendingDraftWindow.current = "";
-          } else if (pickupWindow && !(data.windows ?? []).some((slot: {start:string;available:boolean}) => slot.start.slice(0, 5) === pickupWindow && slot.available)) {
-            setPickupWindow("");
-          }
         }
       })
       .catch((error) => {
@@ -167,12 +158,16 @@ export default function BookingPage() {
       setCheckoutError("Bedding, bulky, and special-care loads need a custom quote before checkout. Please contact WashMate so we can confirm the price.");
       return;
     }
-    if (!pickupDate || !pickupWindow) {
-      setCheckoutError("Choose an available pickup date and two-hour window before submitting your order request.");
+    if (!pickupDate) {
+      setCheckoutError("Choose a pickup date before submitting your order request.");
       return;
     }
-    if (!pickupDate || !pickupWindow) {
-      setCheckoutError("Choose an available pickup date and two-hour window before continuing to secure checkout.");
+    if (windowsLoading || windowsError) {
+      setCheckoutError("We’re still checking pickup availability. Please wait a moment and try again.");
+      return;
+    }
+    if (!pickupWindows.some((slot) => slot.available)) {
+      setCheckoutError("There are no pickup appointments left on that date. Please choose another date.");
       return;
     }
     if (!fulfillmentDelayAccepted) {
@@ -197,7 +192,6 @@ export default function BookingPage() {
           bagCount: Number(bagCount),
           bagFill,
           pickupDate,
-          pickupWindowStart: pickupWindow,
           fulfillmentDelayAccepted,
           contact: {
             firstName: data.get("firstName"),
@@ -230,7 +224,7 @@ export default function BookingPage() {
         failureTracked = true;
       }
       if (response.status === 401) {
-        const bookingDraft = { fields: Object.fromEntries(new FormData(form).entries()), service, bagCount, bagFill, pickupDate, pickupWindow, fulfillmentDelayAccepted, includesBedding, includesComforter };
+        const bookingDraft = { fields: Object.fromEntries(new FormData(form).entries()), service, bagCount, bagFill, pickupDate, fulfillmentDelayAccepted, includesBedding, includesComforter };
         sessionStorage.setItem("washmate_booking_draft", JSON.stringify(bookingDraft));
         window.location.assign("/auth?mode=signin&next=%2Fbook");
         return;
@@ -241,7 +235,7 @@ export default function BookingPage() {
       fetch("/api/customer/profile", { method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({full_name:contactName,phone:data.get("phone")}) }).catch(()=>undefined);
       const duplicateAddress = savedAddresses.some((address:SavedAddress) => String(address.address_line1).toLowerCase()===String(data.get("address")).trim().toLowerCase() && String(address.postal_code)===String(data.get("zip")).trim());
       if (!duplicateAddress) fetch("/api/customer/addresses", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({label:"Home",recipient_name:contactName,phone:data.get("phone"),address_line1:data.get("address"),address_line2:data.get("unit"),city:data.get("city"),state:String(data.get("state")).toUpperCase(),postal_code:data.get("zip"),is_default:savedAddresses.length===0}) }).catch(()=>undefined);
-      setSubmittedOrder({ orderId: result.orderId, orderNumber: result.orderNumber });
+      setSubmittedOrder({ orderId: result.orderId, orderNumber: result.orderNumber, pickupDate: result.pickupDate, pickupWindowStart: result.pickupWindowStart, pickupWindowEnd: result.pickupWindowEnd });
     } catch (error) {
       if (!failureTracked) trackAnalyticsEvent("order_request_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
       setCheckoutError(error instanceof Error ? error.message : "We could not start checkout. Please try again.");
@@ -293,26 +287,19 @@ export default function BookingPage() {
           {step === 2 && <section className="form-section">
             <div className="form-section-heading"><span>03</span><div><h2>Tell us about your laundry</h2><p>Choose the type of service and approximate load size.</p></div></div>
             <div className="form-field" style={{ marginTop: 20, padding: 18, border: "1px solid #dfe8df", borderRadius: 14, background: "#fbfcf8" }}>
-              <span>PICKUP DATE &amp; TWO-HOUR WINDOW *</span>
-              <p style={{ margin: "7px 0 12px", color: "#66756c", fontSize: 13 }}>Choose a date and an available pickup window. Times are shown in Central Time.</p>
+              <span>PICKUP DATE *</span>
+              <p style={{ margin: "7px 0 12px", color: "#66756c", fontSize: 13 }}>Choose the day that works best. WashMate will automatically reserve one available two-hour pickup appointment for you. Times are shown in Central Time.</p>
               <label className="form-field" style={{ maxWidth: 260 }}>
                 <span>PICKUP DATE</span>
-                <input type="date" value={pickupDate} min={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000))} onChange={(event) => setPickupDate(event.target.value)} required />
+                <input type="date" value={pickupDate} min={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000))} max={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 7 * 86_400_000))} onChange={(event) => setPickupDate(event.target.value)} required />
               </label>
-              {windowsLoading ? <p role="status">Checking available pickup windows…</p> : windowsError ? <p role="alert" style={{ color: "#8f3028" }}>{windowsError}</p> : (
-                <div className="service-choice-grid" style={{ marginTop: 12 }}>
-                  {pickupWindows.map((slot) => {
-                    const normalizedStart = slot.start.slice(0, 5);
-                    const startLabel = new Date(`2000-01-01T${slot.start}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
-                    const endLabel = new Date(`2000-01-01T${slot.end}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
-                    return <label key={slot.start} className={pickupWindow === normalizedStart && slot.available ? "choice-card choice-selected" : "choice-card"} style={{ opacity: slot.available ? 1 : 0.5 }}>
-                      <input type="radio" name="pickupWindow" value={normalizedStart} checked={pickupWindow === normalizedStart} disabled={!slot.available} onChange={() => setPickupWindow(normalizedStart)} />
-                      <span className="choice-radio" />
-                      <span className="choice-label">{startLabel}–{endLabel} · {slot.available ? `${slot.remaining} spots left` : "Full or unavailable"}</span>
-                    </label>;
-                  })}
-                </div>
-              )}
+              {windowsLoading ? <p role="status">Checking pickup availability…</p> : windowsError ? <p role="alert" style={{ color: "#8f3028" }}>{windowsError}</p> : (() => {
+                const earliest = pickupWindows.find((slot) => slot.available);
+                if (!earliest) return <p role="status" style={{ color: "#8f3028", marginTop: 12 }}>No pickup appointments are available on this date. Please choose another date.</p>;
+                const startLabel = new Date(`2000-01-01T${earliest.start}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+                const endLabel = new Date(`2000-01-01T${earliest.end}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+                return <p role="status" style={{ marginTop: 12, color: "#315a42", lineHeight: 1.6 }}>Available. WashMate will automatically reserve the earliest available two-hour pickup appointment: <strong>{startLabel}–{endLabel} Central Time</strong>. Your exact appointment will be saved with your request.</p>;
+              })()}
             </div>
             <div style={{ marginTop: 16, padding: 16, border: "1px solid #d8c69b", borderRadius: 12, background: "#fffaf0" }}>
               <span className="mini-label">WASHMATE LAUNCH-PERIOD SCHEDULING NOTICE</span>
@@ -367,11 +354,11 @@ export default function BookingPage() {
             <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The pickup and delivery fee is currently $7.99. Checkout shows the estimated total and any applicable tax before you pay. WashMate’s platform commission is deducted from the washer’s settlement; it is not an added customer fee. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount.</p></div>
           </section>}
 
-          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "Your request is submitted for administrator review. No payment is collected until a washer is assigned."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Submitting request…" : step === 1 ? "Continue to price estimate" : "Submit order request"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Your order request wasn’t submitted.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try secure checkout again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. No payment is collected at this stage. A secure Square link is provided only after a washer is assigned.</p></div>}
+          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "Your request is submitted for administrator review. No payment is collected until a washer is assigned."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Submitting request…" : step === 1 ? "Continue to price estimate" : "Submit order request"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Your order request wasn’t submitted.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try submitting your order request again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. No payment is collected at this stage. A secure Square link is provided only after a washer is assigned.</p></div>}
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
 
-        {submittedOrder && <section className="dispatch-panel" role="status" style={{ marginTop: 20 }}><span className="mini-label">REQUEST RECEIVED</span><h2>Your order request is in the queue.</h2><p>WashMate order #{submittedOrder.orderNumber} has been saved. An administrator will match your ZIP code, service needs, and pickup window with an eligible washer.</p><p><strong>You have not been charged.</strong> After the washer is assigned, WashMate will provide a secure Square checkout link. Your order is not confirmed until payment succeeds.</p><Link className="button button-dark" href="/account">View your account</Link></section>}
+        {submittedOrder && <section className="dispatch-panel" role="status" style={{ marginTop: 20 }}><span className="mini-label">REQUEST RECEIVED</span><h2>Your order request is in the queue.</h2><p>WashMate order #{submittedOrder.orderNumber} has been saved. Your pickup appointment is reserved for <strong>{new Date(`${submittedOrder.pickupDate}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })}</strong>, <strong>{new Date(`2000-01-01T${submittedOrder.pickupWindowStart}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })}–{new Date(`2000-01-01T${submittedOrder.pickupWindowEnd}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })} Central Time</strong>. An administrator will match your ZIP code and service needs with an eligible washer.</p><p><strong>You have not been charged.</strong> After the washer is assigned, WashMate will provide a secure Square checkout link. Your order is not confirmed until payment succeeds.</p><Link className="button button-dark" href="/account">View your account</Link></section>}
 
         <aside className="booking-summary">
           <span className="mini-label">YOUR REQUEST SO FAR</span>

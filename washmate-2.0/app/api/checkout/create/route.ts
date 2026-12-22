@@ -11,10 +11,14 @@ function normalizeUsState(value: unknown): "MO" | "KS" | "" {
   return "";
 }
 
+type PickupWindow = { window_start: string; window_end: string; available: boolean };
+type CreatedOrder = { order_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
+
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
   const fail = (message: string, status = 400) =>
     NextResponse.json({ error: message, requestId }, { status });
+
   try {
     const { user, error: authError } = await createRequestClient(request);
     if (authError || !user) return fail("Please sign in or create a WashMate account before submitting your order.", 401);
@@ -24,14 +28,23 @@ export async function POST(request: Request) {
     const bagCount = Number(body.bagCount);
     const bagFill = String(body.bagFill ?? "");
     const pickupDate = String(body.pickupDate ?? "");
-    const pickupWindowStart = String(body.pickupWindowStart ?? "");
-    if (body.fulfillmentDelayAccepted !== true) return fail("Please acknowledge the launch-period fulfillment notice before submitting.");
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(pickupDate) || !["08:00", "10:00", "12:00", "14:00", "16:00"].includes(pickupWindowStart)) {
-      return fail("Choose a valid pickup date and available two-hour window.");
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pickupDate)) {
+      return fail("Choose a valid pickup date.");
     }
-    const localToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const parsedPickupDate = new Date(`${pickupDate}T12:00:00.000Z`);
+    if (Number.isNaN(parsedPickupDate.getTime()) || parsedPickupDate.toISOString().slice(0, 10) !== pickupDate) {
+      return fail("Choose a valid pickup date.");
+    }
+    if (body.fulfillmentDelayAccepted !== true) return fail("Please acknowledge the launch-period fulfillment notice before submitting.");
+
+    const localToday = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date());
     const dayOffset = (Date.parse(pickupDate + "T12:00:00Z") - Date.parse(localToday + "T12:00:00Z")) / 86_400_000;
-    if (!Number.isInteger(dayOffset) || dayOffset < 1 || dayOffset > 7) return fail("Choose a pickup date within the next 7 days.");
+    if (!Number.isInteger(dayOffset) || dayOffset < 1 || dayOffset > 7) {
+      return fail("Choose a pickup date within the next 7 days.");
+    }
     if (!Number.isInteger(bagCount) || bagCount < 1 || bagCount > 20) return fail("Choose between 1 and 20 bags.");
     if (!["wash-fold", "mixed"].includes(serviceType)) return fail("This laundry type needs a custom quote before submitting.");
     if (Boolean(body.includesBedding) || Boolean(body.includesComforter)) return fail("Bedding, bulky items, and comforters require a custom quote before submitting.");
@@ -42,7 +55,7 @@ export async function POST(request: Request) {
       email: String(body.contact?.email ?? "").trim().slice(0, 254),
       phone: String(body.contact?.phone ?? "").trim().slice(0, 40),
     };
-    if (!contact.firstName || !contact.lastName || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contact.email) || !contact.phone) {
+    if (!contact.firstName || !contact.lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email) || !contact.phone) {
       return fail("Please provide a valid name, email, and phone number.");
     }
 
@@ -59,12 +72,28 @@ export async function POST(request: Request) {
       addressSource: "manual",
       addressSelectionStatus: "customer_entered",
     };
-    if (!pickup.address || !pickup.city || !pickup.state || !/^\\d{5}$/.test(pickup.zip)) {
+    if (!pickup.address || !pickup.city || !pickup.state || !/^\d{5}$/.test(pickup.zip)) {
       return fail("Enter the complete pickup address: street, city, state, and five-digit ZIP code.");
     }
 
     const admin = createAdminClient();
-    const { data: orderRows, error: orderError } = await admin.rpc("wm_create_checkout_order_with_pickup", {
+    const { data: availability, error: availabilityError } = await admin.rpc("wm_get_pickup_window_availability", {
+      p_pickup_date: pickupDate,
+    });
+    if (availabilityError) {
+      console.error("WashMate pickup availability lookup failed:", availabilityError.code);
+      return fail("Pickup availability is temporarily unavailable. Please try again.", 503);
+    }
+
+    const availableWindows = ((availability ?? []) as PickupWindow[])
+      .filter((slot) => slot.available)
+      .sort((a, b) => a.window_start.localeCompare(b.window_start));
+
+    if (availableWindows.length === 0) {
+      return fail("There are no pickup appointments left on that date. Please choose another date.", 409);
+    }
+
+    const orderArgs = {
       p_customer_id: user.id,
       p_service_type: serviceType,
       p_bag_count: bagCount,
@@ -77,26 +106,51 @@ export async function POST(request: Request) {
       p_laundry_notes: [
         String(body.laundryNotes ?? "").slice(0, 1600),
         "Customer acknowledged WashMate launch-period fulfillment notice and 14-calendar-day maximum completion terms (notice version 2026-12-15).",
-      ].filter(Boolean).join("\\n\\n"),
+      ].filter(Boolean).join("\n\n"),
       p_includes_bedding: false,
       p_includes_comforter: false,
       p_pickup_date: pickupDate,
-      p_window_start: pickupWindowStart,
-    });
-    if (orderError || !orderRows?.length) {
-      console.error("WashMate manual-address order creation failed:", orderError?.message);
-      return fail(orderError?.message ?? "We could not create your order. Please try again.", 400);
+    };
+
+    // Reserve the earliest available two-hour slot. If another customer takes
+    // it between the availability read and reservation, try the next slot.
+    let orderRows: CreatedOrder[] | null = null;
+    let reservedWindow: PickupWindow | null = null;
+    let lastReservationError: { code?: string; message?: string } | null = null;
+    for (const slot of availableWindows) {
+      const { data, error } = await admin.rpc("wm_create_checkout_order_with_pickup", {
+        ...orderArgs,
+        p_window_start: slot.window_start,
+      });
+      const rows = data as unknown as CreatedOrder[] | null;
+      if (!error && rows && rows.length > 0) {
+        orderRows = rows;
+        reservedWindow = slot;
+        break;
+      }
+      lastReservationError = error ?? { message: "No order was returned." };
+      const capacityRace = /filled|capacity|available pickup window/i.test(error?.message ?? "");
+      if (!capacityRace) break;
     }
-    const order = orderRows[0] as { order_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
+
+    if (!orderRows || orderRows.length === 0) {
+      if (lastReservationError) console.error("WashMate pickup reservation failed:", lastReservationError.code ?? "unknown");
+      return fail("We couldn't reserve a pickup appointment for that date. Please choose another date or try again.", 409);
+    }
+
+    const order = orderRows[0];
     return NextResponse.json({
       orderId: order.order_id,
       orderNumber: order.order_number,
       amountCents: order.amount_cents,
       estimatedWeightLbs: order.estimated_weight_lbs,
+      pickupDate,
+      pickupWindowStart: reservedWindow?.window_start.slice(0, 5),
+      pickupWindowEnd: reservedWindow?.window_end.slice(0, 5),
       status: "awaiting_admin_assignment",
       awaitingAdminAssignment: true,
       paymentRequired: false,
-      message: "Your request is saved. WashMate will assign an eligible washer and then send you a secure Square checkout link. You have not been charged.",
+      message: "Your request is saved. WashMate has reserved a two-hour pickup appointment and will assign an eligible washer before sending you a secure Square checkout link. You have not been charged.",
     });
   } catch (error) {
     console.error(JSON.stringify({
