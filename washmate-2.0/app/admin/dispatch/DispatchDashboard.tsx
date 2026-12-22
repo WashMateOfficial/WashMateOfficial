@@ -89,6 +89,22 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
     } finally { setSaving(null); }
   }
 
+  async function createCheckoutLink(orderId: string) {
+    setSaving(orderId); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/admin/dispatch", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create_checkout_link", orderId }),
+      });
+      const body = await response.json();
+      if (!response.ok || !body.checkoutUrl) throw new Error(body.error || "Could not create a secure checkout link.");
+      setCheckoutLinks(current => ({ ...current, [orderId]: body.checkoutUrl }));
+      setNotice(`Secure checkout link for order #${body.orderNumber} is ready. It expires in 30 minutes.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create a secure checkout link.");
+    } finally { setSaving(null); }
+  }
+
   const assignable = queue.orders.filter(order => order.status === "pending_payment" && order.payment_status === "pending" && !order.provider_id);
   const awaitingPayment = queue.orders.filter(order => order.status === "pending_payment");
   const providerOptions = (order: Order) => queue.providers.filter(provider => order.pickup_zip && provider.zipCodes.includes(order.pickup_zip));
@@ -140,7 +156,8 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
               {eligible.length === 0 ? <small>No approved active washer currently lists this pickup ZIP. Add provider approval, an active service, and ZIP coverage first.</small> : null}
             </div> : <div style={{ minWidth: 240, display: "grid", gap: 8 }}>
               <strong>{order.provider_id ? (order.payment_status === "succeeded" ? "Paid · assigned washer" : "Assigned · awaiting customer payment") : "Not yet assigned"}</strong>
-              {checkoutLinks[order.id] ? <><a href={checkoutLinks[order.id]} target="_blank" rel="noreferrer" style={{ overflowWrap: "anywhere" }}>Open secure checkout link</a><button className="button button-light" type="button" onClick={() => { void navigator.clipboard.writeText(checkoutLinks[order.id]); setNotice(`Checkout link for order #${order.order_number} copied.`); }}>Copy checkout link</button></> : null}
+              {order.provider_id && order.payment_status === "pending" && !checkoutLinks[order.id] ? <button className="button button-dark" type="button" disabled={saving === order.id} onClick={() => void createCheckoutLink(order.id)}>{saving === order.id ? "Creating link…" : "Create secure checkout link"}</button> : null}
+              {checkoutLinks[order.id] ? <><a href={checkoutLinks[order.id]} target="_blank" rel="noreferrer" style={{ overflowWrap: "anywhere" }}>Open secure checkout link</a><button className="button button-light" type="button" onClick={() => { void navigator.clipboard.writeText(checkoutLinks[order.id]); setNotice(`Checkout link for order #${order.order_number} copied.`); }}>Copy checkout link</button><button className="button button-light" type="button" disabled={saving === order.id} onClick={() => void createCheckoutLink(order.id)}>Regenerate link</button></> : null}
             </div>}
           </article>;
         })}
