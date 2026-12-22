@@ -106,7 +106,7 @@ export default function WasherOnboardingPage() {
           <h2>WashMate quality standards</h2>
           <ol style={{ lineHeight: 1.8, paddingLeft: 22 }}>
             <li><strong>Read the care label.</strong> Check fabric, temperature, bleach, and drying instructions. Flag unclear or damaged items before washing.</li>
-            <li><strong>Sort carefully.</strong> Separate whites, darks, colors, and delicate fabrics. Keep every customer's order separate from other orders.</li>
+            <li><strong>Sort carefully.</strong> Separate whites, darks, colors, and delicate fabrics. Keep every customer&apos;s order separate from other orders.</li>
             <li><strong>Protect the machine.</strong> Respect rated capacity, leave room for movement, and never overload a machine.</li>
             <li><strong>Use appropriate products and settings.</strong> Follow garment labels and detergent directions. Never mix cleaning chemicals.</li>
             <li><strong>Dry and inspect.</strong> Use suitable heat, check that items are fully dry, and set aside anything damaged or unusual for support review.</li>
@@ -135,7 +135,7 @@ export default function WasherOnboardingPage() {
           <span className="mini-label">03 · IDENTITY & EQUIPMENT</span>
           <h2>Verification documents</h2>
           <p className="dispatch-help">Uploads are stored in a private WashMate bucket. Only authorized WashMate administrators can generate short-lived review links.</p>
-          <label className="form-field"><span>DRIVER'S LICENSE *</span><input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e => void upload("license", e.target.files?.[0])} disabled={busy} /></label>
+          <label className="form-field"><span>DRIVER&apos;S LICENSE *</span><input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e => void upload("license", e.target.files?.[0])} disabled={busy} /></label>
           <p className="dispatch-help">{data.application.driver_license_uploaded_at ? "Driver's-license document received." : "Required before final approval. Upload a clear image or PDF."}</p>
           <label className="equipment-check"><input type="checkbox" checked={usesPartner} onChange={e => setUsesPartner(e.target.checked)} /><span><strong>I will use a WashMate partner laundromat</strong><small>Select this option instead of uploading a photo of your own machine. Partner access must be approved separately.</small></span></label>
           {usesPartner ? <label className="form-field"><span>PARTNER WASH HOUSE *</span><select value={partnerId} onChange={e => setPartnerId(e.target.value)}><option value="">Select an approved partner</option>{data.partnerOptions.map(partner => <option key={partner.id} value={partner.id}>{partner.business_name}</option>)}</select></label> :
