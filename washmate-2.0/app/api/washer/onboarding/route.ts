@@ -26,11 +26,15 @@ export async function GET(request: Request) {
   try {
     const result = await getApplicant(request);
     if ("response" in result) return result.response;
+    const { data: partners, error: partnersError } = await result.admin.from("laundromat_partners")
+      .select("id,business_name,address").eq("status", "approved").order("business_name", { ascending: true });
+    if (partnersError) throw partnersError;
     return NextResponse.json({
       application: result.application,
       trainingVersion: TRAINING_VERSION,
       disclosureStatus: "draft_requires_legal_review",
       screeningStatus: result.application.screening_status,
+      partnerOptions: partners ?? [],
     });
   } catch (error) {
     console.error("Washer onboarding status failed:", error);
@@ -73,6 +77,23 @@ export async function POST(request: Request) {
 
     const { error } = await result.admin.from("washer_applications").update(update).eq("id", result.application.id);
     if (error) throw error;
+
+    if (body?.usesPartnerLaundromat === true && typeof body?.partnerLaundromatId === "string") {
+      const { data: existingAccess, error: accessLookupError } = await result.admin.from("washer_laundromat_access")
+        .select("id,status").eq("provider_id", result.user.id)
+        .eq("partner_id", body.partnerLaundromatId).maybeSingle();
+      if (accessLookupError) throw accessLookupError;
+      if (!existingAccess) {
+        const { error: accessInsertError } = await result.admin.from("washer_laundromat_access").insert({
+          provider_id: result.user.id,
+          partner_id: body.partnerLaundromatId,
+          status: "requested",
+          requested_at: new Date().toISOString(),
+        });
+        if (accessInsertError) throw accessInsertError;
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       score,
