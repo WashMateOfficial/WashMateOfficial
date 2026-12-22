@@ -2,7 +2,7 @@ type AnalyticsData = Record<string, string | number | boolean>;
 
 declare global {
   interface Window {
-    dataLayer?: IArguments[] | Array<Record<string, unknown>>;
+    dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
   }
 }
@@ -21,7 +21,7 @@ export function trackEvent(name: string, data?: AnalyticsData): void {
 
     // Keep events queued for Google Tag Manager if gtag.js is blocked or slow.
     const layer = window.dataLayer ?? (window.dataLayer = []);
-    (layer as Array<Record<string, unknown>>).push({ event: name, ...(data ?? {}) });
+    layer.push({ event: name, ...(data ?? {}) });
   } catch {
     // Analytics must not interrupt ordering or payments.
   }
