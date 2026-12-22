@@ -11,7 +11,7 @@ function normalizeUsState(value: unknown): "MO" | "KS" | "" {
   return "";
 }
 
-type PickupWindow = { window_start: string; available: boolean };
+type PickupWindow = { window_start: string; window_end: string; available: boolean };
 
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
@@ -114,6 +114,7 @@ export async function POST(request: Request) {
     // Reserve the earliest available two-hour slot. If another customer takes
     // it between the availability read and reservation, try the next slot.
     let orderRows: Array<{ order_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number }> | null = null;
+    let reservedWindow: PickupWindow | null = null;
     let lastReservationError: { code?: string; message?: string } | null = null;
     for (const slot of availableWindows) {
       const { data, error } = await admin.rpc("wm_create_checkout_order_with_pickup", {
@@ -122,6 +123,7 @@ export async function POST(request: Request) {
       });
       if (!error && data?.length) {
         orderRows = data as typeof orderRows;
+        reservedWindow = slot;
         break;
       }
       lastReservationError = error ?? { message: "No order was returned." };
@@ -135,13 +137,14 @@ export async function POST(request: Request) {
     }
 
     const order = orderRows[0];
-    const assignedWindow = availableWindows.find((slot) => slot.window_start.slice(0, 5) === String(orderArgs.p_window_start ?? ""));
-    void assignedWindow;
     return NextResponse.json({
       orderId: order.order_id,
       orderNumber: order.order_number,
       amountCents: order.amount_cents,
       estimatedWeightLbs: order.estimated_weight_lbs,
+      pickupDate,
+      pickupWindowStart: reservedWindow?.window_start.slice(0, 5),
+      pickupWindowEnd: reservedWindow?.window_end.slice(0, 5),
       status: "awaiting_admin_assignment",
       awaitingAdminAssignment: true,
       paymentRequired: false,
