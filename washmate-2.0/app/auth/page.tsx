@@ -12,6 +12,7 @@ export default function AuthPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberDevice, setRememberDevice] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,6 +33,11 @@ export default function AuthPage() {
     setError("");
     setMessage("");
     try {
+      if (mode !== "forgot") {
+        document.cookie = rememberDevice
+          ? "wm_remember_device=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+          : "wm_remember_device=; Path=/; Max-Age=0; SameSite=Lax; Secure";
+      }
       const supabase = createClient();
       if (mode === "forgot") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
@@ -92,6 +98,7 @@ export default function AuthPage() {
             {mode === "signup" && <label className="form-field"><span>FULL NAME *</span><input autoComplete="name" value={name} onChange={e => setName(e.target.value)} required placeholder="Your full name" /></label>}
             <label className="form-field"><span>EMAIL ADDRESS *</span><input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@example.com" /></label>
             {mode !== "forgot" && <label className="form-field"><span>PASSWORD *</span><input type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={8} value={password} onChange={e => setPassword(e.target.value)} required placeholder="At least 8 characters" /></label>}
+            {mode !== "forgot" && <label style={{display:"flex",alignItems:"center",gap:10,marginTop:12,color:"#53675a",fontSize:13}}><input type="checkbox" checked={rememberDevice} onChange={event=>setRememberDevice(event.target.checked)} /> Remember this device for 30 days (only on this browser)</label>}
             {mode === "signin" && <button type="button" className="booking-back" onClick={() => {setMode("forgot");setError("");setMessage("");}}>Forgot password?</button>}
             {mode === "forgot" && <button type="button" className="booking-back" onClick={() => {setMode("signin");setError("");setMessage("");}}>Back to sign in</button>}
             {error && <p role="alert" style={{ color: "#a12c25", margin: "16px 0" }}>{error}</p>}
