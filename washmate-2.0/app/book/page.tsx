@@ -3,11 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
-import SquareCardCheckout from "@/components/SquareCardCheckout";
-import AddressAutocomplete from "@/components/AddressAutocomplete";
 
-type SquareCheckoutIntent = { orderId: string; orderNumber: number; paymentId: string; amountCents: number; serviceSubtotalCents: number; commissionCents: number; washerShareCents: number; commissionRateBps: number; squareApplicationId: string; squareLocationId: string; squareEnvironment: "sandbox" | "production" };
-type CheckoutBilling = { firstName: string; lastName: string; email: string; phone: string; address: string; unit?: string; city: string; state: string; zip: string };
 
 const serviceOptions = [
   { value: "wash-fold", label: "Everyday wash & fold" },
@@ -33,8 +29,7 @@ export default function BookingPage() {
   const [includesComforter, setIncludesComforter] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [checkoutIntent, setCheckoutIntent] = useState<SquareCheckoutIntent | null>(null);
-  const [checkoutBilling, setCheckoutBilling] = useState<CheckoutBilling | null>(null);
+  const [submittedOrder, setSubmittedOrder] = useState<{ orderId: string; orderNumber: number } | null>(null);
   const [checkoutError, setCheckoutError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [step, setStep] = useState(1);
@@ -124,7 +119,7 @@ export default function BookingPage() {
     const data = new FormData(form);
     setCheckoutLoading(true);
     let failureTracked = false;
-    trackAnalyticsEvent("checkout_attempted", { platform: "web", service_type: service });
+    trackAnalyticsEvent("order_request_attempted", { platform: "web", service_type: service });
     try {
       const response = await fetch("/api/checkout/create", {
         method: "POST",
@@ -149,11 +144,6 @@ export default function BookingPage() {
             state: data.get("state"),
             stateCode: String(data.get("state") ?? "").trim().toUpperCase() === "MISSOURI" ? "MO" : String(data.get("state") ?? "").trim().toUpperCase() === "KANSAS" ? "KS" : String(data.get("state") ?? "").trim().toUpperCase(),
             zip: data.get("zip"),
-            placeId: data.get("placeId"),
-            latitude: data.get("latitude"),
-            longitude: data.get("longitude"),
-            addressSource: data.get("address_source"),
-            addressSelectionStatus: data.get("address_selection_status"),
           },
           pickupNotes: data.get("pickupNotes"),
           laundryNotes: data.get("laundryNotes"),
@@ -168,7 +158,7 @@ export default function BookingPage() {
           : response.status === 400 ? "booking_validation_failed"
           : response.status === 502 ? "payment_provider_unavailable"
           : "checkout_request_failed";
-        trackAnalyticsEvent("checkout_failed", { platform: "web", service_type: service, failure_code: failureCode, http_status: response.status });
+        trackAnalyticsEvent("order_request_failed", { platform: "web", service_type: service, failure_code: failureCode, http_status: response.status });
         failureTracked = true;
       }
       if (response.status === 401) {
@@ -176,22 +166,11 @@ export default function BookingPage() {
         setCheckoutError("Sign in or create a WashMate customer account to continue. Your booking details will remain on this page.");
         return;
       }
-      if (!response.ok || !result.orderId) throw new Error(result.error || "Secure checkout could not be started.");
-      trackAnalyticsEvent("checkout_started", { service_type: service, order_number: result.orderNumber, payment_provider: "square" });
-      setCheckoutBilling({
-        firstName: String(data.get("firstName") ?? ""),
-        lastName: String(data.get("lastName") ?? ""),
-        email: String(data.get("email") ?? ""),
-        phone: String(data.get("phone") ?? ""),
-        address: String(data.get("address") ?? ""),
-        unit: String(data.get("unit") ?? ""),
-        city: String(data.get("city") ?? ""),
-        state: String(data.get("state") ?? ""),
-        zip: String(data.get("zip") ?? ""),
-      });
-      setCheckoutIntent(result as SquareCheckoutIntent);
+      if (!response.ok || !result.orderId) throw new Error(result.error || "Your order request could not be submitted.");
+      trackAnalyticsEvent("order_request_submitted", { service_type: service, order_number: result.orderNumber, fulfillment: "admin_assignment_first" });
+      setSubmittedOrder({ orderId: result.orderId, orderNumber: result.orderNumber });
     } catch (error) {
-      if (!failureTracked) trackAnalyticsEvent("checkout_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
+      if (!failureTracked) trackAnalyticsEvent("order_request_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
       setCheckoutError(error instanceof Error ? error.message : "We could not start checkout. Please try again.");
     } finally {
       setCheckoutLoading(false);
@@ -213,7 +192,7 @@ export default function BookingPage() {
       </section>
 
       <section className="booking-form-wrap wrap">
-        <form className="customer-form" style={checkoutIntent ? { display: "none" } : undefined} onSubmit={handleSubmit}>
+        <form className="customer-form" style={submittedOrder ? { display: "none" } : undefined} onSubmit={handleSubmit}>
           <section className="form-section">
             <div className="form-section-heading"><span>01</span><div><h2>Your contact details</h2><p>How can your laundry pro reach you?</p></div></div>
             <div className="form-grid">
@@ -227,11 +206,14 @@ export default function BookingPage() {
           <section className="form-section">
             <div className="form-section-heading"><span>02</span><div><h2>Pickup address</h2><p>Where should we plan to pick up your laundry?</p></div></div>
             <div className="form-grid">
-              <div className="form-field full-field"><AddressAutocomplete zipId="zip" initialZip={zipPrefill} /></div>
+              <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Street number and street name" maxLength={180} required /></label>
+              <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" maxLength={100} required /></label>
+              <label className="form-field"><span>STATE *</span><select name="state" autoComplete="address-level1" defaultValue="" required><option value="" disabled>Select state</option><option value="MO">Missouri</option><option value="KS">Kansas</option></select></label>
+              <label className="form-field"><span>ZIP CODE *</span><input name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} defaultValue={zipPrefill} placeholder="5-digit ZIP" required /></label>
               <label className="form-field"><span>APARTMENT / UNIT</span><input name="unit" autoComplete="address-line2" placeholder="Apt, suite, unit (optional)" /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
-            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Enter your complete pickup address. WashMate will check service-area availability before checkout.</p>
+            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Enter the complete address manually. WashMate will match your ZIP code to an approved washer before sending a payment link.</p>
           </section>
 
           {step === 2 && <section className="form-section">
@@ -311,11 +293,11 @@ export default function BookingPage() {
             <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery distance fee</span><strong>From ${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>The pickup and delivery fee is currently $7.99. Checkout shows the estimated total and any applicable tax before you pay. WashMate’s platform commission is deducted from the washer’s settlement; it is not an added customer fee. Post-pickup weight adjustments are not automated in this version; WashMate will contact you before requesting any additional amount.</p></div>
           </section>}
 
-          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "You’ll pay securely through Square after a washer is assigned. Your order is confirmed only after payment verification."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Preparing secure checkout…" : step === 1 ? "Continue to price estimate" : "Continue to secure checkout"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Checkout didn’t open.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try secure checkout again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. You have not been charged unless Square displayed and completed a payment.</p></div>}
+          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "Your request is submitted for administrator review. No payment is collected until a washer is assigned."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Submitting request…" : step === 1 ? "Continue to price estimate" : "Submit order request"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Checkout didn’t open.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try secure checkout again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. You have not been charged unless Square displayed and completed a payment.</p></div>}
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
 
-        {checkoutIntent && checkoutBilling && <SquareCardCheckout intent={checkoutIntent} billing={checkoutBilling} />}
+        {submittedOrder && <section className="dispatch-panel" role="status" style={{ marginTop: 20 }}><span className="mini-label">REQUEST RECEIVED</span><h2>Your order request is in the queue.</h2><p>WashMate order #{submittedOrder.orderNumber} has been saved. An administrator will match your ZIP code, service needs, and pickup window with an eligible washer.</p><p><strong>You have not been charged.</strong> After the washer is assigned, WashMate will provide a secure Square checkout link. Your order is not confirmed until payment succeeds.</p><Link className="button button-dark" href="/account">View your account</Link></section>}
 
         <aside className="booking-summary">
           <span className="mini-label">YOUR REQUEST SO FAR</span>
