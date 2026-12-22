@@ -83,14 +83,14 @@ alter table public.orders
   add column if not exists delivery_window_start timestamptz,
   add column if not exists delivery_window_end timestamptz,
   add column if not exists delivered_at timestamptz;
-do $ begin
+do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'orders_delivery_window_pair_check') then
     alter table public.orders add constraint orders_delivery_window_pair_check check (
     (delivery_window_start is null and delivery_window_end is null) or
     (delivery_window_start is not null and delivery_window_end = delivery_window_start + interval '1 hour')
     );
   end if;
-end $;
+end $$;
 
 alter table public.customer_notifications
   add column if not exists delivery_window_start timestamptz,
