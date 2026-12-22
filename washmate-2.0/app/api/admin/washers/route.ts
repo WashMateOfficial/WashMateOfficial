@@ -62,9 +62,10 @@ export async function POST(request: Request) {
 
     const admin = createAdminClient();
     const { data: application, error: lookupError } = await admin.from("washer_applications")
-      .select("id,user_id,application_status,screening_status,authorization_version,authorized_at,authorization_revoked_at,training_completed_at,quiz_score,quiz_passed_at,business_disclosure_version,business_disclosure_accepted_at,driver_license_object_path,machine_photo_object_path,uses_partner_laundromat")
+      .select("id,user_id,application_status,screening_status,authorization_version,authorized_at,authorization_revoked_at,training_completed_at,quiz_score,quiz_passed_at,business_disclosure_version,business_disclosure_accepted_at,driver_license_object_path,machine_photo_object_path,uses_partner_laundromat,partner_laundromat_id")
       .eq("id", applicationId).maybeSingle();
     if (lookupError) throw lookupError;
+    
     if (!application) return NextResponse.json({ error: "Washer application not found." }, { status: 404 });
 
     const now = new Date().toISOString();
