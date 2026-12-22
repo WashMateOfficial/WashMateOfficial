@@ -60,7 +60,7 @@ export default function WasherAdminDashboard() {
   return <section className="dispatch-content wrap" style={{ maxWidth: 1100 }}>
     <div className="dispatch-panel">
       <div className="dispatch-panel-heading"><div><span className="mini-label">WASHER ADMINISTRATION</span><h2>Application review queue</h2></div><span className="dispatch-count">{applications.length} applications</span></div>
-      <p className="dispatch-help">Review onboarding, screening evidence, training, identity documentation, and machine or partner-laundromat records. Approval is blocked until every required item is complete. Driver's-license documents are exposed only through short-lived administrator links.</p>
+      <p className="dispatch-help">Review onboarding, screening evidence, training, identity documentation, and machine or partner-laundromat records. Approval is blocked until every required item is complete. Driver&apos;s-license documents are exposed only through short-lived administrator links.</p>
       {loading ? <p className="dispatch-empty">Loading applications…</p> : applications.length === 0 ? <p className="dispatch-empty">No washer applications found.</p> : applications.map(app => <article key={app.id} style={{ borderTop: "1px solid #e5ebe5", padding: "22px 0", display: "grid", gap: 12 }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12 }}>
           <div><h3 style={{ margin: 0 }}>{app.first_name} {app.last_name}</h3><p style={{ margin: "4px 0", color: "#637168" }}>{app.city}, {app.state} {app.postal_code} · Submitted {new Date(app.created_at).toLocaleDateString()}</p><small>{app.email} · {app.phone}</small></div>
@@ -73,12 +73,12 @@ export default function WasherAdminDashboard() {
           <span>Provisional clearance: <strong>{app.provisional_clearance_until && new Date(app.provisional_clearance_until) > new Date() ? `Active until ${new Date(app.provisional_clearance_until).toLocaleDateString()}` : app.provisional_clearance_until ? "Expired" : "Not active"}</strong></span>
           <span>Screening result: <strong>{app.screening_completed_at ? "Recorded" : "Missing"}</strong></span>
           <span>Business disclosure: <strong>{app.business_disclosure_version ?? "Not accepted"}</strong></span>
-          <span>Driver's license: <strong>{app.driver_license_uploaded_at ? "Uploaded" : "Missing"}</strong></span>
+          <span>Driver&apos;s license: <strong>{app.driver_license_uploaded_at ? "Uploaded" : "Missing"}</strong></span>
           <span>Equipment: <strong>{app.uses_partner_laundromat ? "Partner laundromat" : app.machine_photo_url ? "Machine photo uploaded" : "Missing"}</strong></span>
         </div>
         {app.provisional_clearance_reason && <p className="dispatch-help"><strong>Provisional exception reason:</strong> {app.provisional_clearance_reason}<br />Approved: {app.provisional_clearance_approved_at ? new Date(app.provisional_clearance_approved_at).toLocaleString() : "—"} · Identity review: {app.provisional_identity_reviewed_at ? "Recorded" : "Missing"}</p>}{app.experience && <p className="dispatch-help">{app.experience}</p>}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-          {app.driver_license_url && <a className="button button-light" href={app.driver_license_url} target="_blank" rel="noreferrer">Review driver's license</a>}
+          {app.driver_license_url && <a className="button button-light" href={app.driver_license_url} target="_blank" rel="noreferrer">Review driver&apos;s license</a>}
           {app.machine_photo_url && <a className="button button-light" href={app.machine_photo_url} target="_blank" rel="noreferrer">Review machine photo</a>}
         </div>
         {app.application_status !== "rejected" && (app.application_status !== "approved" || app.screening_status !== "clear" || !app.authorized_at) && <>
@@ -95,7 +95,7 @@ export default function WasherAdminDashboard() {
             <div style={{ border: "1px solid #e5b96b", borderRadius: 12, padding: 14, display: "grid", gap: 10, width: "100%" }}>
               <strong>Temporary founding-washer exception</strong>
               <p className="dispatch-help">This does not mark the applicant background-checked. It is an auditable, expiring pilot clearance, limited to three active washers and 7 or 14 days. Identity document review, training, quiz, equipment evidence, and disclosure acknowledgment remain required.</p>
-              <label className="equipment-check"><input type="checkbox" checked={identityReviewed} onChange={e => setIdentityReviewed(e.target.checked)} /><span><strong>I personally reviewed this applicant's identity document.</strong><small>Do not tick this unless you actually inspected the uploaded document and matched it to the applicant.</small></span></label>
+              <label className="equipment-check"><input type="checkbox" checked={identityReviewed} onChange={e => setIdentityReviewed(e.target.checked)} /><span><strong>I personally reviewed this applicant&apos;s identity document.</strong><small>Do not tick this unless you actually inspected the uploaded document and matched it to the applicant.</small></span></label>
               <label className="form-field"><span>EXCEPTION DURATION</span><select value={provisionalDays} onChange={e => setProvisionalDays(e.target.value)}><option value="7">7 days</option><option value="14">14 days</option></select></label>
               <label className="form-field"><span>WHY IS THIS STARTUP EXCEPTION NEEDED? (20+ CHARACTERS)</span><textarea value={provisionalReason} onChange={e => setProvisionalReason(e.target.value)} rows={2} placeholder="Example: Founding washer for supervised initial pilot while formal screening setup is completed." /></label>
               <button className="button button-light" type="button" disabled={busy === app.id || !identityReviewed || provisionalReason.trim().length < 20} onClick={() => void act(app.id, "approve_provisional")}>Grant temporary provisional clearance</button>
