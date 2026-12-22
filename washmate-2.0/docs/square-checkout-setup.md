@@ -1,54 +1,96 @@
-# WashMate Square checkout setup
+# WashMate Square seller-connected checkout setup
 
-WashMate's web checkout now uses Square-hosted Payment Links. Card entry is handled by Square; WashMate does not collect or store card numbers or CVC values.
+WashMate uses a **marketplace payment flow**, not Square-hosted Payment Links and not WashMate's own merchant account for normal washer orders.
 
-## Square application permissions
+Customers book and check out on WashMate. The customer-facing checkout page uses Square Web Payments SDK to tokenize card details. After an approved washer has connected a Square seller account and is assigned to an order, WashMate's server creates the Square payment using that washer's OAuth-authorized access token and includes WashMate's application fee.
 
-The Square application access token must be authorized for the Checkout, Orders, Payments, and Refunds operations used by WashMate. The required OAuth permissions are `ORDERS_READ`, `ORDERS_WRITE`, and `PAYMENTS_READ`, `PAYMENTS_WRITE`. The Square Checkout API documents `ORDERS_READ`, `ORDERS_WRITE`, and `PAYMENTS_WRITE` for creating hosted payment links; WashMate also reads payments/orders and issues approved refunds.
+The washer is the Square seller for the transaction. Square deducts its processing fee, credits WashMate's application fee to the platform, and credits the remaining seller proceeds to the washer's Square balance under Square's settlement schedule. WashMate does not promise instant bank payouts and does not manually hold and distribute washer earnings in the normal marketplace flow.
+
+## Payment and commission rules
+
+- Default WashMate application commission: 20% of the laundry-service subtotal.
+- Washer service share: the remaining 80% of the laundry-service subtotal.
+- Calculate all allocations in integer cents and save the commission rate and amounts with the order before checkout.
+- The 20% application fee is **not** a separate customer-facing surcharge.
+- Distance/pickup/delivery fees, taxes, and tips are not part of the 20% commission base. The recorded fulfillment arrangement determines which provider receives a distance/fulfillment fee; tips are assigned to the washer.
+- Square processing fees are deducted from the seller's proceeds in the current connected-seller design. The displayed gross washer service share is therefore before Square processing fees and adjustments.
+- Refunds, disputes, chargebacks, and adjustments must be reflected in the order/payment ledger and the applicable customer/provider terms.
 
 ## Required server-only environment variables
 
-Set these on the WashMate server service (never use a `NEXT_PUBLIC_` prefix):
+Configure these on the WashMate server service. Never expose them in browser or mobile code, and never commit their values:
 
-- `SQUARE_ACCESS_TOKEN` — Square Developer application access token for the matching environment.
-- `SQUARE_LOCATION_ID` — location ID belonging to that same Square environment.
-- `SQUARE_ENVIRONMENT` — exactly `sandbox` for preview/testing or `production` for the live site.
-- `SQUARE_WEBHOOK_SIGNATURE_KEY` — signature key for the matching Square webhook subscription.
-- `SQUARE_WEBHOOK_NOTIFICATION_URL` — the exact public URL configured in Square Developer Dashboard, including `/api/square/webhook`.
-- `SQUARE_TAX_CONFIGURATION_VERIFIED=true` — production only; set this only after the applicable tax treatment has been confirmed and Square catalog tax rules are configured for custom-amount items, or a qualified tax review confirms that no tax should be collected.
+- `SQUARE_ENVIRONMENT` — exactly `sandbox` for preview/testing or `production` for the live environment.
+- `SQUARE_APPLICATION_ID` — Square application ID for the matching environment.
+- `SQUARE_APPLICATION_SECRET` — Square application secret for the matching environment.
+- `SQUARE_OAUTH_REDIRECT_URL` — exact registered OAuth callback URL, ending in `/api/square/connect/callback`.
+- `SQUARE_TOKEN_ENCRYPTION_KEY` — base64-encoded 32-byte key used for AES-256-GCM encryption of seller OAuth tokens at rest.
+- `SQUARE_WEBHOOK_SIGNATURE_KEY` — signature key for the webhook subscription in the matching environment.
+- `SQUARE_WEBHOOK_NOTIFICATION_URL` — exact public webhook URL registered in Square, ending in `/api/square/webhook`.
+- `NEXT_PUBLIC_SITE_URL` — canonical WashMate site origin used to construct customer checkout links.
 
-Do not copy production credentials into preview. Square sandbox location IDs and access tokens are different from production. The connected WashMate production location ID is not a sandbox location ID.
+Production-only release gates:
 
-## Preview setup
+- `SQUARE_LIVE_CHECKOUT_ENABLED=true` is required before the production service can create or accept live checkout.
+- `SQUARE_TAX_CONFIGURATION_VERIFIED=true` is also required by both the admin checkout-link route and the payment route. Keep it unset until the Missouri/Kansas tax treatment for WashMate's actual seller/agency arrangement has been reviewed and the checkout tax calculation/configuration has been implemented and verified. A Square catalog tax object by itself is not proof that the app calculates the correct tax for each order.
 
-1. In Square Developer Dashboard, create or open the WashMate application and switch to Sandbox.
-2. Copy the Sandbox Access Token into Render as `SQUARE_ACCESS_TOKEN`.
-3. Use a Sandbox location ID as `SQUARE_LOCATION_ID`.
-4. Set `SQUARE_ENVIRONMENT=sandbox`.
-5. Create a Sandbox webhook subscription with the notification URL:
+The preview host must use Sandbox credentials and `SQUARE_ENVIRONMENT=sandbox`. Never copy production credentials into preview.
+
+## Seller OAuth permissions
+
+The washer authorization flow requests:
+
+- `MERCHANT_PROFILE_READ`
+- `PAYMENTS_READ`
+- `PAYMENTS_WRITE`
+- `PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS`
+
+The additional-recipient permission is required for the application-fee payment flow. WashMate validates the returned OAuth token identity and required scopes, checks for an active US/USD Square location, encrypts access and refresh tokens before storage, refreshes tokens server-side, and pauses seller eligibility when reauthorization is required.
+
+## Customer-to-washer payment sequence
+
+1. A customer submits a booking request on WashMate. The request reserves an available pickup window; it does not charge the customer.
+2. An administrator assigns an approved washer who has completed required onboarding and has an active Square seller connection.
+3. WashMate creates a short-lived, single-use internal checkout session and sends the customer to WashMate's `/checkout/square` page. This is a WashMate checkout URL, not a Square Payment Link.
+4. Square Web Payments SDK tokenizes the card details in the browser. WashMate does not receive or store raw card numbers or CVVs.
+5. WashMate's server verifies the order, customer, assigned washer, payment record, saved amount, and commission. It calls Square's Payments API using the assigned washer's OAuth token, a stable idempotency key, and `app_fee_money`.
+6. A successful payment confirms the order and pickup reservation. If the result is still processing, the customer is directed to check order status rather than submit a duplicate charge.
+7. Signed Square webhooks are verified against the exact notification URL and raw request body. Payment/refund events are recorded idempotently and used to reconcile payment state and receipts.
+8. Approved refunds are submitted through the assigned seller's Square account and reconciled through Square refund events.
+
+If no eligible, approved, connected washer can be assigned, WashMate must fail closed: do not create a payable checkout session and do not collect payment.
+
+## Sandbox setup and acceptance testing
+
+1. Open the WashMate Square Developer application and select Sandbox.
+2. Configure the Sandbox application ID and secret in the preview service.
+3. Register the exact OAuth callback URL:
+   `https://washmate-2-0-preview-tpt9.onrender.com/api/square/connect/callback`
+4. Register the exact webhook URL:
    `https://washmate-2-0-preview-tpt9.onrender.com/api/square/webhook`
-6. Subscribe to `payment.updated` and `refund.updated`; copy that subscription's signature key into `SQUARE_WEBHOOK_SIGNATURE_KEY`.
-7. Set `SQUARE_WEBHOOK_NOTIFICATION_URL` to that exact URL.
-8. Save the Render variables and deploy the preview service.
+5. Subscribe to the payment, refund, dispute, and OAuth authorization-revoked events used by the application. Store the Sandbox webhook signature key in the preview service.
+6. Configure a base64-encoded 32-byte token-encryption key and set `SQUARE_ENVIRONMENT=sandbox`.
+7. Create or use a Square Sandbox seller account, complete the washer OAuth connection, and verify that its active US/USD location is saved.
+8. Complete washer approval/onboarding, set the washer online with an active service area, and assign a test order.
+9. Run the full Sandbox flow: customer card tokenization, payment with application fee, seller proceeds, signed webhook, order confirmation, receipts, refund, and refund webhook reconciliation.
 
-The preview host rejects production-mode Square configuration.
+A build or successful OAuth redirect alone is not proof of payment readiness. Do not use a real customer card or enable live checkout as part of Sandbox testing.
 
-## Production setup
+## Production release gates
 
-Before enabling live checkout, create a separate Production webhook subscription and set the production access token, production location ID, production signature key, `SQUARE_ENVIRONMENT=production`, and the exact production notification URL. Do not enable production until sandbox checkout, webhook reconciliation, order creation, receipts, and refund tests pass.
+Do not enable live payments until all of the following are complete:
 
-## Tax and checkout configuration
+- Square confirms the applicable seller-connected marketplace terms and responsibility allocation for WashMate's integration.
+- Missouri and Kansas tax treatment is reviewed for the actual service and contractual structure.
+- Any applicable taxes/surcharges are calculated and included correctly in checkout, or a documented tax determination confirms they do not apply.
+- Sandbox end-to-end payment, webhook, receipt, refund, and reconciliation tests pass.
+- Washer onboarding, approval, seller OAuth, and service-area eligibility are verified.
+- A separate production database and production service are configured and reviewed.
+- Production Square credentials, OAuth callback, webhook subscription, and tax controls are independently verified.
 
-The checkout request asks Square to auto-apply taxes to the Square Order. Square's automatic tax feature uses catalog-defined tax rules; ad hoc line items require the tax to apply to custom amounts. The connected WashMate production catalog currently returned no TAX objects, so tax treatment is not yet configured/verified there. Do not set `SQUARE_TAX_CONFIGURATION_VERIFIED=true` or enable live checkout until the correct tax rules (or a documented tax-exempt treatment) have been confirmed. The preview and production locations have separate catalogs and tax settings.
+## Security reminders
 
-## Webhook behavior
-
-- Square's signature is verified against the exact configured notification URL and raw request body.
-- Only a Square payment with status `COMPLETED`, matching the Square order's WashMate payment reference, and a matching paid amount can mark an order as placed.
-- Payment and refund webhook events are recorded idempotently.
-- Customer and internal receipts are created only after a verified completed payment.
-- Refund requests remain human-reviewed. A separate admin action submits an approved refund to Square.
-
-## Important
-
-Never paste access tokens or webhook signature keys into chat, source code, screenshots, or public GitHub files. Add them only as encrypted server environment variables in Render. This setup document intentionally contains no credentials.
+- Never expose Square access/refresh tokens, application secrets, webhook signing keys, or the Supabase service-role key to browser/mobile clients, logs, analytics, or source control.
+- Never store card numbers or CVVs.
+- Do not use WashMate's platform OAuth token as a substitute for the assigned washer's seller token when charging a washer-connected order.
+- Preserve historical payment records and legacy Stripe identifiers for audit/refund history; do not delete them as part of this Square implementation.
