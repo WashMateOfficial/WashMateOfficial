@@ -13,6 +13,8 @@ const serviceOptions = [
   { value: "special", label: "Special care / delicate items" },
 ];
 
+type SavedAddress = { id:string; label:string|null; recipient_name:string; phone:string|null; address_line1:string; address_line2:string|null; city:string; state:string; postal_code:string; is_default:boolean };
+
 const BAG_ESTIMATES = [
   { value: "light", label: "Lightly filled", range: "10–12 lb", pounds: 11, detail: "Loose everyday clothes" },
   { value: "typical", label: "Typical full bag", range: "12–15 lb", pounds: 13.5, detail: "A normal mixed clothing load" },
@@ -43,7 +45,7 @@ export default function BookingPage() {
   const formRef = useRef<HTMLFormElement>(null);
   const restoringDraft = useRef(false);
   const pendingDraftWindow = useRef("");
-  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
 
 
   useEffect(() => {
@@ -65,12 +67,12 @@ export default function BookingPage() {
         const field = formRef.current.elements.namedItem(name) as HTMLInputElement | null;
         if (field && !field.value) field.value = value;
       }
-      const defaultAddress = (data.addresses ?? []).find((item:any) => item.is_default) ?? (data.addresses ?? [])[0];
+      const defaultAddress = (data.addresses ?? []).find((item:SavedAddress) => item.is_default) ?? (data.addresses ?? [])[0];
       if (defaultAddress) applySavedAddress(defaultAddress);
     }).catch(() => undefined);
   }, []);
 
-  function applySavedAddress(address: any) {
+  function applySavedAddress(address: SavedAddress) {
     const form = formRef.current;
     if (!form) return;
     const values: Record<string,string> = {
@@ -122,7 +124,7 @@ export default function BookingPage() {
           setPickupWindows(data.windows ?? []);
           const pending = pendingDraftWindow.current;
           if (pending) {
-            if ((data.windows ?? []).some((slot: any) => slot.start.slice(0, 5) === pending && slot.available)) setPickupWindow(pending);
+            if ((data.windows ?? []).some((slot: {start:string;available:boolean}) => slot.start.slice(0, 5) === pending && slot.available)) setPickupWindow(pending);
             pendingDraftWindow.current = "";
           } else if (pickupWindow && !(data.windows ?? []).some((slot: any) => slot.start.slice(0, 5) === pickupWindow && slot.available)) {
             setPickupWindow("");
@@ -237,7 +239,7 @@ export default function BookingPage() {
       trackAnalyticsEvent("order_request_submitted", { service_type: service, order_number: result.orderNumber, fulfillment: "admin_assignment_first" });
       const contactName = [data.get("firstName"), data.get("lastName")].map(value=>String(value??"").trim()).filter(Boolean).join(" ");
       fetch("/api/customer/profile", { method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({full_name:contactName,phone:data.get("phone")}) }).catch(()=>undefined);
-      const duplicateAddress = savedAddresses.some((address:any) => String(address.address_line1).toLowerCase()===String(data.get("address")).trim().toLowerCase() && String(address.postal_code)===String(data.get("zip")).trim());
+      const duplicateAddress = savedAddresses.some((address:SavedAddress) => String(address.address_line1).toLowerCase()===String(data.get("address")).trim().toLowerCase() && String(address.postal_code)===String(data.get("zip")).trim());
       if (!duplicateAddress) fetch("/api/customer/addresses", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({label:"Home",recipient_name:contactName,phone:data.get("phone"),address_line1:data.get("address"),address_line2:data.get("unit"),city:data.get("city"),state:String(data.get("state")).toUpperCase(),postal_code:data.get("zip"),is_default:savedAddresses.length===0}) }).catch(()=>undefined);
       setSubmittedOrder({ orderId: result.orderId, orderNumber: result.orderNumber });
     } catch (error) {
