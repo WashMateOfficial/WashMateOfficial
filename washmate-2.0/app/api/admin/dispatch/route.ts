@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
 
@@ -28,11 +29,9 @@ export async function GET(request: Request) {
     const auth = await authorize(request);
     if ("response" in auth) return auth.response;
     const db = createAdminClient();
-
     const { data: orders, error: ordersError } = await db.from("orders")
       .select("id,order_number,status,customer_id,provider_id,pickup_address,pickup_window_start,pickup_window_end,service_type,load_category,estimated_weight_lbs,estimated_bag_count,total_cents,currency,created_at,booking_details")
-      .in("status", ["placed", "pending_payment"])
-      .is("provider_id", null)
+      .or("status.eq.pending_payment,and(status.eq.placed,provider_id.is.null)")
       .order("created_at", { ascending: true });
     if (ordersError) throw ordersError;
 
@@ -77,9 +76,7 @@ export async function GET(request: Request) {
 
     const paymentByOrder = new Map<string, { status: string; payment_provider: string | null; amount_cents: number }>();
     for (const payment of paymentRows ?? []) {
-      if (!paymentByOrder.has(payment.order_id) || payment.status === "succeeded") {
-        paymentByOrder.set(payment.order_id, payment);
-      }
+      if (!paymentByOrder.has(payment.order_id) || payment.status === "succeeded") paymentByOrder.set(payment.order_id, payment);
     }
     const customerById = new Map((customerRows ?? []).map(row => [row.id, row.full_name]));
     const resultOrders = (orders ?? []).map(order => {
@@ -106,45 +103,44 @@ export async function POST(request: Request) {
     const orderId = typeof body?.orderId === "string" ? body.orderId : "";
     const providerId = typeof body?.providerId === "string" ? body.providerId : "";
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    if (!uuid.test(orderId) || !uuid.test(providerId)) {
-      return NextResponse.json({ error: "Select a valid order and washer." }, { status: 400 });
-    }
+    if (!uuid.test(orderId) || !uuid.test(providerId)) return NextResponse.json({ error: "Select a valid order and washer." }, { status: 400 });
 
     const db = createAdminClient();
-    const [{ data: order, error: orderError }, { data: paidPayment, error: paymentError },
-      { data: application, error: applicationError }, { data: provider, error: providerError }] = await Promise.all([
-      db.from("orders").select("id,order_number,status,provider_id,pickup_address,minimum_washer_capacity_lbs,requires_bedding_support,requires_comforter_support,booking_details").eq("id", orderId).maybeSingle(),
-      db.from("payments").select("id").eq("order_id", orderId).eq("status", "succeeded").limit(1).maybeSingle(),
+    const [{ data: order, error: orderError }, { data: payment, error: paymentError },
+      { data: application, error: applicationError }, { data: provider, error: providerError },
+      { data: seller, error: sellerError }] = await Promise.all([
+      db.from("orders").select("id,order_number,customer_id,status,provider_id,pickup_address,minimum_washer_capacity_lbs,requires_bedding_support,requires_comforter_support,booking_details").eq("id", orderId).maybeSingle(),
+      db.from("payments").select("id,status,provider_id,payment_provider").eq("order_id", orderId).maybeSingle(),
       db.from("provider_applications").select("id").eq("user_id", providerId).eq("status", "approved").limit(1).maybeSingle(),
       db.from("profiles").select("id").eq("id", providerId).eq("role", "provider").maybeSingle(),
+      db.from("square_seller_connections").select("location_id,connection_status").eq("provider_id", providerId).maybeSingle(),
     ]);
-    if (orderError || paymentError || applicationError || providerError) throw orderError || paymentError || applicationError || providerError;
-    if (!order || order.status !== "placed" || order.provider_id) {
-      return NextResponse.json({ error: "This order is no longer available for assignment." }, { status: 409 });
+    if (orderError || paymentError || applicationError || providerError || sellerError) throw orderError || paymentError || applicationError || providerError || sellerError;
+    if (!order || order.status !== "pending_payment" || order.provider_id) {
+      return NextResponse.json({ error: "This order is no longer awaiting washer assignment." }, { status: 409 });
     }
-    if ((order.booking_details as Record<string, unknown> | null)?.fulfillment_mode === "owner_operated") {
-      return NextResponse.json({ error: "This order is reserved for WashMate owner-operated fulfillment." }, { status: 409 });
+    if (!payment || payment.status !== "pending" || payment.provider_id || payment.payment_provider !== "square") {
+      return NextResponse.json({ error: "The unpaid Square payment record could not be verified." }, { status: 409 });
     }
-    if (!paidPayment) return NextResponse.json({ error: "Only successfully paid orders can be dispatched." }, { status: 409 });
     if (!application || !provider) return NextResponse.json({ error: "The selected washer is not an approved provider." }, { status: 400 });
+    if (!seller || seller.connection_status !== "active" || !seller.location_id) {
+      return NextResponse.json({ error: "The selected washer must connect an active Square account before assignment." }, { status: 409 });
+    }
 
     const { data: services, error: servicesError } = await db.from("provider_services")
       .select("id").eq("provider_id", providerId).eq("active", true);
     if (servicesError) throw servicesError;
     const serviceIds = (services ?? []).map(row => row.id);
     const zip = pickupZip(order.pickup_address);
-    if (!serviceIds.length || !zip) {
-      return NextResponse.json({ error: "The order or washer is missing an active service or valid pickup ZIP." }, { status: 409 });
-    }
+    if (!serviceIds.length || !zip) return NextResponse.json({ error: "The order or washer is missing an active service or valid pickup ZIP." }, { status: 409 });
     const { data: coverage, error: coverageError } = await db.from("service_zips")
       .select("id").in("provider_service_id", serviceIds).eq("postal_code", zip).limit(1).maybeSingle();
     if (coverageError) throw coverageError;
-    if (!coverage) return NextResponse.json({ error: "This washer does not have approved service coverage for the pickup ZIP." }, { status: 400 });
+    if (!coverage) return NextResponse.json({ error: "This washer does not have service coverage for the pickup ZIP." }, { status: 400 });
 
     if (order.minimum_washer_capacity_lbs || order.requires_bedding_support || order.requires_comforter_support) {
       const { data: equipment, error: equipmentError } = await db.from("washer_equipment")
-        .select("id,capacity_lbs,supports_bedding,supports_comforters")
-        .eq("provider_id", providerId).eq("active", true);
+        .select("id,capacity_lbs,supports_bedding,supports_comforters").eq("provider_id", providerId).eq("active", true);
       if (equipmentError) throw equipmentError;
       const suitable = (equipment ?? []).some(item =>
         (!order.minimum_washer_capacity_lbs || Number(item.capacity_lbs) >= Number(order.minimum_washer_capacity_lbs)) &&
@@ -154,25 +150,62 @@ export async function POST(request: Request) {
       if (!suitable) return NextResponse.json({ error: "This washer does not have the required active equipment capacity or bulky-item support." }, { status: 400 });
     }
 
+    const assignedAt = new Date().toISOString();
     const { data: updated, error: updateError } = await db.from("orders")
-      .update({ provider_id: providerId, updated_at: new Date().toISOString() })
-      .eq("id", orderId).eq("status", "placed").is("provider_id", null)
+      .update({ provider_id: providerId, provider_assigned_at: assignedAt, updated_at: assignedAt })
+      .eq("id", orderId).eq("status", "pending_payment").is("provider_id", null)
       .select("id,order_number").maybeSingle();
     if (updateError) throw updateError;
     if (!updated) return NextResponse.json({ error: "This order was changed by another admin. Refresh and try again." }, { status: 409 });
+
+    const { data: paymentUpdated, error: paymentUpdateError } = await db.from("payments")
+      .update({ provider_id: providerId, updated_at: assignedAt })
+      .eq("id", payment.id).eq("status", "pending").is("provider_id", null)
+      .select("id").maybeSingle();
+    if (paymentUpdateError || !paymentUpdated) {
+      await db.from("orders").update({ provider_id: null, provider_assigned_at: null, updated_at: new Date().toISOString() }).eq("id", orderId).eq("provider_id", providerId);
+      if (paymentUpdateError) throw paymentUpdateError;
+      return NextResponse.json({ error: "Payment assignment could not be saved. Please refresh and try again." }, { status: 409 });
+    }
+
+    const checkoutToken = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
+    const { error: tokenError } = await db.from("square_checkout_sessions").insert({
+      token_hash: tokenHash,
+      order_id: orderId,
+      customer_id: order.customer_id,
+      expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    });
+    if (tokenError) {
+      await Promise.all([
+        db.from("payments").update({ provider_id: null, updated_at: new Date().toISOString() }).eq("id", payment.id).eq("provider_id", providerId),
+        db.from("orders").update({ provider_id: null, provider_assigned_at: null, updated_at: new Date().toISOString() }).eq("id", orderId).eq("provider_id", providerId),
+      ]);
+      throw tokenError;
+    }
+
+    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+    const checkoutUrl = new URL("/checkout/square", baseUrl);
+    checkoutUrl.searchParams.set("token", checkoutToken);
 
     const { error: eventError } = await db.from("order_events").insert({
       order_id: orderId,
       actor_id: auth.user.id,
       event_type: "admin_provider_assigned",
-      from_status: "placed",
-      to_status: "placed",
-      message: "Administrator assigned this paid order to an approved washer.",
-      metadata: { provider_id: providerId },
+      from_status: "pending_payment",
+      to_status: "pending_payment",
+      message: "Administrator assigned an approved, Square-connected washer before customer payment.",
+      metadata: { provider_id: providerId, checkout_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString() },
     });
     if (eventError) console.error("WashMate dispatch audit event could not be recorded:", eventError.message);
 
-    return NextResponse.json({ ok: true, orderNumber: updated.order_number, auditRecorded: !eventError });
+    return NextResponse.json({
+      ok: true,
+      orderNumber: updated.order_number,
+      checkoutUrl: checkoutUrl.toString(),
+      checkoutExpiresInMinutes: 30,
+      auditRecorded: !eventError,
+    });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Assignment failed." }, { status: 500 });
   }
