@@ -139,9 +139,7 @@ export async function POST(request: Request) {
         !application.machine_photo_object_path && !application.uses_partner_laundromat ? "machine photo or approved partner laundromat selection" : null,
       ].filter(Boolean);
       if (application.uses_partner_laundromat) {
-        // The migration adds this column before the API is deployed; keep the
-        // server-side query typed explicitly while generated Supabase types catch up.
-        const partnerLaundromatId = (application as unknown as { partner_laundromat_id: string | null }).partner_laundromat_id;
+        const partnerLaundromatId = application.partner_laundromat_id;
         if (!partnerLaundromatId) missing.push("selected partner laundromat");
         else {
           const { data: access, error: accessError } = await admin.from("washer_laundromat_access")
