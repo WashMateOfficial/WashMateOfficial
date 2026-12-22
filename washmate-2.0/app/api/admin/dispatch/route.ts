@@ -79,7 +79,7 @@ export async function GET(request: Request) {
     if (squareRowsError) throw squareRowsError;
     const squareConnectedIds = [...new Set((squareRows ?? []).map(row => row.provider_id))];
 
-    let providers: Array<{ id: string; name: string; services: string[]; zipCodes: string[] }> = [];
+    let providers: Array<{ id: string; name: string; services: string[]; zipCodes: string[]; clearance: string }> = [];
     if (squareConnectedIds.length) {
       const [{ data: profiles, error: profilesError }, { data: services, error: servicesError }] = await Promise.all([
         db.from("profiles").select("id,full_name").in("id", squareConnectedIds).eq("role", "provider"),
@@ -100,6 +100,7 @@ export async function GET(request: Request) {
           name: profile.full_name || "Approved washer",
           services: providerServices.map(row => row.display_name || row.service_id),
           zipCodes: [...new Set((zipRows ?? []).filter(row => providerServiceIds.includes(row.provider_service_id)).map(row => row.postal_code))],
+          clearance: (washerApps ?? []).find(row => row.user_id === profile.id)?.screening_status === "clear" ? "Standard clearance" : "Provisional pilot approval",
         };
       }).filter(provider => provider.services.length > 0);
     }
