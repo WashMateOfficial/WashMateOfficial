@@ -41,6 +41,7 @@ export default function BookingPage() {
   const [windowsError, setWindowsError] = useState("");
   const [zipPrefill, setZipPrefill] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const restoringDraft = useRef(false);
   const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
 
 
@@ -51,6 +52,7 @@ export default function BookingPage() {
     }).then(data => {
       if (!data || !formRef.current) return;
       setSavedAddresses(data.addresses ?? []);
+      if (restoringDraft.current) return;
       const profileName = String(data.profile?.full_name ?? "").trim().split(" ");
       const values: Record<string,string> = {
         firstName: profileName[0] ?? "",
@@ -89,6 +91,7 @@ export default function BookingPage() {
     trackAnalyticsEvent("booking_started", { platform: "web" });
     const draft = sessionStorage.getItem("washmate_booking_draft");
     if (draft) {
+      restoringDraft.current = true;
       try {
         const saved = JSON.parse(draft);
         setService(saved.service ?? "wash-fold"); setBagCount(saved.bagCount ?? "1"); setBagFill(saved.bagFill ?? "typical");
