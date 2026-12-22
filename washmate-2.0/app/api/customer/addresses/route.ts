@@ -52,7 +52,7 @@ export async function PATCH(request: Request) {
     if (body[key] !== undefined) updates[key] = String(body[key] ?? "").trim().slice(0, limits[key]) || null;
   }
   if (updates.state !== undefined && !["MO","KS"].includes(String(updates.state))) return NextResponse.json({ error: "State must be Missouri or Kansas." }, { status: 400 });
-  if (updates.postal_code !== undefined && !/^\\d{5}$/.test(String(updates.postal_code))) return NextResponse.json({ error: "ZIP code must contain five digits." }, { status: 400 });
+  if (updates.postal_code !== undefined && !/^\d{5}$/.test(String(updates.postal_code))) return NextResponse.json({ error: "ZIP code must contain five digits." }, { status: 400 });
   const { error: updateError } = await supabase.from("customer_addresses").update(updates).eq("id", id).eq("customer_id", user.id);
   if (updateError) return NextResponse.json({ error: "We couldn't update that address." }, { status: 500 });
   return NextResponse.json({ ok: true });
