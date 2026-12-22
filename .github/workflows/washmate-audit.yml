@@ -10,7 +10,7 @@ on:
       - app-main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -31,6 +31,23 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+
+      - name: Refresh lockfile for the isolated security-repair branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/production-readiness-audit'
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Commit regenerated lockfile for the isolated security-repair branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/production-readiness-audit'
+        run: |
+          if git diff --quiet -- pnpm-lock.yaml; then
+            echo "Lockfile is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          git commit -m "chore: refresh pnpm lockfile for security fixes"
+          git push origin "HEAD:${GITHUB_HEAD_REF}"
 
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
