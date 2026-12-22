@@ -40,6 +40,8 @@ export async function PATCH(request: Request) {
   const body = await request.json().catch(() => ({}));
   const id = String(body.id ?? "");
   if (!id) return NextResponse.json({ error: "Choose an address." }, { status: 400 });
+  const { data: ownedAddress, error: ownershipError } = await supabase.from("customer_addresses").select("id").eq("id", id).eq("customer_id", user.id).maybeSingle();
+  if (ownershipError || !ownedAddress) return NextResponse.json({ error: "That saved address was not found in your account." }, { status: 404 });
   if (body.is_default === true) {
     const { error: clearError } = await supabase.from("customer_addresses").update({ is_default: false }).eq("customer_id", user.id);
     if (clearError) return NextResponse.json({ error: "We couldn't update your default address." }, { status: 500 });
