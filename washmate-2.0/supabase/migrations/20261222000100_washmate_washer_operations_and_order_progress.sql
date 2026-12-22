@@ -83,14 +83,14 @@ alter table public.orders
   add column if not exists delivery_window_start timestamptz,
   add column if not exists delivery_window_end timestamptz,
   add column if not exists delivered_at timestamptz;
-do $ begin
+do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'orders_delivery_window_pair_check') then
     alter table public.orders add constraint orders_delivery_window_pair_check check (
     (delivery_window_start is null and delivery_window_end is null) or
     (delivery_window_start is not null and delivery_window_end = delivery_window_start + interval '1 hour')
     );
   end if;
-end $;
+end $$;
 
 alter table public.customer_notifications
   add column if not exists delivery_window_start timestamptz,
@@ -124,12 +124,12 @@ select
   coalesce(nullif(trim(substr(trim(pa.contact_name), length(split_part(trim(pa.contact_name), ' ', 1)) + 1)), ''), 'Pending'),
   coalesce(nullif(trim(pa.contact_email), ''), 'unknown+' || pa.user_id::text || '@invalid.local'),
   coalesce(nullif(trim(pa.contact_phone), ''), 'Not provided'),
-  coalesce(nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,city}'), ''), 'Not provided'),
-  coalesce(nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,state}'), ''), 'MO'),
-  coalesce(nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,zip}'), ''), '00000'),
-  coalesce(nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end ->> 'availability'), ''), 'Flexible / varies'),
-  coalesce((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end -> 'equipment'), '{}'::jsonb),
-  nullif((case when pa.description ~ '^\\s*\\{' then pa.description::jsonb else '{}'::jsonb end ->> 'experience'), ''),
+  coalesce(nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,city}'), ''), 'Not provided'),
+  coalesce(nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,state}'), ''), 'MO'),
+  coalesce(nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end #>> '{service_area,zip}'), ''), '00000'),
+  coalesce(nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end ->> 'availability'), ''), 'Flexible / varies'),
+  coalesce((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end -> 'equipment'), '{}'::jsonb),
+  nullif((case when pa.description ~ '^[[:space:]]*[{]' then pa.description::jsonb else '{}'::jsonb end ->> 'experience'), ''),
   case when pa.status = 'rejected' then 'rejected' else 'submitted' end,
   'authorization_required'
 from public.provider_applications pa

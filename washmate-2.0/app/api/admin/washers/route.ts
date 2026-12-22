@@ -139,11 +139,14 @@ export async function POST(request: Request) {
         !application.machine_photo_object_path && !application.uses_partner_laundromat ? "machine photo or approved partner laundromat selection" : null,
       ].filter(Boolean);
       if (application.uses_partner_laundromat) {
-        if (!application.partner_laundromat_id) missing.push("selected partner laundromat");
+        // The migration adds this column before the API is deployed; keep the
+        // server-side query typed explicitly while generated Supabase types catch up.
+        const partnerLaundromatId = (application as unknown as { partner_laundromat_id: string | null }).partner_laundromat_id;
+        if (!partnerLaundromatId) missing.push("selected partner laundromat");
         else {
           const { data: access, error: accessError } = await admin.from("washer_laundromat_access")
             .select("id").eq("provider_id", application.user_id)
-            .eq("partner_id", application.partner_laundromat_id).eq("status", "approved").maybeSingle();
+            .eq("partner_id", partnerLaundromatId).eq("status", "approved").maybeSingle();
           if (accessError) throw accessError;
           if (!access) missing.push("approved access from the selected partner laundromat");
         }
