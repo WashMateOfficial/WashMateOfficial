@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { captureServerAnalyticsEvent } from "@/lib/server-analytics";
-import { getSquarePlatformAccessToken, squareApiBase } from "@/lib/payments/square";
+import { getSquareSellerAccessToken, squareApiBase } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 
@@ -12,10 +12,11 @@ type SquareOrder = { id: string; location_id?: string; reference_id?: string; to
 type SquareRefund = { id: string; status?: string; amount_money?: SquareMoney };
 type SquareWebhookEvent = {
   event_id?: string;
+  merchant_id?: string;
   type?: string;
   data?: { object?: { payment?: { id?: string }; refund?: SquareRefund } };
 };
-type LocalPaymentRecord = { id: string; order_id: string; customer_id: string; amount_cents: number; status: string; square_location_id: string | null };
+type LocalPaymentRecord = { id: string; order_id: string; customer_id: string; provider_id: string; amount_cents: number; status: string; square_location_id: string | null };
 type LocalOrderReceipt = {
   order_number: number;
   subtotal_cents: number;
@@ -34,8 +35,8 @@ function safeEqual(a: string, b: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-async function squareGet<T>(path: string): Promise<T> {
-  const seller = await getSquarePlatformAccessToken();
+async function squareGet<T>(path: string, providerId: string): Promise<T> {
+  const seller = await getSquareSellerAccessToken(providerId);
   const response = await fetch(`${squareApiBase()}${path}`, {
     headers: { Authorization: `Bearer ${seller.accessToken}`, "Square-Version": "2026-11-18" },
     cache: "no-store",
@@ -258,22 +259,30 @@ export async function POST(request: Request) {
     if (eventType === "payment.updated" || eventType === "payment.created") {
       const paymentId = event.data?.object?.payment?.id;
       if (paymentId) {
-        const squareData = await squareGet<{ payment?: SquarePayment }>(`/v2/payments/${encodeURIComponent(paymentId)}`);
+        const merchantId = event.merchant_id?.trim();
+        if (!merchantId) throw new Error("Square webhook is missing the seller merchant ID.");
+        const { data: sellerConnection, error: sellerLookupError } = await admin.from("square_seller_connections")
+          .select("provider_id").eq("merchant_id", merchantId).eq("connection_status", "active").maybeSingle();
+        if (sellerLookupError) throw sellerLookupError;
+        if (!sellerConnection?.provider_id) throw new Error("Square webhook merchant is not linked to an active WashMate washer.");
+        const providerId = sellerConnection.provider_id as string;
+        const squareData = await squareGet<{ payment?: SquarePayment }>(`/v2/payments/${encodeURIComponent(paymentId)}`, providerId);
         const squarePayment = squareData.payment;
         if (squarePayment?.status === "COMPLETED") {
           const { data: payment, error: paymentError } = await admin.from("payments")
-            .select("id,order_id,customer_id,amount_cents,status,square_location_id")
+            .select("id,order_id,customer_id,provider_id,amount_cents,status,square_location_id")
             .eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").maybeSingle();
           if (paymentError) throw paymentError;
           const localPayment = payment as LocalPaymentRecord | null;
           if (localPayment) {
+            if (localPayment.provider_id !== providerId) throw new Error("Square payment belongs to a different WashMate washer.");
             const expectedLocationId = localPayment.square_location_id;
             if (!expectedLocationId || squarePayment.location_id !== expectedLocationId) {
               throw new Error("Square payment did not match the WashMate merchant location.");
             }
             let squareOrder: SquareOrder;
             if (squarePayment.order_id) {
-              const orderData = await squareGet<{ order?: SquareOrder }>(`/v2/orders/${encodeURIComponent(squarePayment.order_id)}`);
+              const orderData = await squareGet<{ order?: SquareOrder }>(`/v2/orders/${encodeURIComponent(squarePayment.order_id)}`, providerId);
               if (!orderData.order || orderData.order.location_id !== expectedLocationId || orderData.order.reference_id !== localPayment.id) {
                 throw new Error("Square order did not match the WashMate payment reference or configured location.");
               }
@@ -324,8 +333,9 @@ export async function POST(request: Request) {
         } else if (squarePayment && (squarePayment.status === "FAILED" || squarePayment.status === "CANCELED")) {
           const nextStatus = squarePayment.status === "CANCELED" ? "cancelled" : "failed";
           const { data: failedPayment, error: failedLookupError } = await admin.from("payments")
-            .select("order_id").eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").maybeSingle();
+            .select("order_id,provider_id").eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").maybeSingle();
           if (failedLookupError) throw failedLookupError;
+          if (failedPayment && failedPayment.provider_id !== providerId) throw new Error("Failed Square payment belongs to a different WashMate washer.");
           const { error } = await admin.from("payments").update({ status: nextStatus, updated_at: new Date().toISOString() })
             .eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").eq("status", "pending");
           if (error) throw error;
