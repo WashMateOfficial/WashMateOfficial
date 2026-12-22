@@ -204,6 +204,7 @@ export default function AddressAutocomplete({
         </ul>
       )}
       {message && <p className="wm-address-status" id="wm-address-status" role="status">{message}</p>}
+      {selected && <p className="wm-address-selected-summary">Selected location: {city}, {state} {zip}</p>}
       {!message && !suggestions.length && <span id="wm-address-status" className="wm-address-status-sr">Address suggestions are provided by Google.</span>}
       <input type="hidden" name={cityName} value={city} />
       <input type="hidden" name={stateName} value={state} />
