@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getPublicAppUrl } from "./domains";
+import { deploymentDomains, getPublicAppUrl } from "./domains";
 
 describe("getPublicAppUrl", () => {
   it("prefers the explicitly configured WashMate URL", () => {
@@ -8,6 +8,20 @@ describe("getPublicAppUrl", () => {
       VERCEL_URL: "washmate-preview.vercel.app",
       NODE_ENV: "production",
     } as NodeJS.ProcessEnv)).toBe("https://washloop.net");
+  });
+
+  it("uses Render's public URL when no custom URL is set", () => {
+    expect(getPublicAppUrl({
+      RENDER_EXTERNAL_URL: "https://washmate-api.onrender.com",
+      NODE_ENV: "production",
+    } as NodeJS.ProcessEnv)).toBe("https://washmate-api.onrender.com");
+  });
+
+  it("uses Render's external hostname when only the hostname is available", () => {
+    expect(getPublicAppUrl({
+      RENDER_EXTERNAL_HOSTNAME: "washmate-api.onrender.com",
+      NODE_ENV: "production",
+    } as NodeJS.ProcessEnv)).toBe("https://washmate-api.onrender.com");
   });
 
   it("uses Vercel's production URL when no custom URL is set", () => {
@@ -42,5 +56,14 @@ describe("getPublicAppUrl", () => {
       NEXT_PUBLIC_SITE_URL: "http://example.com",
       NODE_ENV: "production",
     } as NodeJS.ProcessEnv)).toBeUndefined();
+  });
+});
+
+describe("deploymentDomains", () => {
+  it("includes Render's injected hostname in the production allowlist", () => {
+    expect(deploymentDomains({
+      RENDER_EXTERNAL_HOSTNAME: "washmate-api.onrender.com",
+      NODE_ENV: "production",
+    } as NodeJS.ProcessEnv)).toContain("washmate-api.onrender.com");
   });
 });
