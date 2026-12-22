@@ -19,6 +19,7 @@ export default function AuthPage() {
   const [nextPath, setNextPath] = useState("/account");
 
   useEffect(() => {
+    setRememberDevice(document.cookie.split(";").some(part => part.trim() === "wm_remember_device=1"));
     const params = new URLSearchParams(window.location.search);
     if (params.get("mode") === "signup") setMode("signup");
     if (params.get("mode") === "forgot") setMode("forgot");
