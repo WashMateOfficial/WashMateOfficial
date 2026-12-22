@@ -9,7 +9,7 @@ const clean = (value: unknown, max = 500) => String(value ?? "").trim().slice(0,
 
 export async function POST(request: Request) {
   try {
-    const { supabase, user, error: authError } = await createRequestClient(request);
+    const { user, error: authError } = await createRequestClient(request);
     if (authError || !user) return NextResponse.json({ error: "Sign in or create a WashMate account before submitting your provider application.", signInRequired: true }, { status: 401 });
 
     const body = await request.json().catch(() => null);
