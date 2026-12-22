@@ -17,7 +17,7 @@ export default async function AccountPage() {
     .maybeSingle();
 
   const { data: pickupOrders } = await supabase.from("orders")
-    .select("id,order_number,status,pickup_window_start,pickup_window_end")
+    .select("id,order_number,status,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
     .eq("customer_id", user.id).in("status", ["placed","pickup_scheduled","picked_up","processing","ready","out_for_delivery","delivered"])
     .order("created_at", { ascending: false }).limit(10);
 
