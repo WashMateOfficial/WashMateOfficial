@@ -44,7 +44,16 @@ export async function PATCH(request: Request) {
     const { error: clearError } = await supabase.from("customer_addresses").update({ is_default: false }).eq("customer_id", user.id);
     if (clearError) return NextResponse.json({ error: "We couldn't update your default address." }, { status: 500 });
   }
-  const { error: updateError } = await supabase.from("customer_addresses").update({ is_default: body.is_default === true, updated_at: new Date().toISOString() }).eq("id", id).eq("customer_id", user.id);
+  const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (typeof body.is_default === "boolean") updates.is_default = body.is_default;
+  const allowed = ["label","recipient_name","phone","address_line1","address_line2","city","state","postal_code","delivery_instructions"] as const;
+  const limits: Record<string, number> = { label:60, recipient_name:160, phone:40, address_line1:180, address_line2:80, city:100, state:2, postal_code:5, delivery_instructions:1000 };
+  for (const key of allowed) {
+    if (body[key] !== undefined) updates[key] = String(body[key] ?? "").trim().slice(0, limits[key]) || null;
+  }
+  if (updates.state !== undefined && !["MO","KS"].includes(String(updates.state))) return NextResponse.json({ error: "State must be Missouri or Kansas." }, { status: 400 });
+  if (updates.postal_code !== undefined && !/^\\d{5}$/.test(String(updates.postal_code))) return NextResponse.json({ error: "ZIP code must contain five digits." }, { status: 400 });
+  const { error: updateError } = await supabase.from("customer_addresses").update(updates).eq("id", id).eq("customer_id", user.id);
   if (updateError) return NextResponse.json({ error: "We couldn't update that address." }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
