@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Status = { connected: boolean; status: string; connectedAt: string | null; tokenExpiresAt: string | null };
-type Earning = { orderId: string; orderNumber: number; status: string; createdAt: string; serviceShareCents: number; distanceFeeCents: number; grossWasherShareCents: number; processingFeeCents: number | null; sellerProceedsCents: number | null; paymentStatus: string; paid: boolean };
+type Earning = { orderId: string; orderNumber: number; customerLabel: string; status: string; createdAt: string; serviceShareCents: number; distanceFeeCents: number; grossWasherShareCents: number; processingFeeCents: number | null; sellerProceedsCents: number | null; paymentStatus: string; paid: boolean };
 
 export default function WasherPayoutsPage() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -83,7 +83,7 @@ export default function WasherPayoutsPage() {
             <div style={{ display: "grid", gap: 14 }}>
               {earnings.map((item) => <div key={item.orderId} style={{ borderTop: "1px solid #edf0ec", paddingTop: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                  <strong>Order #{item.orderNumber}</strong><span style={{ color: "#637168", fontSize: 12 }}>{item.status.replaceAll("_", " ")}</span>
+                  <strong>Order #{item.orderNumber} · {item.customerLabel}</strong><span style={{ color: "#637168", fontSize: 12 }}>{item.status.replaceAll("_", " ")}</span>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "5px 12px", marginTop: 9, fontSize: 13 }}>
                   <span>Washer service share</span><strong>{"$" + (item.serviceShareCents / 100).toFixed(2)}</strong>

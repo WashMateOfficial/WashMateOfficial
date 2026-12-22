@@ -16,9 +16,12 @@ type AvailableOrder = {
 type ClaimedOrder = {
   id: string;
   order_number: number;
+  status: string;
   pickup_address: Record<string, unknown>;
   pickup_window_start: string | null;
   pickup_window_end: string | null;
+  delivery_window_start: string | null;
+  delivery_window_end: string | null;
 };
 
 function localDateTimeValue(date: Date) {
@@ -51,9 +54,9 @@ export default function WasherDispatchPage() {
     const [availableResult, claimedResult] = await Promise.all([
       supabase.rpc("available_pickup_orders"),
       supabase.from("orders")
-        .select("id,order_number,pickup_address,pickup_window_start,pickup_window_end")
+        .select("id,order_number,status,pickup_address,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
         .eq("provider_id", id)
-        .eq("status", "pickup_scheduled")
+        .in("status", ["pickup_scheduled", "picked_up", "processing", "ready", "out_for_delivery"])
         .order("pickup_window_start", { ascending: true }),
     ]);
     if (availableResult.error) setNotice(availableResult.error.message);
@@ -84,11 +87,12 @@ export default function WasherDispatchPage() {
 
   const groups = useMemo(() => {
     const map = new Map<string, AvailableOrder[]>();
-    for (const order of available) {
+    const oldestFirst = [...available].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    for (const order of oldestFirst) {
       const key = order.cluster_key || "Nearby";
       map.set(key, [...(map.get(key) ?? []), order]);
     }
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    return [...map.entries()].sort((a, b) => Date.parse(a[1][0]?.created_at ?? "") - Date.parse(b[1][0]?.created_at ?? ""));
   }, [available]);
 
   function toggleOrder(id: string) {
@@ -125,6 +129,31 @@ export default function WasherDispatchPage() {
     setBusy(false);
   }
 
+  async function advanceOrder(orderId: string, status: string) {
+    if (!userId) return;
+    const rpcByStatus: Record<string, string> = {
+      picked_up: "wm_mark_order_processing",
+      processing: "wm_mark_order_ready",
+      ready: "wm_mark_order_out_for_delivery",
+      out_for_delivery: "wm_mark_order_delivered",
+    };
+    const rpc = rpcByStatus[status];
+    if (!rpc) return;
+    setBusy(true);
+    setNotice("");
+    const { error } = await supabase.rpc(rpc, { p_order_id: orderId });
+    if (error) setNotice(error.message);
+    else {
+      setNotice(status === "ready"
+        ? "Marked in route. The customer has been notified of a one-hour drop-off window."
+        : status === "out_for_delivery"
+          ? "Order marked delivered. The customer has been notified."
+          : "Order progress updated and the customer has been notified.");
+      await refresh(userId);
+    }
+    setBusy(false);
+  }
+
   return (
     <main className="booking-page dispatch-page">
       <nav className="nav wrap">
@@ -143,7 +172,7 @@ export default function WasherDispatchPage() {
           <>
             <div className="dispatch-panel">
               <div className="dispatch-panel-heading"><div><span className="mini-label">AVAILABLE PICKUPS</span><h2>Build a nearby pickup route</h2></div><span className="dispatch-count">{available.length} available</span></div>
-              <p className="dispatch-help">Orders are sorted by distance from your registered service address and grouped by pickup ZIP. The normal range is 15 miles; it can expand to 30 miles when local unclaimed demand reaches the configured threshold. Orders without verified map coordinates are held out of matching.</p>
+              <p className="dispatch-help">The oldest unclaimed orders are prioritized first, with distance, service radius, equipment capacity, and pickup-window eligibility enforced. Your normal range is 15 miles; it can expand to 30 miles when local unclaimed demand reaches the configured threshold. Orders without verified map coordinates are held out of matching.</p>
               {groups.length ? groups.map(([group, orders]) => (
                 <section className="dispatch-group" key={group}>
                   <h3>Pickup area · {group}</h3>
@@ -166,11 +195,12 @@ export default function WasherDispatchPage() {
               <p className="dispatch-footnote">A route can include up to five orders, all within your permitted radius and within five miles of the first pickup. Claims are atomic: if an order has already been taken, the entire claim is rejected.</p>
             </div>
             <div className="dispatch-panel">
-              <div className="dispatch-panel-heading"><div><span className="mini-label">YOUR PICKUP COMMITMENTS</span><h2>Scheduled pickups</h2></div><span className="dispatch-count">{claimed.length} active</span></div>
+              <div className="dispatch-panel-heading"><div><span className="mini-label">YOUR ACTIVE ORDERS</span><h2>Work queue</h2></div><span className="dispatch-count">{claimed.length} active</span></div><p className="dispatch-help">Keep orders moving through each checkpoint. Mark an order in route only after it is clean, folded, and ready to return; the customer receives a one-hour drop-off window.</p>
               {claimed.length ? claimed.map((order) => (
                 <article className="dispatch-claimed-order" key={order.id}>
-                  <div><strong>WashMate #{order.order_number}</strong><p>{addressLabel(order.pickup_address)}</p><small>{order.pickup_window_start ? new Date(order.pickup_window_start).toLocaleString() : "Window pending"} – {order.pickup_window_end ? new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""}</small></div>
-                  <button className="button button-light" type="button" disabled={busy} onClick={() => void markPickedUp(order.id)}>Mark picked up</button>
+                  <div><strong>WashMate #{order.order_number}</strong><p>{addressLabel(order.pickup_address)}</p><small>Status: {order.status.replaceAll("_", " ")} · {order.pickup_window_start ? new Date(order.pickup_window_start).toLocaleString() : "Pickup window pending"} – {order.pickup_window_end ? new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""}</small>{order.delivery_window_start && order.delivery_window_end && <small>Drop-off ETA: {new Date(order.delivery_window_start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}–{new Date(order.delivery_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small>}</div>
+                  {order.status === "pickup_scheduled" ? <button className="button button-light" type="button" disabled={busy} onClick={() => void markPickedUp(order.id)}>Mark picked up</button> :
+                    <button className="button button-light" type="button" disabled={busy} onClick={() => void advanceOrder(order.id, order.status)}>{order.status === "picked_up" ? "Start processing" : order.status === "processing" ? "Mark ready" : order.status === "ready" ? "Mark in route" : "Mark delivered"}</button>}
                 </article>
               )) : <p className="dispatch-empty">You do not have any scheduled pickups right now.</p>}
             </div>

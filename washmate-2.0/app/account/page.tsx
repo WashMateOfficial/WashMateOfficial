@@ -17,7 +17,7 @@ export default async function AccountPage() {
     .maybeSingle();
 
   const { data: pickupOrders } = await supabase.from("orders")
-    .select("id,order_number,status,pickup_window_start,pickup_window_end")
+    .select("id,order_number,status,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
     .eq("customer_id", user.id).in("status", ["placed","pickup_scheduled","picked_up","processing","ready","out_for_delivery","delivered"])
     .order("created_at", { ascending: false }).limit(10);
 
@@ -44,12 +44,12 @@ export default async function AccountPage() {
           <p style={{ marginTop: 16 }}>Account type: <strong>{profile?.role ?? "customer"}</strong></p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 28 }}>
             <Link className="button button-dark" href="/book">Start a booking <span>→</span></Link><Link className="button button-light" href="/account/receipts">View payment receipts <span>→</span></Link><Link className="button button-light" href="/account/support">Customer support <span>→</span></Link>
-            <Link className="button button-light" href="/washers">Provider information <span>→</span></Link><Link className="button button-light" href="/laundromat/partner">Laundromat partnerships <span>→</span></Link>
+            <Link className="button button-light" href="/washers">Provider information <span>→</span></Link><Link className="button button-light" href="/washer/onboarding">Continue washer onboarding <span>→</span></Link><Link className="button button-light" href="/laundromat/partner">Laundromat partnerships <span>→</span></Link>
             {profile?.role === "provider" && <><Link className="button button-light" href="/washer/dispatch">Open washer dispatch <span>→</span></Link><Link className="button button-light" href="/washer/equipment">Manage washer capacity <span>→</span></Link></>}
-            {profile?.role === "admin" && <><Link className="button button-light" href="/admin/dispatch">Open dispatch center <span>→</span></Link><Link className="button button-light" href="/admin/support">Customer service inbox <span>→</span></Link><Link className="button button-light" href="/admin/receipts">Private receipt archive <span>→</span></Link><Link className="button button-light" href="/admin/laundromats">Review laundromat applications <span>→</span></Link></>}
+            {profile?.role === "admin" && <><Link className="button button-light" href="/admin/dispatch">Open dispatch center <span>→</span></Link><Link className="button button-light" href="/admin/washers">Review washer applications <span>→</span></Link><Link className="button button-light" href="/admin/support">Customer service inbox <span>→</span></Link><Link className="button button-light" href="/admin/receipts">Private receipt archive <span>→</span></Link><Link className="button button-light" href="/admin/laundromats">Review laundromat applications <span>→</span></Link></>}
           </div>
           <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Paid orders appear below after Stripe verifies payment. Provider matching and dispatch are separate steps; washer dispatch is available only to approved provider accounts.</p>
-          {pickupOrders?.length ? <section className="account-order-windows"><span className="mini-label">YOUR ORDERS</span><h2>Pickup and order status</h2>{pickupOrders.map((order) => <article className="account-order-window" key={order.id}><div><strong>WashMate #{order.order_number}</strong><small>{String(order.status).replaceAll("_", " ")}</small></div>{order.pickup_window_start && <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}</article>)}</section> : null}
+          {pickupOrders?.length ? <section className="account-order-windows"><span className="mini-label">YOUR ORDERS</span><h2>Pickup and order status</h2>{pickupOrders.map((order) => <article className="account-order-window" key={order.id}><div><strong>WashMate #{order.order_number}</strong><small>{String(order.status).replaceAll("_", " ")}</small></div>{order.pickup_window_start && <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}{order.delivery_window_start && order.delivery_window_end && <p><strong>Drop-off ETA</strong><br />{new Date(order.delivery_window_start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} – {new Date(order.delivery_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}</article>)}</section> : null}
           <CustomerNotifications customerId={user.id} initialNotifications={notifications ?? []} />
         </div>
       </section>
