@@ -100,7 +100,7 @@ export async function GET(request: Request) {
           name: profile.full_name || "Approved washer",
           services: providerServices.map(row => row.display_name || row.service_id),
           zipCodes: [...new Set((zipRows ?? []).filter(row => providerServiceIds.includes(row.provider_service_id)).map(row => row.postal_code))],
-          clearance: (washerApps ?? []).find(row => row.user_id === profile.id)?.screening_status === "clear" ? "Standard clearance" : "Provisional pilot approval",
+          clearance: (() => { const app = (washerApps ?? []).find(row => row.user_id === profile.id); return app?.screening_status === "clear" && !!app.authorized_at && !app.authorization_revoked_at ? "Standard clearance" : "Provisional pilot approval"; })(),
         };
       }).filter(provider => provider.services.length > 0);
     }
