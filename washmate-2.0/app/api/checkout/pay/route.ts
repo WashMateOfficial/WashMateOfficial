@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     }
 
     const { data: order, error: orderError } = await admin.from("orders")
-      .select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,commission_cents,commission_rate_bps,washer_share_cents,provider_assigned_at")
+      .select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,commission_cents,commission_rate_bps,washer_share_cents,provider_assigned_at,requested_pickup_window_start,requested_pickup_window_end")
       .eq("id", orderId).eq("customer_id", customerId).maybeSingle();
     if (orderError || !order) return fail("We could not find this booking.", 404);
     if (order.status !== "pending_payment" || !order.provider_id || !order.provider_assigned_at) {
@@ -149,7 +149,7 @@ export async function POST(request: Request) {
 
     if (completed) {
       const [{ error: orderUpdateError }, { error: holdError }] = await Promise.all([
-        admin.from("orders").update({ status: "pickup_scheduled", updated_at: new Date().toISOString() })
+        admin.from("orders").update({ status: "pickup_scheduled", pickup_window_start: order.requested_pickup_window_start, pickup_window_end: order.requested_pickup_window_end, updated_at: new Date().toISOString() })
           .eq("id", orderId).eq("customer_id", customerId).eq("status", "pending_payment"),
         admin.from("pickup_window_holds").update({
           status: "confirmed", confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
