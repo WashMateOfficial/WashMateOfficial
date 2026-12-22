@@ -168,6 +168,9 @@ export async function POST(request: Request) {
     if (!order || order.status !== "pending_payment" || order.provider_id) {
       return NextResponse.json({ error: "This order is no longer awaiting washer assignment." }, { status: 409 });
     }
+    if ((order.booking_details as Record<string, unknown> | null)?.fulfillment_mode !== "admin_assigned") {
+      return NextResponse.json({ error: "This order is not part of the administrator-assignment checkout flow." }, { status: 409 });
+    }
     if (!payment || payment.status !== "pending" || payment.provider_id || payment.payment_provider !== "square") {
       return NextResponse.json({ error: "The unpaid Square payment record could not be verified." }, { status: 409 });
     }
