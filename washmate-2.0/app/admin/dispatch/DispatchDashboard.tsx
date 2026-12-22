@@ -106,7 +106,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
         {error ? <p role="alert" className="dispatch-notice">{error}</p> : null}
         {loading ? <p className="dispatch-empty">Loading current orders…</p> : queue.orders.length === 0 ? <p className="dispatch-empty">No orders are waiting for administrator assignment yet.</p> : queue.orders.map(order => {
           const eligible = providerOptions(order);
-          const canAssign = order.status === "pending_payment" && order.payment_status === "pending" && !order.provider_id;
+          const canAssign = order.status === "pending_payment" && order.payment_status === "pending" && !order.provider_id && order.booking_details?.fulfillment_mode === "admin_assigned";
           return <article className="dispatch-claimed-order" key={order.id}>
             <div style={{ flex: 1, minWidth: 250 }}>
               <strong>WashMate #{order.order_number} · {order.status.replaceAll("_", " ")}</strong>
