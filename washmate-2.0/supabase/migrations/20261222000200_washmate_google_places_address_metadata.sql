@@ -4,7 +4,6 @@
 create or replace function private.wm_clear_google_pickup_coordinates()
 returns trigger
 language plpgsql
-security definer
 set search_path = ''
 as $$
 begin
@@ -21,6 +20,7 @@ end;
 $$;
 
 revoke all on function private.wm_clear_google_pickup_coordinates() from public, anon, authenticated;
+grant execute on function private.wm_clear_google_pickup_coordinates() to service_role;
 drop trigger if exists wm_clear_google_pickup_coordinates on public.orders;
 create trigger wm_clear_google_pickup_coordinates
 before update of provider_id, status on public.orders
