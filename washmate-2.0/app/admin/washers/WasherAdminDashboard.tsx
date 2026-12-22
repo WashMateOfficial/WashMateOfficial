@@ -11,7 +11,7 @@ type Application = {
   business_disclosure_version: string | null; business_disclosure_accepted_at: string | null;
   driver_license_uploaded_at: string | null; driver_license_url: string | null;
   machine_photo_url: string | null; uses_partner_laundromat: boolean; partner_laundromat_id: string | null;
-  review_notes: string | null; created_at: string; provisional_clearance_until: string | null; provisional_clearance_reason: string | null; provisional_clearance_approved_at: string | null; provisional_identity_reviewed_at: string | null;
+  review_notes: string | null; created_at: string; provisional_clearance_until: string | null; provisional_clearance_reason: string | null; provisional_clearance_approved_at: string | null; provisional_identity_reviewed_at: string | null; provisional_clearance_approved_by: string | null; provisional_identity_reviewed_by: string | null;
 };
 
 export default function WasherAdminDashboard() {
@@ -70,18 +70,18 @@ export default function WasherAdminDashboard() {
           <span>Training: <strong>{app.training_completed_at ? "Complete" : "Incomplete"}</strong></span>
           <span>Quiz: <strong>{app.quiz_score === null ? "Not taken" : `${app.quiz_score}% · ${app.quiz_attempts} attempt(s)`}</strong></span>
           <span>Background authorization: <strong>{app.authorized_at ? "Recorded" : "Missing"}</strong></span>
-          <span>Provisional clearance: <strong>{app.provisional_clearance_until && new Date(app.provisional_clearance_until) > new Date() ? `Active until ${new Date(app.provisional_clearance_until).toLocaleDateString()}` : "Not active"}</strong></span>
+          <span>Provisional clearance: <strong>{app.provisional_clearance_until && new Date(app.provisional_clearance_until) > new Date() ? `Active until ${new Date(app.provisional_clearance_until).toLocaleDateString()}` : app.provisional_clearance_until ? "Expired" : "Not active"}</strong></span>
           <span>Screening result: <strong>{app.screening_completed_at ? "Recorded" : "Missing"}</strong></span>
           <span>Business disclosure: <strong>{app.business_disclosure_version ?? "Not accepted"}</strong></span>
           <span>Driver's license: <strong>{app.driver_license_uploaded_at ? "Uploaded" : "Missing"}</strong></span>
           <span>Equipment: <strong>{app.uses_partner_laundromat ? "Partner laundromat" : app.machine_photo_url ? "Machine photo uploaded" : "Missing"}</strong></span>
         </div>
-        {app.experience && <p className="dispatch-help">{app.experience}</p>}
+        {app.provisional_clearance_reason && <p className="dispatch-help"><strong>Provisional exception reason:</strong> {app.provisional_clearance_reason}<br />Approved: {app.provisional_clearance_approved_at ? new Date(app.provisional_clearance_approved_at).toLocaleString() : "—"} · Identity review: {app.provisional_identity_reviewed_at ? "Recorded" : "Missing"}</p>}{app.experience && <p className="dispatch-help">{app.experience}</p>}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
           {app.driver_license_url && <a className="button button-light" href={app.driver_license_url} target="_blank" rel="noreferrer">Review driver's license</a>}
           {app.machine_photo_url && <a className="button button-light" href={app.machine_photo_url} target="_blank" rel="noreferrer">Review machine photo</a>}
         </div>
-        {app.application_status !== "approved" && app.application_status !== "rejected" && <>
+        {app.application_status !== "rejected" && (app.application_status !== "approved" || app.screening_status !== "clear" || !app.authorized_at) && <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
             <label className="form-field"><span>SCREENING PROVIDER</span><input value={vendor} onChange={e => setVendor(e.target.value)} placeholder="Screening provider" /></label>
             <label className="form-field"><span>SCREENING REPORT REFERENCE</span><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Report ID (not SSN)" /></label>
