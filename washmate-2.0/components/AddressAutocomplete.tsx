@@ -60,6 +60,10 @@ export default function AddressAutocomplete({
   const inputRef = useRef<HTMLInputElement>(null);
   const sessionTokenRef = useRef("");
 
+  useEffect(() => {
+    if (initialZip && !selected) setZip(initialZip);
+  }, [initialZip, selected]);
+
   function getSessionToken() {
     if (!sessionTokenRef.current) sessionTokenRef.current = crypto.randomUUID();
     return sessionTokenRef.current;
