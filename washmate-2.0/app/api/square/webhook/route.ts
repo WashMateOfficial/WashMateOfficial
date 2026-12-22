@@ -313,7 +313,7 @@ export async function POST(request: Request) {
             if (orderLookupError || !orderDataLocal) throw new Error("WashMate order was not found for the confirmed Square payment.");
             const localOrder = orderDataLocal as LocalOrderReceipt;
             const { error: orderUpdateError } = await admin.from("orders").update({
-              status: "placed", tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
+              status: "pickup_scheduled", tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
             }).eq("id", localPayment.order_id).eq("status", "pending_payment");
             if (orderUpdateError) throw orderUpdateError;
             await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
