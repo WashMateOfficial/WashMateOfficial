@@ -274,7 +274,8 @@ export async function POST(request: Request) {
             .eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").maybeSingle();
           if (paymentError) throw paymentError;
           const localPayment = payment as LocalPaymentRecord | null;
-          if (localPayment) {
+          if (!localPayment) throw new Error("WashMate payment record was not found for the Square payment.");
+          {
             if (localPayment.provider_id !== providerId) throw new Error("Square payment belongs to a different WashMate washer.");
             const expectedLocationId = localPayment.square_location_id;
             if (!expectedLocationId || squarePayment.location_id !== expectedLocationId) {
@@ -335,7 +336,8 @@ export async function POST(request: Request) {
           const { data: failedPayment, error: failedLookupError } = await admin.from("payments")
             .select("order_id,provider_id").eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").maybeSingle();
           if (failedLookupError) throw failedLookupError;
-          if (failedPayment && failedPayment.provider_id !== providerId) throw new Error("Failed Square payment belongs to a different WashMate washer.");
+          if (!failedPayment) throw new Error("WashMate payment record was not found for the failed Square payment.");
+          if (failedPayment.provider_id !== providerId) throw new Error("Failed Square payment belongs to a different WashMate washer.");
           const { error } = await admin.from("payments").update({ status: nextStatus, updated_at: new Date().toISOString() })
             .eq("payment_provider", "square").eq("id", squarePayment.reference_id ?? "").eq("status", "pending");
           if (error) throw error;
@@ -347,6 +349,11 @@ export async function POST(request: Request) {
             await admin.rpc("wm_release_pickup_window_hold", { p_order_id: failedPayment.order_id });
           }
         } else if (squarePayment?.reference_id) {
+          const { data: pendingPayment, error: pendingLookupError } = await admin.from("payments")
+            .select("provider_id").eq("payment_provider", "square").eq("id", squarePayment.reference_id).maybeSingle();
+          if (pendingLookupError) throw pendingLookupError;
+          if (!pendingPayment) throw new Error("WashMate payment record was not found for the pending Square payment.");
+          if (pendingPayment.provider_id !== providerId) throw new Error("Pending Square payment belongs to a different WashMate washer.");
           const { error } = await admin.from("payments").update({ status: "processing", updated_at: new Date().toISOString() })
             .eq("payment_provider", "square").eq("id", squarePayment.reference_id).eq("status", "pending");
           if (error) throw error;
