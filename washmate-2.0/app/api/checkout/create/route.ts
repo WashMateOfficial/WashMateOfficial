@@ -47,7 +47,8 @@ async function geocodeGooglePlace(placeId: string): Promise<GooglePickup | null>
     const route = get("route")?.longText ?? "";
     const city = get("locality")?.longText ?? get("postal_town")?.longText ?? get("sublocality_level_1")?.longText ?? "";
     const state = get("administrative_area_level_1");
-    const zip = get("postal_code")?.longText ?? "";
+    const postalCode = get("postal_code")?.longText ?? "";
+    const zip = postalCode.match(/^\d{5}/)?.[0] ?? "";
     const country = get("country")?.shortText ?? "";
     const county = get("administrative_area_level_2")?.longText ?? "";
     const latitude = Number(place.location?.latitude);
