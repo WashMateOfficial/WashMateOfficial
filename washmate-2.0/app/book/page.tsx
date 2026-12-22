@@ -51,7 +51,7 @@ export default function BookingPage() {
     }).then(data => {
       if (!data || !formRef.current) return;
       setSavedAddresses(data.addresses ?? []);
-      const profileName = String(data.profile?.full_name ?? "").trim().split(/\\s+/);
+      const profileName = String(data.profile?.full_name ?? "").trim().split(" ");
       const values: Record<string,string> = {
         firstName: profileName[0] ?? "",
         lastName: profileName.slice(1).join(" "),
@@ -73,10 +73,10 @@ export default function BookingPage() {
     const values: Record<string,string> = {
       address: address.address_line1 ?? "", unit: address.address_line2 ?? "",
       city: address.city ?? "", state: address.state ?? "", zip: address.postal_code ?? "",
-      firstName: String(address.recipient_name ?? "").trim().split(/\\s+/)[0] ?? "",
+      firstName: String(address.recipient_name ?? "").trim().split(" ")[0] ?? "",
       phone: address.phone ?? "",
     };
-    const recipientParts = String(address.recipient_name ?? "").trim().split(/\\s+/);
+    const recipientParts = String(address.recipient_name ?? "").trim().split(" ");
     values.firstName = recipientParts[0] ?? "";
     values.lastName = recipientParts.slice(1).join(" ");
     for (const [name,value] of Object.entries(values)) {
@@ -264,6 +264,7 @@ export default function BookingPage() {
 
           <section className="form-section">
             <div className="form-section-heading"><span>02</span><div><h2>Pickup address</h2><p>Where should we plan to pick up your laundry?</p></div></div>
+            {savedAddresses.length > 0 && <label className="form-field" style={{marginBottom:16}}><span>USE A SAVED PICKUP ADDRESS</span><select defaultValue="" onChange={event=>{const selected=savedAddresses.find((address:any)=>address.id===event.target.value);if(selected)applySavedAddress(selected);}}><option value="">Enter a new address</option>{savedAddresses.map((address:any)=><option key={address.id} value={address.id}>{address.label||"Saved address"} — {address.address_line1}, {address.city}</option>)}</select></label>}
             <div className="form-grid">
               <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Street number and street name" maxLength={180} required /></label>
               <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" maxLength={100} required /></label>
