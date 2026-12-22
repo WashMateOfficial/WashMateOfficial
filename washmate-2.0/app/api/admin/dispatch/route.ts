@@ -117,11 +117,12 @@ export async function POST(request: Request) {
     if (body?.action === "create_checkout_link") {
       if (!uuid.test(orderId)) return NextResponse.json({ error: "Select a valid order." }, { status: 400 });
       const db = createAdminClient();
-      const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
+      const [{ data: order, error: orderError }, { data: payment, error: paymentError }, { data: pickupHold, error: holdError }] = await Promise.all([
         db.from("orders").select("id,order_number,customer_id,provider_id,status").eq("id", orderId).maybeSingle(),
         db.from("payments").select("id,status,provider_id,payment_provider").eq("order_id", orderId).maybeSingle(),
+        db.from("pickup_window_holds").select("status,expires_at").eq("order_id", orderId).maybeSingle(),
       ]);
-      if (orderError || paymentError) throw orderError || paymentError;
+      if (orderError || paymentError || holdError) throw orderError || paymentError || holdError;
       if (!order || order.status !== "pending_payment" || !order.provider_id || !payment || payment.status !== "pending" || payment.provider_id !== order.provider_id || payment.payment_provider !== "square") {
         return NextResponse.json({ error: "This order is not assigned and awaiting Square payment." }, { status: 409 });
       }
@@ -129,9 +130,21 @@ export async function POST(request: Request) {
         .select("location_id,connection_status").eq("provider_id", order.provider_id).maybeSingle();
       if (sellerError) throw sellerError;
       if (!seller || seller.connection_status !== "active" || !seller.location_id) return NextResponse.json({ error: "The assigned washer's Square connection is not active." }, { status: 409 });
+      if (!pickupHold || pickupHold.status !== "held" || new Date(pickupHold.expires_at).getTime() <= Date.now()) {
+        return NextResponse.json({ error: "The pickup reservation has expired. The customer must submit a new request with a fresh pickup window." }, { status: 409 });
+      }
       await db.from("square_checkout_sessions").update({ expires_at: new Date().toISOString() })
         .eq("order_id", orderId).is("used_at", null);
-      const checkoutToken = randomBytes(32).toString("hex");
+      const holdExpiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const { error: holdExtendError } = await db.from("pickup_window_holds").update({ expires_at: holdExpiry, updated_at: assignedAt }).eq("order_id", orderId).eq("status", "held");
+    if (holdExtendError) {
+      await Promise.all([
+        db.from("payments").update({ provider_id: null, updated_at: new Date().toISOString() }).eq("id", payment.id).eq("provider_id", providerId),
+        db.from("orders").update({ provider_id: null, provider_assigned_at: null, updated_at: new Date().toISOString() }).eq("id", orderId).eq("provider_id", providerId),
+      ]);
+      throw holdExtendError;
+    }
+    const checkoutToken = randomBytes(32).toString("hex");
       const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
       const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
       const { error: tokenError } = await db.from("square_checkout_sessions").insert({
@@ -147,14 +160,15 @@ export async function POST(request: Request) {
     const db = createAdminClient();
     const [{ data: order, error: orderError }, { data: payment, error: paymentError },
       { data: application, error: applicationError }, { data: provider, error: providerError },
-      { data: seller, error: sellerError }] = await Promise.all([
+      { data: seller, error: sellerError }, { data: pickupHold, error: holdError }] = await Promise.all([
       db.from("orders").select("id,order_number,customer_id,status,provider_id,pickup_address,minimum_washer_capacity_lbs,requires_bedding_support,requires_comforter_support,booking_details").eq("id", orderId).maybeSingle(),
       db.from("payments").select("id,status,provider_id,payment_provider").eq("order_id", orderId).maybeSingle(),
       db.from("provider_applications").select("id").eq("user_id", providerId).eq("status", "approved").limit(1).maybeSingle(),
       db.from("profiles").select("id").eq("id", providerId).eq("role", "provider").maybeSingle(),
       db.from("square_seller_connections").select("location_id,connection_status").eq("provider_id", providerId).maybeSingle(),
+      db.from("pickup_window_holds").select("status,expires_at").eq("order_id", orderId).maybeSingle(),
     ]);
-    if (orderError || paymentError || applicationError || providerError || sellerError) throw orderError || paymentError || applicationError || providerError || sellerError;
+    if (orderError || paymentError || applicationError || providerError || sellerError || holdError) throw orderError || paymentError || applicationError || providerError || sellerError || holdError;
     if (!order || order.status !== "pending_payment" || order.provider_id) {
       return NextResponse.json({ error: "This order is no longer awaiting washer assignment." }, { status: 409 });
     }
@@ -164,6 +178,9 @@ export async function POST(request: Request) {
     if (!application || !provider) return NextResponse.json({ error: "The selected washer is not an approved provider." }, { status: 400 });
     if (!seller || seller.connection_status !== "active" || !seller.location_id) {
       return NextResponse.json({ error: "The selected washer must connect an active Square account before assignment." }, { status: 409 });
+    }
+    if (!pickupHold || pickupHold.status !== "held" || new Date(pickupHold.expires_at).getTime() <= Date.now()) {
+      return NextResponse.json({ error: "The pickup reservation has expired. Ask the customer to submit a new request with a fresh pickup window." }, { status: 409 });
     }
 
     const { data: services, error: servicesError } = await db.from("provider_services")
