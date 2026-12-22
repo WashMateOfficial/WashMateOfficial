@@ -49,6 +49,12 @@ jobs:
             cat pnpm-audit.json
           fi
 
+      - name: Test API deployment configuration and checkout URLs
+        run: pnpm --dir artifacts/api-server exec vitest run src/lib/domains.test.ts src/lib/env.test.ts
+
+      - name: Test WashMate GA4 and GTM event tracking
+        run: pnpm --dir artifacts/washmate test
+
       - name: Typecheck and build all workspaces
         id: build
         run: pnpm run build

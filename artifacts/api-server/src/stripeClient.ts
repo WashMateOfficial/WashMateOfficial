@@ -1,67 +1,23 @@
 import Stripe from "stripe";
 
-let connectionSettings:
-  | { settings: { publishable?: string; secret?: string } }
-  | undefined;
-
 async function getCredentials(): Promise<{ publishableKey: string; secretKey: string }> {
-  // Outside Replit (e.g. on Vercel) there is no connector proxy, so read the
-  // keys from standard environment variables when both are present.
-  const envSecretKey = process.env["STRIPE_SECRET_KEY"];
-  const envPublishableKey = process.env["STRIPE_PUBLISHABLE_KEY"];
-  if (envSecretKey && envPublishableKey) {
-    return { publishableKey: envPublishableKey, secretKey: envSecretKey };
+  const secretKey = process.env["STRIPE_SECRET_KEY"];
+  const publishableKey = process.env["STRIPE_PUBLISHABLE_KEY"];
+
+  // WashMate is no longer dependent on the Replit connector proxy. Require
+  // both deployment secrets explicitly so a partially configured Vercel
+  // environment fails with an actionable message instead of trying a retired
+  // Replit-only credential path.
+  if (!secretKey || !publishableKey) {
+    throw new Error(
+      "Stripe is not configured. Set STRIPE_SECRET_KEY and STRIPE_PUBLISHABLE_KEY in the deployment environment.",
+    );
   }
 
-  const hostname = process.env["REPLIT_CONNECTORS_HOSTNAME"];
-  const xReplitToken = process.env["REPL_IDENTITY"]
-    ? "repl " + process.env["REPL_IDENTITY"]
-    : process.env["WEB_REPL_RENEWAL"]
-      ? "depl " + process.env["WEB_REPL_RENEWAL"]
-      : null;
-
-  if (!hostname) {
-    throw new Error("REPLIT_CONNECTORS_HOSTNAME not set");
-  }
-  if (!xReplitToken) {
-    throw new Error("X-Replit-Token not found for repl/depl");
-  }
-
-  const isProduction = process.env["REPLIT_DEPLOYMENT"] === "1";
-  const targetEnvironment = isProduction ? "production" : "development";
-
-  const url = new URL(`https://${hostname}/api/v2/connection`);
-  url.searchParams.set("include_secrets", "true");
-  url.searchParams.set("connector_names", "stripe");
-  url.searchParams.set("environment", targetEnvironment);
-
-  const response = await fetch(url.toString(), {
-    headers: {
-      Accept: "application/json",
-      "X-Replit-Token": xReplitToken,
-    },
-  });
-
-  const data = (await response.json()) as { items?: Array<typeof connectionSettings> };
-
-  connectionSettings = data.items?.[0];
-
-  if (
-    !connectionSettings ||
-    !connectionSettings.settings.publishable ||
-    !connectionSettings.settings.secret
-  ) {
-    throw new Error(`Stripe ${targetEnvironment} connection not found`);
-  }
-
-  return {
-    publishableKey: connectionSettings.settings.publishable,
-    secretKey: connectionSettings.settings.secret,
-  };
+  return { publishableKey, secretKey };
 }
 
-// WARNING: Never cache the Stripe client; always call this to get a fresh
-// instance with fresh credentials from the connector proxy.
+// Create a fresh client from the deployment's environment credentials.
 export async function getUncachableStripeClient(): Promise<Stripe> {
   const { secretKey } = await getCredentials();
   return new Stripe(secretKey, {
@@ -74,9 +30,8 @@ export async function getStripePublishableKey(): Promise<string> {
   return publishableKey;
 }
 
-
-// Dedicated sandbox-only Checkout client. It never reads the Replit connector,
-// which may select production credentials.
+// Dedicated sandbox-only client. It never reads production credentials unless
+// they are explicitly test-mode keys, preventing a test flow from charging live.
 export async function getSandboxStripeClient(): Promise<Stripe> {
   const secretKey = process.env["STRIPE_TEST_SECRET_KEY"] ?? process.env["STRIPE_SECRET_KEY"];
   if (!secretKey || !secretKey.startsWith("sk_test_")) {

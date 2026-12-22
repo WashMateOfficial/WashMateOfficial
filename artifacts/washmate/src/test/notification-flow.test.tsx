@@ -147,7 +147,10 @@ describe("notification settings and automatic registration", () => {
 
   it("keeps the switch usable and reports when opt-out cannot be persisted", async () => {
     render(<Settings />);
-    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    // Spy on this window's Storage instance; happy-dom does not route
+    // localStorage calls through the global Storage.prototype in the same way
+    // jsdom does.
+    const setItem = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
       throw new DOMException("Quota exceeded", "QuotaExceededError");
     });
 

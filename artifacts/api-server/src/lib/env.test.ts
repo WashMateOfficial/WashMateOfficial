@@ -28,15 +28,15 @@ describe("startup preflight", () => {
     ).not.toThrow();
   });
 
-  it("accepts the Replit Stripe connector in place of explicit keys", () => {
+  it("rejects legacy Replit connector variables when explicit Stripe keys are missing", () => {
     const { STRIPE_SECRET_KEY: _s, STRIPE_PUBLISHABLE_KEY: _p, ...rest } = base;
     expect(() =>
       assertRequiredEnv({
         ...rest,
         REPLIT_CONNECTORS_HOSTNAME: "connectors.replit.example",
-        REPL_IDENTITY: "repl identity-token",
+        REPL_IDENTITY: "legacy-token",
       }),
-    ).not.toThrow();
+    ).toThrow(/STRIPE_SECRET_KEY and STRIPE_PUBLISHABLE_KEY/);
   });
 
   it("names missing variables without leaking values", () => {

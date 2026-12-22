@@ -23,8 +23,37 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="WashMate" />
     <link rel="stylesheet" href="/src/public.css" />
+    <!-- GA4 and GTM are non-essential analytics; neither is allowed to block the app. -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      window.gtag("js", new Date());
+      window.gtag("config", "G-394180G9TR");
+    </script>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-394180G9TR"></script>
+    <script>
+      (function (w, d, s, l, i) {
+        w[l] = w[l] || [];
+        w[l].push({ "gtm.start": new Date().getTime(), event: "gtm.js" });
+        var first = d.getElementsByTagName(s)[0];
+        var script = d.createElement(s);
+        var dataLayerParam = l !== "dataLayer" ? "&l=" + l : "";
+        script.async = true;
+        script.src = "https://www.googletagmanager.com/gtm.js?id=" + i + dataLayerParam;
+        first.parentNode.insertBefore(script, first);
+      })(window, document, "script", "dataLayer", "GTM-PTWS4JTN");
+    </script>
   </head>
   <body>
+    <noscript>
+      <iframe
+        src="https://www.googletagmanager.com/ns.html?id=GTM-PTWS4JTN"
+        height="0"
+        width="0"
+        style="display:none;visibility:hidden"
+        title="Google Tag Manager"
+      ></iframe>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
