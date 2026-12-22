@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 
 type Suggestion = { placeId: string; description: string };
 type SelectedAddress = {
@@ -153,7 +154,7 @@ export default function AddressAutocomplete({
     if (inputRef.current) inputRef.current.setCustomValidity(value.trim() ? "Please choose an address from the suggestions." : "");
   }
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (!suggestions.length) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -199,7 +200,7 @@ export default function AddressAutocomplete({
               </button>
             </li>
           ))}
-          <li className="wm-address-attribution"><span className="wm-google-wordmark" aria-label="Google">Google</span></li>
+          <li className="wm-address-attribution"><span className="wm-google-wordmark">Powered by <img src="https://www.gstatic.com/images/branding/googlelogo/svg/googlelogo_clr_74x24px.svg" alt="Google" width="48" height="16" /></span></li>
         </ul>
       )}
       {message && <p className="wm-address-status" id="wm-address-status" role="status">{message}</p>}
