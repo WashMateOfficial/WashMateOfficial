@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     if ("response" in auth) return auth.response;
     const admin = createAdminClient();
     const { data, error } = await admin.from("washer_applications")
-      .select("id,user_id,first_name,last_name,email,phone,city,state,postal_code,availability,equipment,experience,application_status,screening_status,authorization_version,authorized_name,authorized_at,authorization_revoked_at,screening_vendor,screening_reference,screening_completed_at,training_version,training_completed_at,quiz_score,quiz_passed_at,business_disclosure_version,business_disclosure_accepted_at,business_disclosure_accepted_name,driver_license_object_path,driver_license_uploaded_at,machine_photo_object_path,uses_partner_laundromat,partner_laundromat_id,review_notes,reviewed_at,created_at")
+      .select("id,user_id,first_name,last_name,email,phone,city,state,postal_code,availability,equipment,experience,application_status,screening_status,authorization_version,authorized_name,authorized_at,authorization_revoked_at,screening_vendor,screening_reference,screening_completed_at,training_version,training_completed_at,quiz_score,quiz_passed_at,business_disclosure_version,business_disclosure_accepted_at,business_disclosure_accepted_name,driver_license_object_path,driver_license_uploaded_at,machine_photo_object_path,uses_partner_laundromat,partner_laundromat_id,review_notes,reviewed_at,provisional_clearance_until,provisional_clearance_reason,provisional_clearance_approved_at,provisional_identity_reviewed_at,created_at")
       .order("created_at", { ascending: true });
     if (error) throw error;
 
@@ -68,6 +68,30 @@ export async function POST(request: Request) {
     if (!application) return NextResponse.json({ error: "Washer application not found." }, { status: 404 });
 
     const now = new Date().toISOString();
+    if (action === "approve_provisional") {
+      const reason = String(body?.reason ?? "").trim().slice(0, 1000);
+      const durationDays = Number(body?.durationDays);
+      if (body?.manualIdentityReviewed !== true) {
+        return NextResponse.json({ error: "Confirm that you personally reviewed the applicant's identity document before granting provisional clearance." }, { status: 400 });
+      }
+      if (reason.length < 20) {
+        return NextResponse.json({ error: "Enter a specific reason of at least 20 characters for this temporary founding-washer exception." }, { status: 400 });
+      }
+      if (![7, 14].includes(durationDays)) {
+        return NextResponse.json({ error: "Choose a 7-day or 14-day provisional period." }, { status: 400 });
+      }
+      const { data: expiresAt, error } = await admin.rpc("wm_grant_provisional_washer_clearance", {
+        p_application_id: applicationId,
+        p_admin_user_id: auth.user.id,
+        p_reason: reason,
+        p_duration_days: durationDays,
+      });
+      if (error) {
+        return NextResponse.json({ error: error.message || "Provisional approval could not be recorded." }, { status: 409 });
+      }
+      return NextResponse.json({ ok: true, provisional: true, expiresAt });
+    }
+
     if (action === "under_review") {
       const { error } = await admin.from("washer_applications").update({
         application_status: "under_review", reviewed_by: auth.user.id, reviewed_at: now,
