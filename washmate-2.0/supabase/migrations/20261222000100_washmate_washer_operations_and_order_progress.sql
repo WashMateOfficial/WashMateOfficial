@@ -359,3 +359,224 @@ grant execute on function public.wm_mark_order_processing(uuid) to authenticated
 grant execute on function public.wm_mark_order_ready(uuid) to authenticated;
 grant execute on function public.wm_mark_order_out_for_delivery(uuid) to authenticated;
 grant execute on function public.wm_mark_order_delivered(uuid) to authenticated;
+
+-- The admin-only provisional clearance is a separate, expiring pilot path.
+-- It does not alter screening_status or create a background-check authorization.
+create or replace function public.wm_grant_provisional_washer_clearance(
+  p_application_id uuid,
+  p_admin_user_id uuid,
+  p_reason text,
+  p_duration_days integer
+) returns timestamptz
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_app public.washer_applications%rowtype;
+  v_until timestamptz;
+  v_active_count integer;
+begin
+  if (select auth.jwt() ->> 'role') <> 'service_role' then
+    raise exception 'Trusted server role required';
+  end if;
+  if p_duration_days not in (7,14) then
+    raise exception 'Provisional clearance may last only 7 or 14 days';
+  end if;
+  if char_length(trim(coalesce(p_reason,''))) < 20 then
+    raise exception 'A specific provisional approval reason of at least 20 characters is required';
+  end if;
+  if not exists (select 1 from public.profiles where id=p_admin_user_id and role='admin') then
+    raise exception 'Administrator approval required';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('washmate-founding-washer-provisional-clearance'));
+  select count(*) into v_active_count
+  from public.washer_applications
+  where provisional_clearance_until > now()
+    and application_status='approved';
+  if v_active_count >= 3 then
+    raise exception 'The founding-washer pilot is limited to three active provisional washers';
+  end if;
+
+  select * into v_app
+  from public.washer_applications
+  where id=p_application_id
+  for update;
+  if not found or v_app.application_status='rejected' then
+    raise exception 'An active washer application is required';
+  end if;
+  if v_app.screening_status='clear' then
+    raise exception 'This washer already has a completed clear screening result';
+  end if;
+  if v_app.training_completed_at is null or v_app.quiz_passed_at is null or coalesce(v_app.quiz_score,0) < 80 then
+    raise exception 'Washer training and the 80 percent quiz must be completed first';
+  end if;
+  if v_app.driver_license_object_path is null then
+    raise exception 'A driver license document must be uploaded before provisional review';
+  end if;
+  if not coalesce(v_app.uses_partner_laundromat,false) and v_app.machine_photo_object_path is null then
+    raise exception 'A machine photo or partner laundromat selection is required';
+  end if;
+  if coalesce(v_app.uses_partner_laundromat,false) then
+    if v_app.partner_laundromat_id is null or not exists (
+      select 1 from public.washer_laundromat_access a
+      where a.provider_id=v_app.user_id
+        and a.partner_id=v_app.partner_laundromat_id
+        and a.status='approved'
+    ) then
+      raise exception 'Partner laundromat access must be approved before provisional clearance';
+    end if;
+  end if;
+  if v_app.business_disclosure_accepted_at is null then
+    raise exception 'The washer must acknowledge the current pilot disclosure before provisional clearance';
+  end if;
+
+  v_until := now() + make_interval(days => p_duration_days);
+  update public.washer_applications
+  set application_status='approved',
+      provisional_clearance_until=v_until,
+      provisional_clearance_reason=trim(p_reason),
+      provisional_clearance_approved_by=p_admin_user_id,
+      provisional_clearance_approved_at=now(),
+      provisional_identity_reviewed_at=now(),
+      provisional_identity_reviewed_by=p_admin_user_id,
+      reviewed_by=p_admin_user_id,
+      reviewed_at=now(),
+      review_notes=concat_ws(E'\\n', nullif(review_notes,''), 'PROVISIONAL FOUNDING WASHER: ', trim(p_reason)),
+      updated_at=now()
+  where id=p_application_id;
+
+  update public.provider_applications
+  set status='approved', reviewer_id=p_admin_user_id, reviewed_at=now()
+  where user_id=v_app.user_id and status in ('pending','under_review');
+
+  update public.profiles set role='provider' where id=v_app.user_id;
+  return v_until;
+end;
+$$;
+
+revoke all on function public.wm_grant_provisional_washer_clearance(uuid,uuid,text,integer) from public, anon, authenticated;
+grant execute on function public.wm_grant_provisional_washer_clearance(uuid,uuid,text,integer) to service_role;
+
+-- Allow an active provisional pilot washer to be assigned without falsely
+-- changing the screening result to "clear". All other eligibility checks,
+-- including Square seller OAuth, online status, distance and workload, remain.
+create or replace function public.wm_reserve_square_washer(p_order_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_order public.orders%rowtype;
+  v_provider_id uuid;
+  v_rate integer;
+  v_commission integer;
+  v_pickup_date date;
+begin
+  if (select auth.jwt() ->> 'role') <> 'service_role' then raise exception 'Trusted server role required'; end if;
+  select * into v_order from public.orders where id=p_order_id for update;
+  if not found or v_order.status <> 'pending_payment' then raise exception 'Pending payment order not found'; end if;
+  if v_order.pickup_latitude is null or v_order.pickup_longitude is null
+     or v_order.requested_pickup_window_start is null
+     or coalesce(v_order.estimated_weight_lbs,0)<=0 then
+    raise exception 'Verified pickup coordinates, time, and load weight are required';
+  end if;
+  v_pickup_date := (v_order.requested_pickup_window_start at time zone 'America/Chicago')::date;
+  perform pg_advisory_xact_lock(hashtext(v_pickup_date::text));
+  select commission_rate_bps into v_rate from public.square_commission_settings where singleton=true;
+  v_rate := coalesce(v_rate,2000);
+
+  select p.id into v_provider_id
+  from public.profiles p
+  join public.washer_applications wa on wa.user_id=p.id
+  join public.provider_service_locations psl on psl.provider_id=p.id
+  join public.square_seller_connections sc on sc.provider_id=p.id
+  where p.role='provider'
+    and wa.application_status='approved'
+    and (
+      (wa.screening_status='clear' and wa.authorized_at is not null and wa.authorization_revoked_at is null)
+      or
+      (wa.provisional_clearance_until > now()
+        and wa.provisional_clearance_approved_by is not null
+        and wa.provisional_identity_reviewed_at is not null
+        and wa.provisional_identity_reviewed_by is not null)
+    )
+    and wa.training_completed_at is not null
+    and wa.quiz_passed_at is not null
+    and coalesce(wa.quiz_score,0) >= 80
+    and wa.driver_license_object_path is not null
+    and (
+      (coalesce(wa.uses_partner_laundromat,false)=false and wa.machine_photo_object_path is not null)
+      or
+      (wa.uses_partner_laundromat=true and exists (
+        select 1 from public.washer_laundromat_access la
+        where la.provider_id=p.id and la.partner_id=wa.partner_laundromat_id and la.status='approved'
+      ))
+    )
+    and wa.business_disclosure_accepted_at is not null
+    and psl.active=true and psl.is_online=true
+    and sc.connection_status='active'
+    and sc.merchant_id is not null and sc.location_id is not null
+    and psl.latitude is not null and psl.longitude is not null
+    and 3958.8 * acos(least(1.0,greatest(-1.0,
+      sin(radians(v_order.pickup_latitude)) * sin(radians(psl.latitude)) +
+      cos(radians(v_order.pickup_latitude)) * cos(radians(psl.latitude)) *
+      cos(radians(psl.longitude - v_order.pickup_longitude))
+    ))) <= 30
+    and (
+      select coalesce(sum(active_orders.estimated_weight_lbs),0)
+      from public.orders active_orders
+      where active_orders.provider_id=p.id
+        and active_orders.status not in ('cancelled','refunded')
+        and (active_orders.requested_pickup_window_start at time zone 'America/Chicago')::date=v_pickup_date
+    ) + v_order.estimated_weight_lbs <= coalesce((
+      select workload_override.daily_limit_lbs
+      from public.washer_daily_workload_overrides workload_override
+      where workload_override.provider_id=p.id and workload_override.pickup_date=v_pickup_date
+    ),120)
+    and (
+      select coalesce(sum(active_orders.estimated_weight_lbs),0)
+      from public.orders active_orders
+      where active_orders.provider_id=p.id
+        and active_orders.status not in ('cancelled','refunded')
+        and (active_orders.requested_pickup_window_start at time zone 'America/Chicago')::date=v_pickup_date
+    ) + v_order.estimated_weight_lbs <= 200
+    and (
+      select count(*) from public.orders active_orders
+      where active_orders.provider_id=p.id
+        and active_orders.status not in ('cancelled','refunded')
+        and (active_orders.requested_pickup_window_start at time zone 'America/Chicago')::date=v_pickup_date
+    ) < 5
+    and not exists (
+      select 1 from public.orders same_window
+      where same_window.provider_id=p.id
+        and same_window.status not in ('cancelled','refunded')
+        and same_window.requested_pickup_window_start=v_order.requested_pickup_window_start
+    )
+  order by 3958.8 * acos(least(1.0,greatest(-1.0,
+      sin(radians(v_order.pickup_latitude)) * sin(radians(psl.latitude)) +
+      cos(radians(v_order.pickup_latitude)) * cos(radians(psl.latitude)) *
+      cos(radians(psl.longitude - v_order.pickup_longitude))
+    ))), p.id
+  for update of psl skip locked
+  limit 1;
+
+  if v_provider_id is null then
+    raise exception 'No approved, online, Square-connected washer with sufficient daily capacity is available for this pickup window';
+  end if;
+  v_commission := round(v_order.subtotal_cents::numeric * v_rate / 10000)::integer;
+  update public.orders
+  set provider_id=v_provider_id, commission_rate_bps=v_rate,
+      commission_cents=v_commission, washer_share_cents=subtotal_cents-v_commission,
+      provider_assigned_at=now(), updated_at=now()
+  where id=p_order_id;
+  update public.payments
+  set provider_id=v_provider_id, payment_provider='square',
+      platform_fee_cents=v_commission, square_application_fee_cents=v_commission,
+      updated_at=now()
+  where order_id=p_order_id and status='pending';
+  return v_provider_id;
+end;
+$function$;
