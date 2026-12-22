@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSquarePlatformAccessToken } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 
@@ -183,22 +182,21 @@ export async function POST(request: Request) {
       ]);
     };
 
-    // Owner-operated launch: reserve the pickup window, but do not assign a
-    // marketplace washer or require a washer-owned Square seller connection.
-    let platformSeller: Awaited<ReturnType<typeof getSquarePlatformAccessToken>>;
-    try {
-      platformSeller = await getSquarePlatformAccessToken();
-    } catch {
+    const { data: providerId, error: assignmentError } = await admin.rpc("wm_reserve_square_washer", { p_order_id: order.order_id });
+    if (assignmentError || !providerId) {
       await releaseOrder();
-      return fail("WashMate's Square account is not connected yet. Please contact WashMate before retrying.", 503);
+      return fail("No approved Square-connected washer is available for that pickup window yet. Please choose another time or contact WashMate.", 409);
     }
 
-    const { data: savedOrder, error: savedOrderError } = await admin.from("orders")
-      .select("subtotal_cents,total_cents")
-      .eq("id", order.order_id).eq("customer_id", user.id).maybeSingle();
-    if (savedOrderError || !savedOrder) {
+    const [{ data: savedOrder, error: savedOrderError }, { data: seller, error: sellerError }] = await Promise.all([
+      admin.from("orders").select("subtotal_cents,total_cents,commission_rate_bps,commission_cents,washer_share_cents,provider_id")
+        .eq("id", order.order_id).eq("customer_id", user.id).maybeSingle(),
+      admin.from("square_seller_connections").select("location_id,connection_status")
+        .eq("provider_id", providerId).maybeSingle(),
+    ]);
+    if (savedOrderError || sellerError || !savedOrder || !seller || seller.connection_status !== "active" || savedOrder.provider_id !== providerId) {
       await releaseOrder();
-      return fail("The WashMate order could not be verified. No payment was taken.", 503);
+      return fail("The assigned washer Square connection could not be verified. No payment was taken.", 503);
     }
 
     if (body.platform === "mobile") {
@@ -226,11 +224,11 @@ export async function POST(request: Request) {
       paymentId: order.payment_id,
       amountCents: savedOrder.total_cents,
       serviceSubtotalCents: savedOrder.subtotal_cents,
-      commissionCents: 0,
-      washerShareCents: 0,
-      commissionRateBps: 0,
+      commissionCents: savedOrder.commission_cents,
+      washerShareCents: savedOrder.washer_share_cents,
+      commissionRateBps: savedOrder.commission_rate_bps,
       squareApplicationId: appId,
-      squareLocationId: platformSeller.locationId,
+      squareLocationId: seller.location_id,
       squareEnvironment: environment,
     });
   } catch (error) {

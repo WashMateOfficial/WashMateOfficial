@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSquarePlatformAccessToken, squareApiBase } from "@/lib/payments/square";
+import { getSquareSellerAccessToken, squareApiBase } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 
@@ -53,13 +53,13 @@ export async function POST(request: Request) {
       .select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,commission_cents,commission_rate_bps,washer_share_cents,provider_assigned_at")
       .eq("id", orderId).eq("customer_id", customerId).maybeSingle();
     if (orderError || !order) return fail("We could not find this booking.", 404);
-    if (order.status !== "pending_payment") {
+    if (order.status !== "pending_payment" || !order.provider_id || !order.provider_assigned_at) {
       return fail("This booking is not ready for payment. Please start a new booking.", 409);
     }
     const { data: payment, error: paymentError } = await admin.from("payments")
       .select("id,status,amount_cents,provider_id,payment_provider,square_payment_id")
       .eq("order_id", orderId).eq("customer_id", customerId).maybeSingle();
-    if (paymentError || !payment || payment.payment_provider !== "square") {
+    if (paymentError || !payment || payment.provider_id !== order.provider_id || payment.payment_provider !== "square") {
       return fail("The secure payment record could not be verified.", 409);
     }
     if (payment.status === "succeeded" && payment.square_payment_id) {
@@ -69,9 +69,14 @@ export async function POST(request: Request) {
 
 
 
-    const seller = await getSquarePlatformAccessToken();
+    const seller = await getSquareSellerAccessToken(order.provider_id);
     const totalCents = Number(order.total_cents);
-    if (!Number.isSafeInteger(totalCents) || totalCents < 1 || Number(payment.amount_cents) !== totalCents) {
+    const commissionCents = Number(order.commission_cents);
+    const serviceSubtotalCents = Number(order.subtotal_cents);
+    if (![totalCents, commissionCents, serviceSubtotalCents].every(Number.isSafeInteger)
+      || totalCents < 1 || commissionCents < 0 || commissionCents > serviceSubtotalCents
+      || commissionCents > Math.floor(totalCents * (totalCents < 500 ? 0.6 : 0.9))
+      || Number(payment.amount_cents) !== totalCents) {
       return fail("The saved WashMate order total is invalid. No payment was taken.", 500);
     }
 
@@ -96,6 +101,7 @@ export async function POST(request: Request) {
           source_id: sourceId,
           idempotency_key: "wm-" + payment.id,
           amount_money: { amount: totalCents, currency: "USD" },
+          app_fee_money: { amount: commissionCents, currency: "USD" },
           location_id: seller.locationId,
           reference_id: payment.id,
           buyer_email_address: user?.email ?? undefined,
@@ -127,13 +133,13 @@ export async function POST(request: Request) {
     const squarePayment = result.payment;
     const processingFeeCents = (squarePayment.processing_fee ?? [])
       .reduce((sum, fee) => sum + Number(fee.amount_money?.amount ?? 0), 0);
-    const sellerProceedsCents = totalCents - processingFeeCents;
+    const sellerProceedsCents = totalCents - commissionCents - processingFeeCents;
     const completed = squarePayment.status === "COMPLETED";
     const { error: saveError } = await admin.from("payments").update({
       square_payment_id: squarePayment.id,
       square_merchant_id: seller.merchantId,
       square_location_id: seller.locationId,
-      square_application_fee_cents: 0,
+      square_application_fee_cents: commissionCents,
       square_processing_fee_cents: processingFeeCents,
       square_seller_proceeds_cents: sellerProceedsCents,
       status: completed ? "succeeded" : "pending",
