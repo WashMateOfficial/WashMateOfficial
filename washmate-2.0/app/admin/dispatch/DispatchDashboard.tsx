@@ -26,6 +26,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
   const [choices, setChoices] = useState<Record<string, string>>({});
+  const [checkoutLinks, setCheckoutLinks] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [squareConnected, setSquareConnected] = useState(false);
@@ -80,16 +81,16 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Could not assign this order.");
-      setNotice(`Order #${body.orderNumber} assigned. The provider still needs to accept the job.`);
+      if (body.checkoutUrl) setCheckoutLinks(current => ({ ...current, [orderId]: body.checkoutUrl }));
+      setNotice(`Order #${body.orderNumber} assigned. A secure Square checkout link is ready and expires in 30 minutes. Copy it to send to the customer.`);
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not assign this order.");
     } finally { setSaving(null); }
   }
 
-  const assignable = queue.orders.filter(order => order.status === "placed" && order.payment_status === "succeeded" && !order.provider_id);
-  const ownerFulfillment = assignable.length;
-  const awaitingPayment = queue.orders.filter(order => order.status === "pending_payment" || order.payment_status !== "succeeded");
+  const assignable = queue.orders.filter(order => order.status === "pending_payment" && order.payment_status === "pending" && !order.provider_id);
+  const awaitingPayment = queue.orders.filter(order => order.status === "pending_payment");
   const providerOptions = (order: Order) => queue.providers.filter(provider => order.pickup_zip && provider.zipCodes.includes(order.pickup_zip));
 
   return <main className="booking-page">
@@ -100,26 +101,26 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
     <section className="booking-page-intro wrap">
       <span className="eyebrow"><span className="eyebrow-dot" /> WASHMATE OPERATIONS</span>
       <h1>Order <em>dispatch.</em></h1>
-      <p>Welcome, {adminName}. New launch-period orders are paid to WashMate and fulfilled by the WashMate team. Marketplace assignment remains available for later expansion.</p>
+      <p>Welcome, {adminName}. New orders wait for an administrator to assign an approved, Square-connected washer. Customers pay only after assignment.</p>
     </section>
     <section className="dispatch-content wrap">
       <div className="dispatch-panel">
-        <div className="dispatch-panel-heading"><div><span className="mini-label">ADMIN DISPATCH QUEUE</span><h2>Owner-operated orders</h2></div><button className="button button-light" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
+        <div className="dispatch-panel-heading"><div><span className="mini-label">ADMIN DISPATCH QUEUE</span><h2>Orders awaiting washer assignment</h2></div><button className="button button-light" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
         <div className="dispatch-empty" style={{ marginBottom: 18 }}>
           <strong>{squareStatusLoading ? "Checking Square…" : squareConnected ? "Square is connected" : "Square account needs connecting"}</strong><br />
-          {squareConnected ? "Customer payments are routed to WashMate’s own merchant account." : "Connect WashMate’s Square merchant account before accepting customer payments."}
+          {squareConnected ? "Washers must connect an active Square account before they can be assigned an order." : "WashMate’s Square setup is not connected. Washer checkout links cannot be issued until Square is connected."}
           {!squareConnected ? <div style={{ marginTop: 12 }}><button className="button button-dark" type="button" disabled={squareConnecting || squareStatusLoading} onClick={() => void connectWashMateSquare()}>{squareConnecting ? "Connecting…" : "Connect WashMate Square"}</button></div> : null}
         </div>
         <div className="equipment-grid" style={{ marginBottom: 20 }}>
-          <div className="dispatch-empty"><strong>{ownerFulfillment}</strong><br />Paid · ready for WashMate fulfillment</div>
-          <div className="dispatch-empty"><strong>{awaitingPayment.length}</strong><br />Awaiting payment confirmation</div>
+          <div className="dispatch-empty"><strong>{assignable.length}</strong><br />Awaiting washer assignment</div>
+          <div className="dispatch-empty"><strong>{awaitingPayment.filter(order => !!order.provider_id).length}</strong><br />Assigned · awaiting customer payment</div>
           <div className="dispatch-empty"><strong>{queue.providers.length}</strong><br />Approved active washers</div>
         </div>
         {notice ? <p role="status" className="dispatch-notice">{notice}</p> : null}
         {error ? <p role="alert" className="dispatch-notice">{error}</p> : null}
-        {loading ? <p className="dispatch-empty">Loading current orders…</p> : queue.orders.length === 0 ? <p className="dispatch-empty">No pending orders are in the database yet. Paid orders with status “placed” will appear here.</p> : queue.orders.map(order => {
+        {loading ? <p className="dispatch-empty">Loading current orders…</p> : queue.orders.length === 0 ? <p className="dispatch-empty">No orders are waiting for administrator assignment yet.</p> : queue.orders.map(order => {
           const eligible = providerOptions(order);
-          const canAssign = order.status === "placed" && order.payment_status === "succeeded" && !order.provider_id && order.booking_details?.fulfillment_mode !== "owner_operated";
+          const canAssign = order.status === "pending_payment" && order.payment_status === "pending" && !order.provider_id;
           return <article className="dispatch-claimed-order" key={order.id}>
             <div style={{ flex: 1, minWidth: 250 }}>
               <strong>WashMate #{order.order_number} · {order.status.replaceAll("_", " ")}</strong>
@@ -135,9 +136,12 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
                 <option value="">Choose eligible washer…</option>
                 {eligible.map(provider => <option key={provider.id} value={provider.id}>{provider.name} · {provider.services.join(", ")}</option>)}
               </select>
-              <button className="button button-dark" type="button" disabled={!choices[order.id] || saving === order.id} onClick={() => void assign(order.id)}>{saving === order.id ? "Assigning…" : "Assign washer"}</button>
+              <button className="button button-dark" type="button" disabled={!choices[order.id] || saving === order.id} onClick={() => void assign(order.id)}>{saving === order.id ? "Assigning…" : "Assign washer & create checkout link"}</button>
               {eligible.length === 0 ? <small>No approved active washer currently lists this pickup ZIP. Add provider approval, an active service, and ZIP coverage first.</small> : null}
-            </div> : <div><strong>{order.payment_status !== "succeeded" ? "Waiting for verified payment" : order.provider_id ? "Assigned to marketplace washer" : "Owner-operated · WashMate fulfillment"}</strong></div>}
+            </div> : <div style={{ minWidth: 240, display: "grid", gap: 8 }}>
+              <strong>{order.provider_id ? (order.payment_status === "succeeded" ? "Paid · assigned washer" : "Assigned · awaiting customer payment") : "Not yet assigned"}</strong>
+              {checkoutLinks[order.id] ? <><a href={checkoutLinks[order.id]} target="_blank" rel="noreferrer" style={{ overflowWrap: "anywhere" }}>Open secure checkout link</a><button className="button button-light" type="button" onClick={() => { void navigator.clipboard.writeText(checkoutLinks[order.id]); setNotice(`Checkout link for order #${order.order_number} copied.`); }}>Copy checkout link</button></> : null}
+            </div>}
           </article>;
         })}
       </div>
