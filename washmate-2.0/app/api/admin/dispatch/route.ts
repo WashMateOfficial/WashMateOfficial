@@ -147,6 +147,9 @@ export async function POST(request: Request) {
     if (environment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
       return NextResponse.json({ error: "Live Square checkout is disabled. No live checkout link was created." }, { status: 503 });
     }
+    if (environment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED !== "true") {
+      return NextResponse.json({ error: "Live Square checkout is blocked until WashMate's tax treatment and checkout tax configuration are verified. No checkout link was created." }, { status: 503 });
+    }
     const body = await request.json().catch(() => null);
     const orderId = typeof body?.orderId === "string" ? body.orderId : "";
     const providerId = typeof body?.providerId === "string" ? body.providerId : "";
