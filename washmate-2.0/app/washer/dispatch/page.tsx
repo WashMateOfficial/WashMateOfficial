@@ -82,11 +82,13 @@ export default function WasherDispatchPage() {
       setIsProvider(profile?.role === "provider");
       if (profile?.role === "provider") {
         await refresh(user.id);
-        dispatchChannel = supabase.channel("washer-dispatch-" + user.id)
-          .on("postgres_changes", { event: "*", schema: "public", table: "washer_order_broadcasts", filter: "washer_id=eq." + user.id }, () => {
-            void refresh(user.id);
-          })
-          .subscribe();
+        if (active) {
+          dispatchChannel = supabase.channel("washer-dispatch-" + user.id)
+            .on("postgres_changes", { event: "*", schema: "public", table: "washer_order_broadcasts", filter: "washer_id=eq." + user.id }, () => {
+              void refresh(user.id);
+            })
+            .subscribe();
+        }
       }
       if (active) setLoading(false);
     }
