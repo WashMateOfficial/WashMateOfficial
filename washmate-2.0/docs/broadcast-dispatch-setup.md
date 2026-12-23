@@ -29,9 +29,11 @@ Add a GitHub Actions repository secret:
 
 Resend requires a verified sending domain. Until the key and sender are configured, the database outbox retains email notifications as pending and the washer website board remains available.
 
-## Scheduled delivery
+## Delivery and retries
 
-The GitHub Actions workflow `.github/workflows/washmate-dispatch-fanout.yml` invokes the worker every five minutes and can also be run manually. Order creation attempts immediate delivery when `DISPATCH_WORKER_SECRET` is present; the scheduled worker retries pending/failed delivery records.
+Order creation attempts immediate delivery when `DISPATCH_WORKER_SECRET` is present. The GitHub Actions workflow `.github/workflows/washmate-dispatch-fanout.yml` provides a manual worker trigger.
+
+The outbox is durable and failed records remain available for retry. A recurring Render Cron job (or a scheduled workflow on the repository's default branch) still needs to be provisioned after the preview service is running this code. GitHub scheduled workflows run only from the repository's default branch, so the feature-branch workflow is intentionally manual-only until this is wired to the deployed preview service.
 
 ## Push notifications
 
