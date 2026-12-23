@@ -1,6 +1,14 @@
 -- Broadcast every new unpaid order to every fully approved washer.
 -- Online status and service ZIP/radius are deliberately NOT part of recipient selection.
 -- Full pickup address remains on orders and is not copied into the broadcast table.
+-- These nullable/defaulted fields align staging's older orders table with the
+-- current checkout RPC and existing app contract before the trigger references them.
+alter table public.orders
+  add column if not exists service_type text,
+  add column if not exists estimated_weight_lbs numeric,
+  add column if not exists estimated_bag_count integer,
+  add column if not exists distance_fee_cents integer not null default 0,
+  add column if not exists booking_details jsonb not null default '{}'::jsonb;
 
 create table if not exists public.washer_order_broadcasts (
   id uuid primary key default gen_random_uuid(),
@@ -140,8 +148,30 @@ revoke all on function private.wm_broadcast_new_order_to_washers() from public, 
 
 drop trigger if exists wm_broadcast_new_order_to_washers on public.orders;
 create trigger wm_broadcast_new_order_to_washers
-  after insert on public.orders
+  after update of requested_pickup_window_start, requested_pickup_window_end on public.orders
   for each row execute function private.wm_broadcast_new_order_to_washers();
+
+create or replace function private.wm_close_order_broadcasts()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if new.provider_id is not null or new.status <> 'pending_payment' then
+    update public.washer_order_broadcasts
+      set claimed_at = coalesce(claimed_at, now()), updated_at = now()
+    where order_id = new.id;
+  end if;
+  return new;
+end;
+$;
+revoke all on function private.wm_close_order_broadcasts() from public, anon, authenticated;
+
+drop trigger if exists wm_close_order_broadcasts on public.orders;
+create trigger wm_close_order_broadcasts
+  after update of provider_id, status on public.orders
+  for each row execute function private.wm_close_order_broadcasts();
 
 do $
 begin
