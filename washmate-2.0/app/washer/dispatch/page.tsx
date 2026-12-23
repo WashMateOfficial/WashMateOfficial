@@ -68,6 +68,7 @@ export default function WasherDispatchPage() {
 
   useEffect(() => {
     let active = true;
+    let dispatchChannel: ReturnType<typeof supabase.channel> | null = null;
     async function initialize() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!active) return;
@@ -81,26 +82,18 @@ export default function WasherDispatchPage() {
       setIsProvider(profile?.role === "provider");
       if (profile?.role === "provider") {
         await refresh(user.id);
-        const channel = supabase.channel("washer-dispatch-" + user.id)
+        dispatchChannel = supabase.channel("washer-dispatch-" + user.id)
           .on("postgres_changes", { event: "*", schema: "public", table: "washer_order_broadcasts", filter: "washer_id=eq." + user.id }, () => {
             void refresh(user.id);
           })
           .subscribe();
-        if (active) {
-          // Supabase removes this channel on unmount below.
-          (window as Window & { __washmateDispatchChannel?: typeof channel }).__washmateDispatchChannel = channel;
-        }
       }
       if (active) setLoading(false);
     }
     void initialize();
     return () => {
       active = false;
-      const channel = (window as Window & { __washmateDispatchChannel?: ReturnType<typeof supabase.channel> }).__washmateDispatchChannel;
-      if (channel) {
-        void supabase.removeChannel(channel);
-        delete (window as Window & { __washmateDispatchChannel?: typeof channel }).__washmateDispatchChannel;
-      }
+      if (dispatchChannel) void supabase.removeChannel(dispatchChannel);
     };
   }, [supabase, refresh]);
 
