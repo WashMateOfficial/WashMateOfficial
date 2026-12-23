@@ -168,7 +168,7 @@ export default function WasherDispatchPage() {
       </nav>
       <section className="booking-page-intro wrap">
         <span className="eyebrow"><span className="eyebrow-dot" /> WASHER DISPATCH</span>
-        <h1>Your assigned orders.<br /><em>Ready to go.</em></h1>
+        <h1>New work.<br /><em>Ready to claim.</em></h1>
         <p>Every approved washer receives every new order opportunity, whether online or offline. Claim an available order to win it; the first successful claim is final. Your full pickup address appears only after you win the order.</p>
       </section>
       <section className="dispatch-content wrap">
