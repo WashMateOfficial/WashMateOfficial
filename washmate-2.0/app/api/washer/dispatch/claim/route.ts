@@ -7,17 +7,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const { user, error: authError } = await createRequestClient(request);
-  if (authError || !user) return NextResponse.json({ error: "Sign in to claim this order." }, { status: 401 });
+  const { supabase, user, error: authError } = await createRequestClient(request);
+  if (authError || !user || !supabase) return NextResponse.json({ error: "Sign in to claim this order." }, { status: 401 });
 
   const body = await request.json().catch(() => null);
   const orderId = typeof body?.orderId === "string" ? body.orderId : "";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(orderId)) {
     return NextResponse.json({ error: "Choose a valid order." }, { status: 400 });
   }
-
-  const { supabase, error: clientError } = await createRequestClient(request);
-  if (clientError || !supabase) return NextResponse.json({ error: "Could not verify your washer session." }, { status: 401 });
 
   const { data: claimRows, error: claimError } = await supabase.rpc("wm_claim_broadcast_order", { p_order_id: orderId });
   if (claimError) {
