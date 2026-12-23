@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       return fail("This booking is not ready for payment. Please start a new booking.", 409);
     }
     const { data: payment, error: paymentError } = await admin.from("payments")
-      .select("id,status,amount_cents,provider_id,payment_provider,square_payment_id")
+      .select("id,status,amount_cents,provider_id,payment_provider,square_payment_id,square_processing_fee_estimated_cents,washer_target_cents")
       .eq("order_id", orderId).eq("customer_id", customerId).maybeSingle();
     if (paymentError || !payment || payment.provider_id !== order.provider_id || payment.payment_provider !== "square") {
       return fail("The secure payment record could not be verified.", 409);
@@ -73,12 +73,14 @@ export async function POST(request: Request) {
     const seller = await getSquareSellerAccessToken(order.provider_id);
     const totalCents = Number(order.total_cents);
     const commissionCents = Number(order.commission_cents);
-    const serviceSubtotalCents = Number(order.subtotal_cents);\n    const washerTargetCents = Number(order.washer_share_cents);
-    if (![totalCents, commissionCents, serviceSubtotalCents].every(Number.isSafeInteger)
-      || totalCents < 1 || commissionCents < 0 || commissionCents > serviceSubtotalCents
-      || commissionCents > Math.floor(totalCents * (totalCents < 500 ? 0.6 : 0.9))
+    const washerTargetCents = Number(order.washer_share_cents);
+    const estimatedProcessingFeeCents = Number(payment.square_processing_fee_estimated_cents);
+    if (![totalCents, commissionCents, washerTargetCents, estimatedProcessingFeeCents].every(Number.isSafeInteger)
+      || totalCents < 1 || commissionCents < 0 || washerTargetCents < 0 || estimatedProcessingFeeCents < 0
+      || totalCents !== commissionCents + washerTargetCents + estimatedProcessingFeeCents
+      || Number(payment.washer_target_cents) !== washerTargetCents
       || Number(payment.amount_cents) !== totalCents) {
-      return fail("The saved WashMate order total is invalid. No payment was taken.", 500);
+      return fail("The saved WashMate order accounting is invalid. No payment was taken.", 500);
     }
 
     if (checkoutTokenHash) {
