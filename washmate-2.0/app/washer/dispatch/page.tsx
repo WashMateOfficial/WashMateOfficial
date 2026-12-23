@@ -15,6 +15,17 @@ type ClaimedOrder = {
   delivery_window_end: string | null;
 };
 
+type BroadcastOrder = {
+  id: string;
+  order_id: string;
+  pickup_zip: string | null;
+  service_type: string | null;
+  estimated_weight_lbs: number | null;
+  estimated_bag_count: number | null;
+  requested_pickup_window_start: string | null;
+  requested_pickup_window_end: string | null;
+};
+
 function addressLabel(address: Record<string, unknown>) {
   return [
     address.address_line1 ?? address.address,
@@ -31,6 +42,7 @@ export default function WasherDispatchPage() {
   const [isProvider, setIsProvider] = useState(false);
   const [loading, setLoading] = useState(true);
   const [claimed, setClaimed] = useState<ClaimedOrder[]>([]);
+  const [available, setAvailable] = useState<BroadcastOrder[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -42,6 +54,16 @@ export default function WasherDispatchPage() {
       .order("pickup_window_start", { ascending: true });
     if (error) setNotice(error.message);
     else setClaimed((data ?? []) as ClaimedOrder[]);
+
+    const { data: broadcasts, error: broadcastError } = await supabase
+      .from("washer_order_broadcasts")
+      .select("id,order_id,pickup_zip,service_type,estimated_weight_lbs,estimated_bag_count,requested_pickup_window_start,requested_pickup_window_end")
+      .eq("washer_id", id)
+      .is("claimed_at", null)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (broadcastError) setNotice(broadcastError.message);
+    else setAvailable((broadcasts ?? []) as BroadcastOrder[]);
   }, [supabase]);
 
   useEffect(() => {
@@ -57,12 +79,53 @@ export default function WasherDispatchPage() {
       const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
       if (!active) return;
       setIsProvider(profile?.role === "provider");
-      if (profile?.role === "provider") await refresh(user.id);
+      if (profile?.role === "provider") {
+        await refresh(user.id);
+        const channel = supabase.channel("washer-dispatch-" + user.id)
+          .on("postgres_changes", { event: "*", schema: "public", table: "washer_order_broadcasts", filter: "washer_id=eq." + user.id }, () => {
+            void refresh(user.id);
+          })
+          .subscribe();
+        if (active) {
+          // Supabase removes this channel on unmount below.
+          (window as Window & { __washmateDispatchChannel?: typeof channel }).__washmateDispatchChannel = channel;
+        }
+      }
       if (active) setLoading(false);
     }
     void initialize();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      const channel = (window as Window & { __washmateDispatchChannel?: ReturnType<typeof supabase.channel> }).__washmateDispatchChannel;
+      if (channel) {
+        void supabase.removeChannel(channel);
+        delete (window as Window & { __washmateDispatchChannel?: typeof channel }).__washmateDispatchChannel;
+      }
+    };
   }, [supabase, refresh]);
+
+  async function claimOrder(orderId: string) {
+    setBusy(true);
+    setNotice("");
+    try {
+      const response = await fetch("/api/washer/dispatch/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "This order is no longer available.");
+      setNotice(result.customerNotified
+        ? `You claimed WashMate #${result.orderNumber}. The customer was emailed a secure Square checkout link.`
+        : `You claimed WashMate #${result.orderNumber}. Checkout is prepared; customer email delivery needs administrator follow-up.`);
+      if (userId) await refresh(userId);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not claim this order.");
+      if (userId) await refresh(userId);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function markPickedUp(orderId: string) {
     if (!userId) return;
@@ -111,15 +174,28 @@ export default function WasherDispatchPage() {
       <section className="booking-page-intro wrap">
         <span className="eyebrow"><span className="eyebrow-dot" /> WASHER DISPATCH</span>
         <h1>Your assigned orders.<br /><em>Ready to go.</em></h1>
-        <p>WashMate administrators assign paid orders to approved washers. Open the pickup address in your preferred map app, then keep the customer updated at each step.</p>
+        <p>Every approved washer receives every new order opportunity, whether online or offline. Claim an available order to win it; the first successful claim is final. Your full pickup address appears only after you win the order.</p>
       </section>
       <section className="dispatch-content wrap">
         {loading ? <p className="dispatch-empty">Loading your assigned orders…</p> : !isProvider ? (
           <div className="dispatch-empty"><h2>Washer access required</h2><p>This dispatch board is available to approved washer accounts.</p></div>
         ) : (
           <div className="dispatch-panel">
-            <div className="dispatch-panel-heading"><div><span className="mini-label">YOUR ASSIGNED PICKUPS</span><h2>Work queue</h2></div><span className="dispatch-count">{claimed.length} active</span></div>
-            <p className="dispatch-help">Only orders assigned to your washer account after successful customer payment appear here. Customer address details are provided for fulfillment and navigation.</p>
+            <div className="dispatch-panel-heading"><div><span className="mini-label">NEW ORDER OPPORTUNITIES</span><h2>Available to claim</h2></div><span className="dispatch-count">{available.length} open</span></div>
+            <p className="dispatch-help">These order summaries are broadcast to all approved washers at the same time. No washer needs to be online when the order arrives. Full street address is withheld until your claim succeeds.</p>
+            {available.length ? available.map((order) => (
+              <article className="dispatch-claimed-order" key={order.id}>
+                <div style={{ flex: 1, minWidth: 250 }}>
+                  <strong>New WashMate order</strong>
+                  <p>{order.pickup_zip ? `Pickup area ZIP ${order.pickup_zip}` : "Kansas City metro pickup"}</p>
+                  <small>{order.estimated_bag_count ?? "—"} bags · {order.estimated_weight_lbs ? `${Number(order.estimated_weight_lbs).toFixed(1)} lb estimated` : "Weight pending"} · {order.service_type ?? "Laundry service"}</small>
+                  {order.requested_pickup_window_start ? <small>Requested pickup: {new Date(order.requested_pickup_window_start).toLocaleString("en-US", { timeZone: "America/Chicago" })}</small> : null}
+                </div>
+                <button className="button button-dark" type="button" disabled={busy} onClick={() => void claimOrder(order.order_id)}>{busy ? "Claiming…" : "Claim this order"}</button>
+              </article>
+            )) : <p className="dispatch-empty">No open order opportunities right now. New broadcasts will appear here automatically.</p>}
+            <div className="dispatch-panel-heading" style={{ marginTop: 28 }}><div><span className="mini-label">YOUR ASSIGNED PICKUPS</span><h2>Work queue</h2></div><span className="dispatch-count">{claimed.length} active</span></div>
+            <p className="dispatch-help">Orders you successfully claimed appear here after assignment. Customer address details are provided for fulfillment and navigation.</p>
             {claimed.length ? claimed.map((order) => {
               const destination = encodeURIComponent(addressLabel(order.pickup_address));
               const appleMaps = "https://maps.apple.com/?daddr=" + destination;
