@@ -48,6 +48,7 @@ create policy "Washers can read their own order broadcasts"
   using (washer_id = auth.uid());
 revoke all on public.washer_order_broadcasts from anon;
 grant select on public.washer_order_broadcasts to authenticated;
+grant select, insert, update, delete on public.washer_order_broadcasts to service_role;
 
 create table if not exists public.washer_push_tokens (
   id uuid primary key default gen_random_uuid(),
@@ -68,6 +69,7 @@ create policy "Washers manage their own push tokens"
   using (washer_id = auth.uid())
   with check (washer_id = auth.uid());
 grant select, insert, update, delete on public.washer_push_tokens to authenticated;
+grant select, insert, update, delete on public.washer_push_tokens to service_role;
 
 create or replace function private.wm_is_fully_approved_washer(p_washer_id uuid)
 returns boolean
