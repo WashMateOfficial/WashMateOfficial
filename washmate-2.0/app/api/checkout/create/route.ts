@@ -139,6 +139,26 @@ export async function POST(request: Request) {
     }
 
     const order = orderRows[0];
+
+    // The database trigger has already persisted one broadcast row per fully
+    // approved washer. Deliver immediately when the worker secret is configured;
+    // pending rows remain durable for the scheduled retry worker otherwise.
+    const dispatchWorkerSecret = process.env.DISPATCH_WORKER_SECRET;
+    if (dispatchWorkerSecret) {
+      try {
+        const fanoutResponse = await fetch(new URL("/api/internal/dispatch/fanout", request.url), {
+          method: "POST",
+          headers: { Authorization: `Bearer ${dispatchWorkerSecret}` },
+          cache: "no-store",
+        });
+        if (!fanoutResponse.ok) {
+          console.error("WashMate dispatch fanout deferred:", fanoutResponse.status);
+        }
+      } catch (fanoutError) {
+        console.error("WashMate dispatch fanout deferred:", fanoutError);
+      }
+    }
+
     return NextResponse.json({
       orderId: order.order_id,
       orderNumber: order.order_number,
@@ -147,10 +167,10 @@ export async function POST(request: Request) {
       pickupDate,
       pickupWindowStart: reservedWindow?.window_start.slice(0, 5),
       pickupWindowEnd: reservedWindow?.window_end.slice(0, 5),
-      status: "awaiting_admin_assignment",
-      awaitingAdminAssignment: true,
+      status: "awaiting_washer_claim",
+      awaitingWasherClaim: true,
       paymentRequired: false,
-      message: "Your request is saved. WashMate has reserved a two-hour pickup appointment and will assign an eligible washer before sending you a secure Square checkout link. You have not been charged.",
+      message: "Your request is saved and broadcast to every approved WashMate washer. The first washer to claim it will be assigned, then you will receive a secure Square checkout link. You have not been charged.",
     });
   } catch (error) {
     console.error(JSON.stringify({
