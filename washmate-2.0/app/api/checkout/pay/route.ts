@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     const seller = await getSquareSellerAccessToken(order.provider_id);
     const totalCents = Number(order.total_cents);
     const commissionCents = Number(order.commission_cents);
-    const serviceSubtotalCents = Number(order.subtotal_cents);
+    const serviceSubtotalCents = Number(order.subtotal_cents);\n    const washerTargetCents = Number(order.washer_share_cents);
     if (![totalCents, commissionCents, serviceSubtotalCents].every(Number.isSafeInteger)
       || totalCents < 1 || commissionCents < 0 || commissionCents > serviceSubtotalCents
       || commissionCents > Math.floor(totalCents * (totalCents < 500 ? 0.6 : 0.9))
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
     const squarePayment = result.payment;
     const processingFeeCents = (squarePayment.processing_fee ?? [])
       .reduce((sum, fee) => sum + Number(fee.amount_money?.amount ?? 0), 0);
-    const sellerProceedsCents = totalCents - commissionCents - processingFeeCents;
+    const sellerProceedsCents = totalCents - commissionCents - processingFeeCents;\n    const sellerProceedsVarianceCents = sellerProceedsCents - washerTargetCents;
     const completed = squarePayment.status === "COMPLETED";
     const { error: saveError } = await admin.from("payments").update({
       square_payment_id: squarePayment.id,
@@ -142,7 +142,7 @@ export async function POST(request: Request) {
       square_location_id: seller.locationId,
       square_application_fee_cents: commissionCents,
       square_processing_fee_cents: processingFeeCents,
-      square_seller_proceeds_cents: sellerProceedsCents,
+      square_seller_proceeds_cents: sellerProceedsCents,\n      square_seller_proceeds_variance_cents: sellerProceedsVarianceCents,
       status: completed ? "succeeded" : "pending",
       updated_at: new Date().toISOString(),
     }).eq("id", payment.id);
