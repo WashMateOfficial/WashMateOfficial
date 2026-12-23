@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     const commissionCents = Number(order.commission_cents);
     const washerTargetCents = Number(order.washer_share_cents);
     const estimatedProcessingFeeCents = Number(payment.square_processing_fee_estimated_cents);
-    if (![totalCents, commissionCents, washerTargetCents, estimatedProcessingFeeCents].every(Number.isSafeInteger)
+    if (order.washer_share_cents == null || payment.washer_target_cents == null || payment.square_processing_fee_estimated_cents == null\n      || ![totalCents, commissionCents, washerTargetCents, estimatedProcessingFeeCents].every(Number.isSafeInteger)
       || totalCents < 1 || commissionCents < 0 || washerTargetCents < 0 || estimatedProcessingFeeCents < 0
       || totalCents !== commissionCents + washerTargetCents + estimatedProcessingFeeCents
       || Number(payment.washer_target_cents) !== washerTargetCents
