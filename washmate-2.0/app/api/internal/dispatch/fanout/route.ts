@@ -47,8 +47,22 @@ export async function POST(request: Request) {
       row.requested_pickup_window_start ? `Requested pickup: ${new Date(row.requested_pickup_window_start).toLocaleString("en-US", { timeZone: "America/Chicago" })}` : null,
     ].filter(Boolean) as string[];
 
-    const { data: current } = await db.from("washer_order_broadcasts")
-      .select("email_status,push_status").eq("id", row.id).maybeSingle();
+    const [{ data: current }, { data: orderState }] = await Promise.all([
+      db.from("washer_order_broadcasts").select("email_status,push_status").eq("id", row.id).maybeSingle(),
+      db.from("orders").select("provider_id,status").eq("id", row.order_id).maybeSingle(),
+    ]);
+
+    // A washer may claim between the scheduled fanout run and this delivery.
+    // Never send stale "available" alerts after an order has been assigned/closed.
+    if (!orderState || orderState.provider_id || orderState.status !== "pending_payment") {
+      await db.from("washer_order_broadcasts").update({
+        claimed_at: new Date().toISOString(),
+        email_status: current?.email_status === "sent" ? "sent" : "skipped",
+        push_status: current?.push_status === "sent" ? "sent" : "skipped",
+        updated_at: new Date().toISOString(),
+      }).eq("id", row.id);
+      continue;
+    }
 
     if (current?.email_status === "pending" || current?.email_status === "failed") {
       if (!apiKey || !from) {
