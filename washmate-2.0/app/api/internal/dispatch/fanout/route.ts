@@ -28,7 +28,6 @@ export async function POST(request: Request) {
   const { data: rows, error } = await db.from("washer_order_broadcasts")
     .select("id,order_id,washer_id,washer_email,pickup_zip,service_type,estimated_weight_lbs,estimated_bag_count,requested_pickup_window_start,requested_pickup_window_end,email_attempts,push_attempts")
     .or("email_status.eq.pending,email_status.eq.failed,push_status.eq.pending,push_status.eq.failed")
-    .lt("email_attempts", 8)
     .order("created_at", { ascending: true })
     .limit(100);
   if (error) return NextResponse.json({ error: "Could not load dispatch outbox." }, { status: 500 });
@@ -54,10 +53,13 @@ export async function POST(request: Request) {
     if (current?.email_status === "pending" || current?.email_status === "failed") {
       if (!apiKey || !from) {
         await db.from("washer_order_broadcasts").update({
-          email_status: "failed", email_attempts: row.email_attempts + 1,
+          email_status: "pending",
           last_error: "Email provider is not configured. Set RESEND_API_KEY and WASHMATE_FROM_EMAIL.",
           updated_at: new Date().toISOString(),
         }).eq("id", row.id);
+        emailFailed++;
+      } else if (row.email_attempts >= 8) {
+        // Leave the failed record visible for administrator follow-up.
         emailFailed++;
       } else {
         try {
@@ -98,7 +100,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (current?.push_status === "pending" || current?.push_status === "failed") {
+    if ((current?.push_status === "pending" || current?.push_status === "failed") && row.push_attempts < 8) {
       const { data: tokens, error: tokenError } = await db.from("washer_push_tokens")
         .select("expo_push_token").eq("washer_id", row.washer_id).eq("enabled", true);
       if (tokenError) {
