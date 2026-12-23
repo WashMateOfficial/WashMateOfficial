@@ -158,7 +158,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if new.provider_id is not null or new.status <> 'pending_payment' then
     update public.washer_order_broadcasts
@@ -167,7 +167,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function private.wm_close_order_broadcasts() from public, anon, authenticated;
 
 drop trigger if exists wm_close_order_broadcasts on public.orders;
@@ -187,7 +187,7 @@ begin
     alter publication supabase_realtime add table public.washer_order_broadcasts;
   end if;
 end;
-$;
+$$;
 
 create or replace function public.wm_claim_broadcast_order(p_order_id uuid)
 returns table(order_id uuid, order_number bigint, washer_id uuid, customer_id uuid)
