@@ -136,7 +136,8 @@ export async function POST(request: Request) {
     const squarePayment = result.payment;
     const processingFeeCents = (squarePayment.processing_fee ?? [])
       .reduce((sum, fee) => sum + Number(fee.amount_money?.amount ?? 0), 0);
-    const sellerProceedsCents = totalCents - commissionCents - processingFeeCents;\n    const sellerProceedsVarianceCents = sellerProceedsCents - washerTargetCents;
+    const sellerProceedsCents = totalCents - commissionCents - processingFeeCents;
+    const sellerProceedsVarianceCents = sellerProceedsCents - washerTargetCents;
     const completed = squarePayment.status === "COMPLETED";
     const { error: saveError } = await admin.from("payments").update({
       square_payment_id: squarePayment.id,
@@ -144,7 +145,8 @@ export async function POST(request: Request) {
       square_location_id: seller.locationId,
       square_application_fee_cents: commissionCents,
       square_processing_fee_cents: processingFeeCents,
-      square_seller_proceeds_cents: sellerProceedsCents,\n      square_seller_proceeds_variance_cents: sellerProceedsVarianceCents,
+      square_seller_proceeds_cents: sellerProceedsCents,
+      square_seller_proceeds_variance_cents: sellerProceedsVarianceCents,
       status: completed ? "succeeded" : "pending",
       updated_at: new Date().toISOString(),
     }).eq("id", payment.id);
