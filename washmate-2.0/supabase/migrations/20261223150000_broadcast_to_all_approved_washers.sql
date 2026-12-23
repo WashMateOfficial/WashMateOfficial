@@ -143,6 +143,20 @@ create trigger wm_broadcast_new_order_to_washers
   after insert on public.orders
   for each row execute function private.wm_broadcast_new_order_to_washers();
 
+do $
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'washer_order_broadcasts'
+    ) then
+    alter publication supabase_realtime add table public.washer_order_broadcasts;
+  end if;
+end;
+$;
+
 create or replace function public.wm_claim_broadcast_order(p_order_id uuid)
 returns table(order_id uuid, order_number bigint, washer_id uuid, customer_id uuid)
 language plpgsql
@@ -157,6 +171,12 @@ declare
 begin
   if v_washer_id is null or not private.wm_is_fully_approved_washer(v_washer_id) then
     raise exception 'Only fully approved washers with an active Square connection can claim orders';
+  end if;
+  if not exists (
+    select 1 from public.washer_order_broadcasts b
+    where b.order_id = p_order_id and b.washer_id = v_washer_id
+  ) then
+    raise exception 'This order was not broadcast to your washer account';
   end if;
 
   -- Atomic first-successful-claim gate. Competing requests serialize on this row.
