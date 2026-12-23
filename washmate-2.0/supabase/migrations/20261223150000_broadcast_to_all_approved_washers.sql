@@ -175,7 +175,7 @@ create trigger wm_close_order_broadcasts
   after update of provider_id, status on public.orders
   for each row execute function private.wm_close_order_broadcasts();
 
-do $
+do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
     and not exists (
