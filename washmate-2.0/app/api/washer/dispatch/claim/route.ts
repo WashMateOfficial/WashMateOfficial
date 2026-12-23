@@ -81,6 +81,8 @@ export async function POST(request: Request) {
     checkoutUrl: checkoutUrl.toString(),
     checkoutExpiresAt: expiresAt,
     customerNotified,
-    message: "You won the order. The customer has been sent a secure Square checkout link.",
+    message: customerNotified
+      ? "You won the order. The customer has been sent a secure Square checkout link."
+      : "You won the order. Checkout is prepared, but customer email delivery needs administrator follow-up.",
   });
 }
