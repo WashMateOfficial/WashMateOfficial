@@ -2,9 +2,15 @@ name: WashMate dispatch notification outbox
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
 
 permissions:
   contents: read
+
+concurrency:
+  group: washmate-dispatch-fanout
+  cancel-in-progress: false
 
 jobs:
   deliver:
@@ -18,6 +24,8 @@ jobs:
           test -n "$DISPATCH_WORKER_URL"
           test -n "$DISPATCH_WORKER_SECRET"
           curl --fail-with-body --silent --show-error \
+            --connect-timeout 10 \
+            --max-time 120 \
             --request POST \
             --header "Authorization: Bearer $DISPATCH_WORKER_SECRET" \
             "$DISPATCH_WORKER_URL/api/internal/dispatch/fanout"
