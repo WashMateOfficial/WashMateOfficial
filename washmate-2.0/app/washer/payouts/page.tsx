@@ -87,7 +87,7 @@ export default function WasherPayoutsPage() {
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "5px 12px", marginTop: 9, fontSize: 13 }}>
                   <span>Washer service share</span><strong>{"$" + (item.serviceShareCents / 100).toFixed(2)}</strong>
-                  <span>Distance fee</span><strong>{"$" + (item.distanceFeeCents / 100).toFixed(2)}</strong>
+                  <span>Pickup/delivery payment</span><strong>{"$" + (item.distanceFeeCents / 100).toFixed(2)}</strong>
                   <span>Square processing fee</span><strong>{item.processingFeeCents === null ? "Pending" : "-$" + (item.processingFeeCents / 100).toFixed(2)}</strong>
                   <span>Estimated seller proceeds</span><strong>{item.sellerProceedsCents === null ? "Pending payment" : "$" + (item.sellerProceedsCents / 100).toFixed(2)}</strong>
                 </div>
@@ -95,7 +95,7 @@ export default function WasherPayoutsPage() {
             </div>
           )}
         </section>
-        <p style={{ marginTop: 20, color: "#78857d", fontSize: 12, lineHeight: 1.6 }}>WashMate’s starting service commission is 20% of the laundry-service subtotal. Your gross service share is 80%, before Square processing fees, refunds, or adjustments. Tips are assigned to the washer. This page does not promise instant bank transfers.</p>
+        <p style={{ marginTop: 20, color: "#78857d", fontSize: 12, lineHeight: 1.6 }}>Washer compensation is $27 for each standard bag, including additional bags in the same order, plus one $5.99 pickup/delivery payment per order. Square processing fees are recorded separately; actual seller proceeds may vary from the target and are shown for reconciliation. Tips are assigned to the washer. This page does not promise instant bank transfers.</p>
       </section>
     </main>
   );
