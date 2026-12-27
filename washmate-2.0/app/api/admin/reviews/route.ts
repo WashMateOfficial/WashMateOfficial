@@ -15,7 +15,7 @@ export async function GET(request:Request){
  try{
   const db=createAdminClient();
   const [{data:reviews,error:reviewError},{data:deliveredOrders,error:orderError}]=await Promise.all([
-   db.from("washer_reviews").select("id,order_id,customer_id,provider_id,rating,review_text,status,admin_notes,created_at,moderated_at").order("created_at",{ascending:false}).limit(300),
+   db.from("washer_reviews").select("id,order_id,customer_id,provider_id,rating,review_text,public_consent,status,admin_notes,created_at,moderated_at").order("created_at",{ascending:false}).limit(300),
    db.from("orders").select("id,provider_id").eq("status","delivered").not("provider_id","is",null).limit(5000)
   ]);
   if(reviewError||orderError)throw reviewError||orderError;
