@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const TRAINING_VERSION = "washmate-wash-fold-basics-v1";
 const DISCLOSURE_DRAFT_VERSION = "washmate-provider-disclosure-draft-2026-12-22";
-const ANSWERS = ["care-label", "sort-colors", "avoid-overload", "follow-care-settings", "clean-folding-surface"];
+const ANSWERS = ["care-label", "sort-colors", "avoid-overload", "follow-care-settings", "clean-folding-surface", "final-quality-check"];
 
 async function getApplicant(request: Request) {
   const { user, error } = await createRequestClient(request);
@@ -51,8 +51,9 @@ export async function POST(request: Request) {
     if (answers.length !== ANSWERS.length) {
       return NextResponse.json({ error: "Complete every training quiz question." }, { status: 400 });
     }
-    const score = Math.round(answers.reduce((total: number, answer: string, index: number) => total + (answer === ANSWERS[index] ? 20 : 0), 0));
-    const passed = score >= 80;
+    const correctAnswers = answers.reduce((total: number, answer: string, index: number) => total + (answer === ANSWERS[index] ? 1 : 0), 0);
+    const score = Math.round((correctAnswers / ANSWERS.length) * 100);
+    const passed = correctAnswers >= 5;
     const typedName = String(body?.typedName ?? "").trim();
     const disclosureAccepted = body?.businessDisclosureAccepted === true;
     if (disclosureAccepted && typedName.toLowerCase() !== `${result.application.first_name} ${result.application.last_name}`.trim().toLowerCase()) {
@@ -77,7 +78,8 @@ export async function POST(request: Request) {
       training_version: TRAINING_VERSION,
       quiz_score: score,
       quiz_attempts: Number(result.application.quiz_attempts ?? 0) + 1,
-      training_completed_at: passed ? new Date().toISOString() : null,
+      // A quiz pass is not verified completion of the required 30-minute training video.
+      // Keep the completion timestamp untouched until authenticated video-progress tracking exists.
       quiz_passed_at: passed ? new Date().toISOString() : null,
       uses_partner_laundromat: usesPartnerLaundromat,
       partner_laundromat_id: usesPartnerLaundromat ? partnerLaundromatId : null,
@@ -112,7 +114,7 @@ export async function POST(request: Request) {
       ok: true,
       score,
       passed,
-      message: passed ? "Training quiz passed. Your onboarding record has been updated." : "Not quite yet. Review the tutorial and try the quiz again.",
+      message: passed ? "Training quiz passed. Your quiz result has been saved. The required 30-minute training video is not yet available, so onboarding remains incomplete and you are not cleared for production orders." : "Not quite yet. Review the tutorial and try the quiz again. You need at least 5 of 6 correct answers.",
       disclosureStatus: disclosureAccepted ? "draft_recorded_not_approved_for_production" : "not_accepted",
     });
   } catch (error) {
