@@ -18,7 +18,7 @@ export default async function AccountPage() {
 
   const { data: pickupOrders } = await supabase.from("orders")
     .select("id,order_number,status,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
-    .eq("customer_id", user.id).in("status", ["placed","pickup_scheduled","picked_up","processing","ready","out_for_delivery","delivered"])
+    .eq("customer_id", user.id).in("status", ["awaiting_washer_claim","pending_payment","placed","pickup_scheduled","picked_up","processing","ready","out_for_delivery","delivered"])
     .order("created_at", { ascending: false }).limit(10);
 
   const { data: notifications } = await supabase.from("customer_notifications")
