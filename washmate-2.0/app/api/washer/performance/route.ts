@@ -19,7 +19,7 @@ export async function GET(request:Request){
    db.from("washer_point_ledger").select("point_delta").eq("provider_id",user.id).limit(1000)
   ]);
   if(paymentsError||reviewsError||ledgerError)throw paymentsError||reviewsError||ledgerError;
-  const completedOrders=(payments??[]).length;
+  const completedOrders=new Set((payments??[]).map(x=>x.order_id)).size;
   const ratings=(reviews??[]).map(x=>Number(x.rating));
   const averageRating=ratings.length?ratings.reduce((s,v)=>s+v,0)/ratings.length:null;
   const achievements:string[]=[];
