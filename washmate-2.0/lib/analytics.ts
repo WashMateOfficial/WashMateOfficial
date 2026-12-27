@@ -11,27 +11,30 @@ declare global {
   }
 }
 
-export function trackAnalyticsEvent(eventName: string, properties: EventProperties = {}) {
-  const safeProperties = Object.fromEntries(Object.entries(properties).filter(([key, value]) =>
+function safeAnalyticsProperties(properties: EventProperties) {
+  return Object.fromEntries(Object.entries(properties).filter(([key, value]) =>
     value !== undefined && !sensitiveProperty.test(key)
   ));
-  const insertId = eventName === "purchase" && typeof safeProperties.transaction_id === "string"
-    ? `washmate-purchase-${safeProperties.transaction_id}`
-    : undefined;
+}
 
-  if (typeof window !== "undefined") {
-    window.gtagDataLayer = window.gtagDataLayer || [];
-    // gtag queues commands in gtagDataLayer while its script is still loading.
-    window.gtag = window.gtag || function (...args: unknown[]) { window.gtagDataLayer?.push(args); };
-    // GA4 is the sole app-event sender. Do not also emit the same event as a
-    // GTM custom event, which can cause duplicate GA4 events when GTM maps it.
-    window.gtag("event", eventName, safeProperties);
-  }
+function sendGA4Event(eventName: string, safeProperties: EventProperties) {
+  if (typeof window === "undefined") return;
+  window.gtagDataLayer = window.gtagDataLayer || [];
+  // Queue direct GA4 commands separately from GTM's own dataLayer.
+  window.gtag = window.gtag || function (...args: unknown[]) { window.gtagDataLayer?.push(args); };
+  window.gtag("event", eventName, safeProperties);
+}
+
+/** Send a GA4-only event after the server has independently confirmed its state. */
+export function trackGA4Event(eventName: string, properties: EventProperties = {}) {
+  sendGA4Event(eventName, safeAnalyticsProperties(properties));
+}
+
+export function trackAnalyticsEvent(eventName: string, properties: EventProperties = {}) {
+  const safeProperties = safeAnalyticsProperties(properties);
+  sendGA4Event(eventName, safeProperties);
 
   if (posthog.__loaded) {
-    posthog.capture(eventName, {
-      ...safeProperties,
-      ...(insertId ? { $insert_id: insertId } : {}),
-    });
+    posthog.capture(eventName, safeProperties);
   }
 }
