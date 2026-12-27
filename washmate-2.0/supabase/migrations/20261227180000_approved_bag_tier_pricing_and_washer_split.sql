@@ -87,7 +87,7 @@ end;
 $function$;
 
 -- Fixed washer earnings and Square fee reconciliation.
--- Washer target is $27 per standard bag plus one zone/travel amount per order.
+-- Washer target is 65% of laundry subtotal plus the full order-level pickup/delivery fee.
 -- The actual Square processing fee is recorded after capture; any variance from
 -- the estimate is retained explicitly for reconciliation.
 
