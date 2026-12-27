@@ -12,6 +12,8 @@ type ClaimedOrder = {
   pickup_address: Record<string, unknown>;
   pickup_window_start: string | null;
   pickup_window_end: string | null;
+  requested_pickup_window_start: string | null;
+  requested_pickup_window_end: string | null;
   delivery_window_start: string | null;
   delivery_window_end: string | null;
 };
@@ -49,9 +51,9 @@ export default function WasherDispatchPage() {
 
   const refresh = useCallback(async (id: string) => {
     const { data, error } = await supabase.from("orders")
-      .select("id,order_number,status,pickup_address,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
+      .select("id,order_number,status,pickup_address,pickup_window_start,pickup_window_end,requested_pickup_window_start,requested_pickup_window_end,delivery_window_start,delivery_window_end")
       .eq("provider_id", id)
-      .in("status", ["pickup_scheduled", "picked_up", "processing", "ready", "out_for_delivery"])
+      .in("status", ["pending_payment", "pickup_scheduled", "en_route_to_pickup", "arrived_at_pickup", "picked_up", "processing", "ready", "out_for_delivery"])
       .order("pickup_window_start", { ascending: true });
     if (error) setNotice(error.message);
     else setClaimed((data ?? []) as ClaimedOrder[]);
@@ -123,22 +125,13 @@ export default function WasherDispatchPage() {
     }
   }
 
-  async function markPickedUp(orderId: string) {
-    if (!userId) return;
-    setBusy(true);
-    setNotice("");
-    const { error } = await supabase.rpc("mark_order_picked_up", { p_order_id: orderId });
-    if (error) setNotice(error.message);
-    else {
-      setNotice("Marked as picked up. The customer has received an in-app notification.");
-      await refresh(userId);
-    }
-    setBusy(false);
-  }
 
   async function advanceOrder(orderId: string, status: string) {
     if (!userId) return;
     const rpcByStatus: Record<string, string> = {
+      pickup_scheduled: "wm_mark_order_en_route_to_pickup",
+      en_route_to_pickup: "wm_mark_order_arrived_at_pickup",
+      arrived_at_pickup: "wm_mark_order_pickup_completed",
       picked_up: "wm_mark_order_processing",
       processing: "wm_mark_order_ready",
       ready: "wm_mark_order_out_for_delivery",
@@ -151,11 +144,16 @@ export default function WasherDispatchPage() {
     const { error } = await supabase.rpc(rpc, { p_order_id: orderId });
     if (error) setNotice(error.message);
     else {
-      setNotice(status === "ready"
-        ? "Marked in route. The customer has been notified of a one-hour drop-off window."
-        : status === "out_for_delivery"
-          ? "Order marked delivered. The customer has been notified."
-          : "Order progress updated and the customer has been notified.");
+      const messages: Record<string, string> = {
+        pickup_scheduled: "You’re on your way. The customer has been notified.",
+        en_route_to_pickup: "Arrival recorded. The customer has been updated.",
+        arrived_at_pickup: "Pickup completed. The customer has been notified.",
+        picked_up: "Washing started. The customer has been updated.",
+        processing: "Order marked ready. The customer has been updated.",
+        ready: "Marked in route. The customer has been notified of a one-hour drop-off window.",
+        out_for_delivery: "Order marked delivered. The customer has been notified.",
+      };
+      setNotice(messages[status] ?? "Order progress updated and the customer has been notified.");
       await refresh(userId);
     }
     setBusy(false);
@@ -195,6 +193,8 @@ export default function WasherDispatchPage() {
             <p className="dispatch-help">Orders you successfully claimed appear here after assignment. Customer address details are provided for fulfillment and navigation.</p>
             {claimed.length ? claimed.map((order) => {
               const destination = encodeURIComponent(addressLabel(order.pickup_address));
+              const pickupStart = order.pickup_window_start ?? order.requested_pickup_window_start;
+              const pickupEnd = order.pickup_window_end ?? order.requested_pickup_window_end;
               const appleMaps = "https://maps.apple.com/?daddr=" + destination;
               const googleMaps = "https://www.google.com/maps/dir/?api=1&destination=" + destination;
               return (
@@ -202,15 +202,25 @@ export default function WasherDispatchPage() {
                   <div style={{ flex: 1, minWidth: 250 }}>
                     <strong>WashMate #{order.order_number}</strong>
                     <p>{addressLabel(order.pickup_address)}</p>
-                    <small>Status: {order.status.replaceAll("_", " ")} · {order.pickup_window_start ? new Date(order.pickup_window_start).toLocaleString("en-US", { timeZone: "America/Chicago" }) : "Pickup window pending"}{order.pickup_window_end ? " – " + new Date(order.pickup_window_end).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT" : ""}</small>
+                    <small>Status: {order.status.replaceAll("_", " ")} · {pickupStart ? new Date(pickupStart).toLocaleString("en-US", { timeZone: "America/Chicago" }) : "Pickup window pending"}{pickupEnd ? " – " + new Date(pickupEnd).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT" : ""}</small>
                     {order.delivery_window_start && order.delivery_window_end ? <small>Drop-off ETA: {new Date(order.delivery_window_start).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" })}–{new Date(order.delivery_window_end).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" })} CT</small> : null}
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 10 }}>
                       <a href={appleMaps} target="_blank" rel="noreferrer">Open in Apple Maps</a>
                       <a href={googleMaps} target="_blank" rel="noreferrer">Open in Google Maps</a>
                     </div>
                   </div>
-                  {order.status === "pickup_scheduled" ? <button className="button button-light" type="button" disabled={busy} onClick={() => void markPickedUp(order.id)}>Mark picked up</button> :
-                    <button className="button button-light" type="button" disabled={busy} onClick={() => void advanceOrder(order.id, order.status)}>{order.status === "picked_up" ? "Start processing" : order.status === "processing" ? "Mark ready" : order.status === "ready" ? "Mark in route" : "Mark delivered"}</button>}
+                  {order.status === "pending_payment" ? (
+                    <button className="button button-light" type="button" disabled>Waiting for customer checkout</button>
+                  ) : (
+                    <button className="button button-light" type="button" disabled={busy} onClick={() => void advanceOrder(order.id, order.status)}>
+                      {order.status === "pickup_scheduled" ? "I’m on my way" :
+                        order.status === "en_route_to_pickup" ? "I’ve arrived" :
+                        order.status === "arrived_at_pickup" ? "Confirm pickup completed" :
+                        order.status === "picked_up" ? "Start washing" :
+                        order.status === "processing" ? "Mark ready" :
+                        order.status === "ready" ? "Mark in route" : "Mark delivered"}
+                    </button>
+                  )}
                 </article>
               );
             }) : <p className="dispatch-empty">You do not have any assigned, paid pickups right now. New assignments will appear here after the customer completes checkout.</p>}
