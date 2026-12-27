@@ -139,7 +139,7 @@ export default function BookingPage() {
   }, [service]);
   const selectedBagEstimate = BAG_ESTIMATES.find((item) => item.value === bagFill) ?? BAG_ESTIMATES[1];
   const estimatedPounds = Math.max(0, Number(bagCount) || 0) * selectedBagEstimate.pounds;
-  const bagPrice: number | null = Number(bagCount) <= 3 ? ({ 1: 25, 2: 35, 3: 45 }[Number(bagCount)] ?? null) : null;
+  const bagPrice: number | null = Number(bagCount) >= 1 && Number(bagCount) <= 3 ? ([0, 25, 35, 45][Number(bagCount)] ?? null) : null;
   const estimatedPrice = service === "wash-fold" || service === "mixed" ? bagPrice : null;
   const estimatedDistanceFee = 5.99;
   const estimatedTotal = estimatedPrice === null ? null : estimatedPrice + estimatedDistanceFee;
