@@ -46,6 +46,7 @@ export async function POST(request: Request) {
       return fail("Choose a pickup date within the next 7 days.");
     }
     if (!Number.isInteger(bagCount) || bagCount < 1 || bagCount > 20) return fail("Choose between 1 and 20 bags.");
+    if (bagCount > 3) return fail("Orders of 4 or more bags require a custom quote. Please contact WashMate before submitting.", 400, "custom_quote_required");
     if (!["wash-fold", "mixed"].includes(serviceType)) return fail("This laundry type needs a custom quote before submitting.");
     if (Boolean(body.includesBedding) || Boolean(body.includesComforter)) return fail("Bedding, bulky items, and comforters require a custom quote before submitting.");
 
