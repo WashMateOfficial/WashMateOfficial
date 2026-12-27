@@ -6,7 +6,7 @@ type Order={id:string;order_number:string|number;washer_name:string;review:Revie
 export default function CustomerOrderReviews(){
  const [orders,setOrders]=useState<Order[]>([]);const [loading,setLoading]=useState(true);
  const [ratings,setRatings]=useState<Record<string,number>>({});const [texts,setTexts]=useState<Record<string,string>>({});
- const [started,setStarted]=useState<Record<string,boolean>>({});const [busy,setBusy]=useState<string|null>(null);
+ const [started,setStarted]=useState<Record<string,boolean>>({});const [consents,setConsents]=useState<Record<string,boolean>>({});const [busy,setBusy]=useState<string|null>(null);
  const [notice,setNotice]=useState("");const [error,setError]=useState("");
  const refresh=useCallback(async()=>{setLoading(true);try{const r=await fetch("/api/customer/reviews",{cache:"no-store"});const j=await r.json();if(!r.ok)throw new Error(j.error||"Could not load completed orders.");setOrders(j.orders||[]);if((j.orders||[]).length)trackAnalyticsEvent("washer_review_prompt_viewed",{eligible_order_count:j.orders.length});}catch(e){setError(e instanceof Error?e.message:"Could not load reviews.");}finally{setLoading(false);}},[]);
  useEffect(()=>{void refresh();},[refresh]);
@@ -17,7 +17,7 @@ export default function CustomerOrderReviews(){
   const text=(texts[order.id]||"").trim();
   trackAnalyticsEvent("washer_review_submit_attempted",{rating,review_length:text.length,verified_order:true});
   try{
-   const r=await fetch("/api/customer/reviews",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,rating,reviewText:text})});
+   const r=await fetch("/api/customer/reviews",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,rating,reviewText:text,publicConsent:consents[order.id]===true})});
    const j=await r.json();if(!r.ok)throw new Error(j.error||"Review could not be submitted.");
    trackAnalyticsEvent("washer_review_submitted",{rating,review_length:text.length,moderation_status:"pending",verified_order:true});
    setNotice("Thank you. Your verified-order review was submitted and is awaiting moderation.");await refresh();
@@ -34,6 +34,7 @@ export default function CustomerOrderReviews(){
    {order.review?<div><p style={{margin:"4px 0"}}><strong>Your rating:</strong> {"★".repeat(order.review.rating)}{"☆".repeat(5-order.review.rating)}</p><small>{order.review.status==="approved"?"Your review is published.":order.review.status==="rejected"?"This review was not approved for publication.":"Your review is awaiting moderation."}</small>{order.review.review_text&&<p>{order.review.review_text}</p>}</div>:<>
     <div role="group" aria-label={"Rate washer for order "+order.order_number} style={{display:"flex",gap:8}}>{[1,2,3,4,5].map(n=><button key={n} type="button" aria-label={n+" star"+(n===1?"":"s")} aria-pressed={ratings[order.id]===n} onClick={()=>chooseRating(order.id,n)} style={{fontSize:30,lineHeight:1,border:0,background:"transparent",color:(ratings[order.id]||0)>=n?"#d89b28":"#b8c0ba",cursor:"pointer"}}>★</button>)}</div>
     <label className="form-field"><span>OPTIONAL WRITTEN FEEDBACK</span><textarea rows={3} maxLength={2000} value={texts[order.id]||""} onChange={e=>setTexts(p=>({...p,[order.id]:e.target.value}))} placeholder="What went well? What could be improved?" /></label>
+    {texts[order.id]?.trim()&&<label style={{display:"flex",gap:10,alignItems:"flex-start",fontSize:13,color:"#69756d"}}><input type="checkbox" checked={consents[order.id]===true} onChange={e=>setConsents(p=>({...p,[order.id]:e.target.checked}))} /><span>I agree WashMate may publish my written review after moderation. My name and order details will not be shown. My star rating may contribute anonymously to the overall rating.</span></label>}
     <button className="button button-dark" type="button" disabled={busy===order.id||!ratings[order.id]} onClick={()=>void submit(order)}>{busy===order.id?"Submitting…":"Submit verified review"}</button>
    </>}
   </article>)}
