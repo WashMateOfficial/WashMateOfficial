@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
-type Review={id:string;order_id:string;rating:number;review_text:string|null;status:string;admin_notes:string|null;created_at:string;customer_name:string;washer_name:string};
+type Review={id:string;order_id:string;rating:number;review_text:string|null;public_consent:boolean;status:string;admin_notes:string|null;created_at:string;customer_name:string;washer_name:string};
 type Washer={provider_id:string;washer_name:string;completed_orders:number;approved_reviews:number;average_rating:number|null;achievements:string[]};
 type Data={reviews:Review[];washers:Washer[]};
 export default function AdminReviewsDashboard(){
@@ -25,7 +25,7 @@ export default function AdminReviewsDashboard(){
   <hr style={{margin:"24px 0",border:0,borderTop:"1px solid #e5ebe5"}}/><h3>Review moderation queue</h3>
   {data.reviews.filter(r=>r.status==="pending").length===0?<p className="dispatch-empty">No reviews awaiting moderation.</p>:data.reviews.filter(r=>r.status==="pending").map(r=><article key={r.id} style={{borderTop:"1px solid #e5ebe5",padding:"18px 0",display:"grid",gap:10}}>
    <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><div><strong>{r.washer_name}</strong><p style={{margin:"4px 0",color:"#637168"}}>Customer: {r.customer_name} · Order {r.order_id.slice(0,8)}</p></div><strong>{"★".repeat(r.rating)}{"☆".repeat(5-r.rating)}</strong></div>
-   <p style={{margin:0,whiteSpace:"pre-wrap"}}>{r.review_text||"Star rating only; no written comment."}</p><small>Submitted {new Date(r.created_at).toLocaleString()}</small>
+   <p style={{margin:0,whiteSpace:"pre-wrap"}}>{r.review_text||"Star rating only; no written comment."}</p><small>Submitted {new Date(r.created_at).toLocaleString()} · Public text consent: {r.public_consent?"Yes":"No (rating only)"}</small>
    <label className="form-field"><span>ADMIN MODERATION NOTES</span><textarea rows={2} value={notes[r.id]??r.admin_notes??""} onChange={e=>setNotes(p=>({...p,[r.id]:e.target.value}))} placeholder="Optional moderation note." /></label>
    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="button button-dark" type="button" disabled={busy} onClick={()=>void moderate(r.id,"approved")}>Approve review</button><button className="button button-light" type="button" disabled={busy} onClick={()=>void moderate(r.id,"rejected")}>Reject review</button></div>
   </article>)}
