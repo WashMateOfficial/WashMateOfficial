@@ -26,6 +26,9 @@ export async function GET(request: Request) {
     if (error) throw error;
 
     const applications = await Promise.all((data ?? []).map(async (row) => {
+      const { count: trainingSlidesCompleted, error: trainingCountError } = await admin.from("washer_training_slide_progress")
+        .select("id", { count: "exact", head: true }).eq("user_id", row.user_id).eq("training_version", "washmate-wash-fold-basics-v2");
+      if (trainingCountError) throw trainingCountError;
       const [license, machine] = await Promise.all([
         row.driver_license_object_path
           ? admin.storage.from("washer-verification-documents").createSignedUrl(row.driver_license_object_path, 300)
@@ -36,6 +39,7 @@ export async function GET(request: Request) {
       ]);
       return {
         ...row,
+        training_slides_completed: trainingSlidesCompleted ?? 0,
         driver_license_url: license.data?.signedUrl ?? null,
         machine_photo_url: machine.data?.signedUrl ?? null,
         driver_license_object_path: undefined,
@@ -129,10 +133,16 @@ export async function POST(request: Request) {
     }
 
     if (action === "approve") {
+      const { data: slideProgress, error: slideProgressError } = await admin.from("washer_training_slide_progress")
+        .select("slide_id").eq("user_id", application.user_id).eq("training_version", "washmate-wash-fold-basics-v2");
+      if (slideProgressError) throw slideProgressError;
+      const requiredSlides = ["sorting", "fabric-care", "washing", "drying-folding", "quality-control", "customer-care"];
+      const completedSlides = new Set((slideProgress ?? []).map((row) => row.slide_id));
+      const readingCourseComplete = requiredSlides.every((slideId) => completedSlides.has(slideId));
       const missing = [
         !application.authorized_at || application.authorization_revoked_at ? "valid background-check authorization" : null,
         application.screening_status !== "clear" ? "a clear completed background-screening result" : null,
-        !application.training_completed_at ? "completed washing and folding tutorial" : null,
+        !readingCourseComplete ? "all six verified reading-course slides" : null,
         !application.quiz_passed_at || Number(application.quiz_score ?? 0) < 80 ? "passed training quiz (80% or higher)" : null,
         application.business_disclosure_version !== "washmate-provider-disclosure-v1" || !application.business_disclosure_accepted_at ? "accepted, legally reviewed washer business disclosure (draft acceptance is not sufficient)" : null,
         !application.driver_license_object_path ? "driver's-license verification document" : null,
