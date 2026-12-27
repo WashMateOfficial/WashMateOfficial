@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Resend } from "resend";
 import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -58,19 +59,25 @@ export async function POST(request: Request) {
 
   if (customerEmail && process.env.RESEND_API_KEY && process.env.WASHMATE_FROM_EMAIL) {
     try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const resend = new Resend(process.env.RESEND_API_KEY);
+      const { data, error: sendError } = await resend.emails.send(
+        {
           from: process.env.WASHMATE_FROM_EMAIL,
           to: [customerEmail],
           subject: `Washer assigned to WashMate order #${order.order_number}`,
-          text: `A WashMate washer has accepted your order. Complete secure Square checkout within 30 minutes: ${checkoutUrl.toString()}\n\nYou have not been charged until you complete checkout.`,
+          text: `A WashMate washer has accepted your order. Complete secure Square checkout within 30 minutes: ${checkoutUrl.toString()}\\n\\nYou have not been charged until you complete checkout.`,
           html: `<h2>Your WashMate washer is assigned</h2><p>Complete your secure Square checkout within 30 minutes to confirm the order.</p><p><a href="${checkoutUrl.toString()}">Continue to secure checkout</a></p><p>You have not been charged until checkout is completed.</p>`,
-        }),
-      });
-      customerNotified = response.ok;
+        },
+        { idempotencyKey: `customer-checkout-ready/${orderId}` },
+      );
+
+      if (sendError) {
+        console.error("WashMate customer checkout email was rejected by Resend:", sendError.message);
+      } else {
+        customerNotified = Boolean(data?.id);
+      }
     } catch (err) {
+      // Catch only network/runtime failures; Resend API errors are handled via its { data, error } result.
       console.error("WashMate customer checkout email failed:", err);
     }
   }
