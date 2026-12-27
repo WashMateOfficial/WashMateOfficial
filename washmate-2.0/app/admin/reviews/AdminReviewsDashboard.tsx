@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
 type Review={id:string;order_id:string;rating:number;review_text:string|null;public_consent:boolean;status:string;admin_notes:string|null;created_at:string;customer_name:string;washer_name:string};
-type Washer={provider_id:string;washer_name:string;completed_orders:number;approved_reviews:number;average_rating:number|null;achievements:string[]};
+type Washer={provider_id:string;washer_name:string;completed_orders:number;approved_reviews:number;average_rating:number|null;achievements:string[];achievement_points:number;complaint_point_adjustments:number;net_points:number};
 type Data={reviews:Review[];washers:Washer[]};
 export default function AdminReviewsDashboard(){
  const [data,setData]=useState<Data>({reviews:[],washers:[]});const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);
@@ -19,7 +19,7 @@ export default function AdminReviewsDashboard(){
   <h3>Washer performance</h3>
   {loading?<p className="dispatch-empty">Loading washer performance…</p>:data.washers.length===0?<p className="dispatch-empty">No completed washer orders yet.</p>:data.washers.map(w=><article key={w.provider_id} style={{borderTop:"1px solid #e5ebe5",padding:"16px 0",display:"grid",gap:8}}>
    <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><strong>{w.washer_name}</strong><strong>{w.average_rating===null?"No approved rating":w.average_rating.toFixed(1)+" / 5 ★"}</strong></div>
-   <small>{w.completed_orders} delivered orders · {w.approved_reviews} approved reviews</small>
+   <small>{w.completed_orders} delivered orders · {w.approved_reviews} approved reviews · {w.achievement_points} achievement points · {w.complaint_point_adjustments} complaint adjustments · {w.net_points} net points</small>
    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>{w.achievements.length?w.achievements.map(a=><span key={a} style={{border:"1px solid #d9e4dc",background:"#f4f8f4",borderRadius:99,padding:"5px 10px",fontSize:12}}>{a}</span>):<small>Achievements unlock as verified performance milestones are reached.</small>}</div>
   </article>)}
   <hr style={{margin:"24px 0",border:0,borderTop:"1px solid #e5ebe5"}}/><h3>Review moderation queue</h3>
