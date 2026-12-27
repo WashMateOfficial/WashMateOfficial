@@ -23,18 +23,9 @@ export function trackAnalyticsEvent(eventName: string, properties: EventProperti
     window.dataLayer = window.dataLayer || [];
     // gtag queues commands in dataLayer while its script is still loading.
     window.gtag = window.gtag || function (...args: unknown[]) { window.dataLayer?.push(args); };
+    // GA4 is the sole app-event sender. Do not also emit the same event as a
+    // GTM custom event, which can cause duplicate GA4 events when GTM maps it.
     window.gtag("event", eventName, safeProperties);
-    window.dataLayer.push({
-      event: eventName,
-      ...safeProperties,
-      ...(eventName === "purchase" ? {
-        ecommerce: {
-          transaction_id: safeProperties.transaction_id,
-          value: safeProperties.value,
-          currency: safeProperties.currency || "USD",
-        },
-      } : {}),
-    });
   }
 
   if (posthog.__loaded) {
