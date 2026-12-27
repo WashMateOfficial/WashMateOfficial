@@ -29,17 +29,21 @@ export async function GET(request: Request) {
       const { count: trainingSlidesCompleted, error: trainingCountError } = await admin.from("washer_training_slide_progress")
         .select("id", { count: "exact", head: true }).eq("user_id", row.user_id).eq("training_version", "washmate-wash-fold-basics-v2");
       if (trainingCountError) throw trainingCountError;
-      const [license, machine] = await Promise.all([
+      const [license, machine, partnerAccess] = await Promise.all([
         row.driver_license_object_path
           ? admin.storage.from("washer-verification-documents").createSignedUrl(row.driver_license_object_path, 300)
           : Promise.resolve({ data: null }),
         row.machine_photo_object_path
           ? admin.storage.from("washer-verification-documents").createSignedUrl(row.machine_photo_object_path, 300)
           : Promise.resolve({ data: null }),
+        row.uses_partner_laundromat && row.partner_laundromat_id
+          ? admin.from("washer_laundromat_access").select("status").eq("provider_id", row.user_id).eq("partner_id", row.partner_laundromat_id).maybeSingle()
+          : Promise.resolve({ data: null }),
       ]);
       return {
         ...row,
         training_slides_completed: trainingSlidesCompleted ?? 0,
+        partner_access_approved: partnerAccess.data?.status === "approved",
         driver_license_url: license.data?.signedUrl ?? null,
         machine_photo_url: machine.data?.signedUrl ?? null,
         driver_license_object_path: undefined,
@@ -132,7 +136,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    if (action === "approve") {
+    if (action === "approve" || action === "graduate") {
       const { data: slideProgress, error: slideProgressError } = await admin.from("washer_training_slide_progress")
         .select("slide_id").eq("user_id", application.user_id).eq("training_version", "washmate-wash-fold-basics-v2");
       if (slideProgressError) throw slideProgressError;

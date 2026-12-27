@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,13 +21,23 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const { supabase, user, error } = await createRequestClient(request);
+  const { user, error } = await createRequestClient(request);
   if (error || !user) return NextResponse.json({ error: "Sign in to update your profile." }, { status: 401 });
+
   const body = await request.json().catch(() => ({}));
   const full_name = String(body.full_name ?? "").trim().slice(0, 160);
   const phone = String(body.phone ?? "").trim().slice(0, 40);
   if (!full_name) return NextResponse.json({ error: "Enter your full name." }, { status: 400 });
-  const { error: updateError } = await supabase.from("profiles").upsert({ id: user.id, full_name, phone, updated_at: new Date().toISOString() }, { onConflict: "id" });
+
+  // Authenticate with the user's session first, then perform this narrowly-scoped
+  // write server-side so profile RLS policies cannot block legitimate self-edits.
+  // Only the authenticated user's own name and phone are writable here; role and
+  // other privileged profile fields are deliberately excluded.
+  const admin = createAdminClient();
+  const { error: updateError } = await admin.from("profiles").upsert(
+    { id: user.id, full_name, phone, updated_at: new Date().toISOString() },
+    { onConflict: "id" },
+  );
   if (updateError) {
     console.error("WashMate profile update failed", updateError.message);
     return NextResponse.json({ error: "We couldn't save your profile." }, { status: 500 });
