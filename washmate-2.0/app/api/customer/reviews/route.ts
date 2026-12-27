@@ -34,6 +34,7 @@ export async function POST(request:Request){
  const orderId=typeof body?.orderId==="string"?body.orderId:"";
  const rating=Number(body?.rating);
  const reviewText=typeof body?.reviewText==="string"?body.reviewText.trim():"";
+ const publicConsent=body?.publicConsent===true;
  if(!/^[0-9a-f-]{36}$/i.test(orderId)||!Number.isInteger(rating)||rating<1||rating>5||reviewText.length>2000)
   return NextResponse.json({error:"Choose a rating from 1 to 5 stars and keep written feedback under 2,000 characters."},{status:400});
  try{
@@ -46,7 +47,7 @@ export async function POST(request:Request){
   if(!order||order.status!=="delivered"||!order.provider_id||!payment)
    return NextResponse.json({error:"Reviews are available only for your successfully paid, completed orders."},{status:409});
   const {data:created,error:insertError}=await db.from("washer_reviews").insert({
-   order_id:order.id,customer_id:user.id,provider_id:order.provider_id,rating,review_text:reviewText||null
+   order_id:order.id,customer_id:user.id,provider_id:order.provider_id,rating,review_text:reviewText||null,public_consent:publicConsent
   }).select("id").single();
   if(insertError){
    if(insertError.code==="23505")return NextResponse.json({error:"A review has already been submitted for this order."},{status:409});
