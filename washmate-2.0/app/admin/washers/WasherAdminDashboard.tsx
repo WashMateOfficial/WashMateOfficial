@@ -7,7 +7,7 @@ type Application = {
   city: string; state: string; postal_code: string; availability: string; experience: string | null;
   application_status: string; screening_status: string; authorized_at: string | null;
   screening_vendor: string | null; screening_reference: string | null; screening_completed_at: string | null;
-  training_completed_at: string | null; quiz_score: number | null; quiz_attempts: number;
+  training_completed_at: string | null; training_slides_completed?: number; quiz_score: number | null; quiz_attempts: number;
   business_disclosure_version: string | null; business_disclosure_accepted_at: string | null;
   driver_license_uploaded_at: string | null; driver_license_url: string | null;
   machine_photo_url: string | null; uses_partner_laundromat: boolean; partner_laundromat_id: string | null;
@@ -67,7 +67,7 @@ export default function WasherAdminDashboard() {
           <div style={{ textAlign: "right" }}><strong>{app.application_status.replaceAll("_", " ")}</strong><p style={{ margin: 4, color: "#637168" }}>Screening: {app.screening_status.replaceAll("_", " ")}</p></div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 10, fontSize: 13 }}>
-          <span>Training: <strong>{app.training_completed_at ? "Complete" : "Incomplete"}</strong></span>
+          <span>Training: <strong>{app.training_slides_completed === 6 ? "6 of 6 slides complete" : `${app.training_slides_completed ?? 0} of 6 slides complete`}</strong></span>
           <span>Quiz: <strong>{app.quiz_score === null ? "Not taken" : `${app.quiz_score}% · ${app.quiz_attempts} attempt(s)`}</strong></span>
           <span>Background authorization: <strong>{app.authorized_at ? "Recorded" : "Missing"}</strong></span>
           <span>Provisional clearance: <strong>{app.provisional_clearance_until && new Date(app.provisional_clearance_until) > new Date() ? `Active until ${new Date(app.provisional_clearance_until).toLocaleDateString()}` : app.provisional_clearance_until ? "Expired" : "Not active"}</strong></span>
