@@ -74,7 +74,7 @@ The web application build is validated by the `WashMate web validation` GitHub A
 - Every new order is broadcast to all fully approved, eligible washers; the first washer to claim it is assigned. Checkout is created only after assignment.
 - The customer card is tokenized by Square Web Payments SDK; the server creates payment using the assigned washer's OAuth token and a server-calculated application fee that targets $27 per standard bag plus one $5.99 pickup/delivery payment for the washer.
 - Customer launch pricing is $2.79/lb with a $35 minimum plus a flat $5.99 pickup/delivery fee. The $5.99 fee is passed through to the washer once per order. Taxes and tips are handled separately; the platform application fee is not a separate customer surcharge.
-- Admin commission settings are available at `/admin/payout-settings`; each order snapshots the rate used.
+- The admin payout policy is displayed at `/admin/payout-settings`; new orders use the fixed per-bag compensation model.
 - Refund requests are processed by an admin through the connected seller account. Square refund and dispute events are recorded for reconciliation.
 - Seller proceeds settle to the washer's Square account according to Square's payout schedule. WashMate does not promise instant bank payouts.
 
