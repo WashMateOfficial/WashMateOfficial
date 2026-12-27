@@ -16,12 +16,12 @@ type CreatedOrder = { order_id: string; order_number: number; amount_cents: numb
 
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
-  const fail = (message: string, status = 400) =>
-    NextResponse.json({ error: message, requestId }, { status });
+  const fail = (message: string, status = 400, code = "booking_validation_failed") =>
+    NextResponse.json({ error: message, code, requestId }, { status });
 
   try {
     const { user, error: authError } = await createRequestClient(request);
-    if (authError || !user) return fail("Please sign in or create a WashMate account before submitting your order.", 401);
+    if (authError || !user) return fail("Please sign in or create a WashMate account before submitting your order.", 401, "authentication_required");
 
     const body = await request.json();
     const serviceType = String(body.serviceType ?? "");
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     });
     if (availabilityError) {
       console.error("WashMate pickup availability lookup failed:", availabilityError.code);
-      return fail("Pickup availability is temporarily unavailable. Please try again.", 503);
+      return fail("Pickup availability is temporarily unavailable. Please try again.", 503, "pickup_availability_unavailable");
     }
 
     const availableWindows = ((availability ?? []) as PickupWindow[])
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
       .sort((a, b) => a.window_start.localeCompare(b.window_start));
 
     if (availableWindows.length === 0) {
-      return fail("There are no pickup appointments left on that date. Please choose another date.", 409);
+      return fail("There are no pickup appointments left on that date. Please choose another date.", 409, "pickup_capacity_unavailable");
     }
 
     const orderArgs = {
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
 
     if (!orderRows || orderRows.length === 0) {
       if (lastReservationError) console.error("WashMate pickup reservation failed:", lastReservationError.code ?? "unknown");
-      return fail("We couldn't reserve a pickup appointment for that date. Please choose another date or try again.", 409);
+      return fail("We couldn't reserve a pickup appointment for that date. Please choose another date or try again.", 409, "pickup_reservation_conflict");
     }
 
     const order = orderRows[0];
@@ -179,6 +179,6 @@ export async function POST(request: Request) {
       errorType: error instanceof Error ? error.name : "UnknownError",
       errorMessage: error instanceof Error ? error.message.slice(0, 240) : "Non-Error exception",
     }));
-    return fail("We could not submit your order. Please try again or contact WashMate.", 500);
+    return fail("We could not submit your order. Please try again or contact WashMate.", 500, "order_request_server_error");
   }
 }
