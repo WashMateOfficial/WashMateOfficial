@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "../../lib/supabase/server";
 import CustomerNotifications from "../components/CustomerNotifications";
+import CustomerOrderTimeline from "../components/CustomerOrderTimeline";
 import CustomerOrderReviews from "../components/CustomerOrderReviews";
 
 export const dynamic = "force-dynamic";
@@ -19,12 +20,19 @@ export default async function AccountPage() {
 
   const { data: pickupOrders } = await supabase.from("orders")
     .select("id,order_number,status,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
-    .eq("customer_id", user.id).in("status", ["awaiting_washer_claim","pending_payment","placed","pickup_scheduled","picked_up","processing","ready","out_for_delivery","delivered"])
+    .eq("customer_id", user.id).in("status", ["awaiting_washer_claim","pending_payment","placed","pickup_scheduled","en_route_to_pickup","arrived_at_pickup","picked_up","processing","ready","out_for_delivery","delivered"])
     .order("created_at", { ascending: false }).limit(10);
 
   const { data: notifications } = await supabase.from("customer_notifications")
     .select("id,order_id,notification_type,title,message,read_at,created_at,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
     .eq("customer_id", user.id).order("created_at", { ascending: false }).limit(10);
+
+  const orderIds = (pickupOrders ?? []).map((order) => order.id);
+  const { data: orderEvents } = orderIds.length
+    ? await supabase.from("order_events")
+      .select("id,order_id,event_type,from_status,to_status,message,created_at")
+      .in("order_id", orderIds).order("created_at", { ascending: true })
+    : { data: [] };
 
   return (
     <main className="booking-page">
@@ -50,7 +58,7 @@ export default async function AccountPage() {
             {profile?.role === "admin" && <><Link className="button button-light" href="/admin/dispatch">Open dispatch center <span>→</span></Link><Link className="button button-light" href="/admin/washers">Review washer applications <span>→</span></Link><Link className="button button-light" href="/admin/reviews">Washer reviews & achievements <span>→</span></Link><Link className="button button-light" href="/admin/complaints">Customer complaints & points <span>→</span></Link><Link className="button button-light" href="/admin/support">Customer service inbox <span>→</span></Link><Link className="button button-light" href="/admin/receipts">Private receipt archive <span>→</span></Link><Link className="button button-light" href="/admin/laundromats">Review laundromat applications <span>→</span></Link></>}
           </div>
           <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Paid orders appear below after Square verifies payment. Your order status and one-hour return window are shown here as your washer updates each checkpoint.</p>
-          {pickupOrders?.length ? <section className="account-order-windows"><span className="mini-label">YOUR ORDERS</span><h2>Pickup and order status</h2>{pickupOrders.map((order) => <article className="account-order-window" key={order.id}><div><strong>WashMate #{order.order_number}</strong><small>{String(order.status).replaceAll("_", " ")}</small></div>{order.pickup_window_start && <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}{order.delivery_window_start && order.delivery_window_end && <p><strong>Drop-off ETA</strong><br />{new Date(order.delivery_window_start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} – {new Date(order.delivery_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}</article>)}</section> : null}
+          <CustomerOrderTimeline orders={pickupOrders ?? []} initialEvents={orderEvents ?? []} />
           <CustomerNotifications customerId={user.id} initialNotifications={notifications ?? []} />
           <CustomerOrderReviews />
         </div>
