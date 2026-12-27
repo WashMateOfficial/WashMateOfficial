@@ -1,31 +1,10 @@
 "use client";
 
 import Script from "next/script";
-import { usePathname } from "next/navigation";
-import { useEffect } from "react";
 
 const containerId = "GTM-PTWS4JTN";
 
-declare global {
-  interface Window {
-    dataLayer: unknown[];
-  }
-}
-
 export default function GoogleTagManager() {
-  const pathname = usePathname();
-
-  useEffect(() => {
-    if (!pathname) return;
-    // Exclude query strings because booking URLs may contain customer-entered data.
-    window.dataLayer = window.dataLayer || [];
-    window.dataLayer.push({
-      event: "washmate_page_view",
-      page_path: pathname,
-      page_location: window.location.origin + pathname,
-    });
-  }, [pathname]);
-
   return (
     <>
       <Script id="washmate-gtm-init" strategy="afterInteractive">
