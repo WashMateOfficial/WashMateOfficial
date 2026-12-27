@@ -47,6 +47,14 @@ export async function POST(request: Request) {
     const result = await getApplicant(request);
     if ("response" in result) return result.response;
     const body = await request.json().catch(() => null);
+    const { data: slideProgress, error: slideProgressError } = await result.admin.from("washer_training_slide_progress")
+      .select("slide_id").eq("user_id", result.user.id).eq("training_version", "washmate-wash-fold-basics-v2");
+    if (slideProgressError) throw slideProgressError;
+    const requiredSlides = ["sorting", "fabric-care", "washing", "drying-folding", "quality-control", "customer-care"];
+    const completedSlides = new Set((slideProgress ?? []).map((row) => row.slide_id));
+    if (requiredSlides.some((slideId) => !completedSlides.has(slideId))) {
+      return NextResponse.json({ error: "Complete all six reading-course slides before taking the training quiz." }, { status: 409 });
+    }
     const answers = Array.isArray(body?.answers) ? body.answers.map((value: unknown) => String(value)) : [];
     if (answers.length !== ANSWERS.length) {
       return NextResponse.json({ error: "Complete every training quiz question." }, { status: 400 });
@@ -78,8 +86,7 @@ export async function POST(request: Request) {
       training_version: TRAINING_VERSION,
       quiz_score: score,
       quiz_attempts: Number(result.application.quiz_attempts ?? 0) + 1,
-      // A quiz pass is not verified completion of the required 30-minute training video.
-      // Keep the completion timestamp untouched until authenticated video-progress tracking exists.
+      // Reading-course completion is recorded only after all six server-validated slides are complete.
       quiz_passed_at: passed ? new Date().toISOString() : null,
       uses_partner_laundromat: usesPartnerLaundromat,
       partner_laundromat_id: usesPartnerLaundromat ? partnerLaundromatId : null,
@@ -114,7 +121,7 @@ export async function POST(request: Request) {
       ok: true,
       score,
       passed,
-      message: passed ? "Training quiz passed. Your quiz result has been saved. The required 30-minute training video is not yet available, so onboarding remains incomplete and you are not cleared for production orders." : "Not quite yet. Review the tutorial and try the quiz again. You need at least 5 of 6 correct answers.",
+      message: passed ? "Training quiz passed. Your quiz result has been saved. Your six-slide reading course is complete. Final onboarding review and all other required checks are still pending." : "Not quite yet. Review the tutorial and try the quiz again. You need at least 5 of 6 correct answers.",
       disclosureStatus: disclosureAccepted ? "draft_recorded_not_approved_for_production" : "not_accepted",
     });
   } catch (error) {
