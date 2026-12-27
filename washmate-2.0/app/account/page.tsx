@@ -18,6 +18,9 @@ export default async function AccountPage() {
     .eq("id", user.id)
     .maybeSingle();
 
+  if (profile?.role === "provider") redirect("/washer/dispatch");
+  if (profile?.role === "admin") redirect("/admin/dispatch");
+
   const { data: pickupOrders } = await supabase.from("orders")
     .select("id,order_number,status,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
     .eq("customer_id", user.id).in("status", ["awaiting_washer_claim","pending_payment","placed","pickup_scheduled","en_route_to_pickup","arrived_at_pickup","picked_up","processing","ready","out_for_delivery","delivered"])
