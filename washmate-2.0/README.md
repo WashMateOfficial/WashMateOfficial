@@ -47,6 +47,8 @@ The current booking price disclosures and supported service types are defined in
 
 ## Project documents
 
+- [Resend + Render email setup](RESEND_RENDER_SETUP.md)
+
 - [Product plan](PRODUCT_PLAN.md)
 - [Architecture decisions](ARCHITECTURE.md)
 - [Build milestones](MILESTONES.md)
