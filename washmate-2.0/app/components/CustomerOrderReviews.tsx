@@ -1,34 +1,27 @@
 "use client";
 import { useCallback,useEffect,useState } from "react";
-import posthog from "posthog-js";
+import { trackAnalyticsEvent } from "../../lib/analytics";
 type Review={id:string;rating:number;review_text:string|null;status:string};
 type Order={id:string;order_number:string|number;washer_name:string;review:Review|null};
-declare global{interface Window{gtag?:(...args:unknown[])=>void}}
-function trackReviewEvent(name:string,properties:Record<string,string|number|boolean>={}){
- if(typeof window==="undefined")return;
- const eventName="washer_review_"+name;
- window.gtag?.("event",eventName,properties);
- if(posthog.__loaded)posthog.capture(eventName,properties);
-}
 export default function CustomerOrderReviews(){
  const [orders,setOrders]=useState<Order[]>([]);const [loading,setLoading]=useState(true);
  const [ratings,setRatings]=useState<Record<string,number>>({});const [texts,setTexts]=useState<Record<string,string>>({});
  const [started,setStarted]=useState<Record<string,boolean>>({});const [busy,setBusy]=useState<string|null>(null);
  const [notice,setNotice]=useState("");const [error,setError]=useState("");
- const refresh=useCallback(async()=>{setLoading(true);try{const r=await fetch("/api/customer/reviews",{cache:"no-store"});const j=await r.json();if(!r.ok)throw new Error(j.error||"Could not load completed orders.");setOrders(j.orders||[]);if((j.orders||[]).length)trackReviewEvent("prompt_viewed",{eligible_order_count:j.orders.length});}catch(e){setError(e instanceof Error?e.message:"Could not load reviews.");}finally{setLoading(false);}},[]);
+ const refresh=useCallback(async()=>{setLoading(true);try{const r=await fetch("/api/customer/reviews",{cache:"no-store"});const j=await r.json();if(!r.ok)throw new Error(j.error||"Could not load completed orders.");setOrders(j.orders||[]);if((j.orders||[]).length)trackAnalyticsEvent("washer_review_prompt_viewed",{eligible_order_count:j.orders.length});}catch(e){setError(e instanceof Error?e.message:"Could not load reviews.");}finally{setLoading(false);}},[]);
  useEffect(()=>{void refresh();},[refresh]);
- function chooseRating(orderId:string,value:number){setRatings(p=>({...p,[orderId]:value}));if(!started[orderId]){setStarted(p=>({...p,[orderId]:true}));trackReviewEvent("started",{rating:value});}}
+ function chooseRating(orderId:string,value:number){setRatings(p=>({...p,[orderId]:value}));if(!started[orderId]){setStarted(p=>({...p,[orderId]:true}));trackAnalyticsEvent("washer_review_started",{rating:value});}}
  async function submit(order:Order){
   const rating=ratings[order.id];if(!rating){setError("Choose a star rating before submitting.");return;}
   setBusy(order.id);setError("");setNotice("");
   const text=(texts[order.id]||"").trim();
-  trackReviewEvent("submit_attempted",{rating,review_length:text.length});
+  trackAnalyticsEvent("washer_review_submit_attempted",{rating,review_length:text.length,verified_order:true});
   try{
    const r=await fetch("/api/customer/reviews",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,rating,reviewText:text})});
    const j=await r.json();if(!r.ok)throw new Error(j.error||"Review could not be submitted.");
-   trackReviewEvent("submitted",{rating,review_length:text.length,moderation_status:"pending"});
+   trackAnalyticsEvent("washer_review_submitted",{rating,review_length:text.length,moderation_status:"pending",verified_order:true});
    setNotice("Thank you. Your verified-order review was submitted and is awaiting moderation.");await refresh();
-  }catch(e){trackReviewEvent("submission_failed",{});setError(e instanceof Error?e.message:"Review could not be submitted.");}
+  }catch(e){trackAnalyticsEvent("washer_review_submission_failed",{});setError(e instanceof Error?e.message:"Review could not be submitted.");}
   finally{setBusy(null);}
  }
  if(loading)return <section className="account-order-windows"><span className="mini-label">WASHER FEEDBACK</span><p>Loading completed orders for review…</p></section>;
