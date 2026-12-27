@@ -10,7 +10,7 @@ type Application = {
   training_completed_at: string | null; training_slides_completed?: number; quiz_score: number | null; quiz_passed_at: string | null; quiz_attempts: number;
   business_disclosure_version: string | null; business_disclosure_accepted_at: string | null;
   driver_license_uploaded_at: string | null; driver_license_url: string | null;
-  machine_photo_url: string | null; uses_partner_laundromat: boolean; partner_laundromat_id: string | null;
+  machine_photo_url: string | null; uses_partner_laundromat: boolean; partner_laundromat_id: string | null; partner_access_approved?: boolean;
   review_notes: string | null; created_at: string; provisional_clearance_until: string | null; provisional_clearance_reason: string | null; provisional_clearance_approved_at: string | null; provisional_identity_reviewed_at: string | null; provisional_clearance_approved_by: string | null; provisional_identity_reviewed_by: string | null;
 };
 
@@ -80,7 +80,7 @@ export default function WasherAdminDashboard() {
     { label: "Clear screening result", complete: app.screening_status === "clear" && Boolean(app.screening_completed_at), detail: app.screening_status.replaceAll("_", " ") },
     { label: "Approved washer agreement", complete: app.business_disclosure_version === "washmate-provider-disclosure-v1" && Boolean(app.business_disclosure_accepted_at), detail: app.business_disclosure_version ?? "Missing" },
     { label: "Identity document", complete: Boolean(app.driver_license_uploaded_at), detail: app.driver_license_uploaded_at ? "Uploaded" : "Missing" },
-    { label: "Equipment / partner", complete: Boolean(app.machine_photo_url || (app.uses_partner_laundromat && app.partner_laundromat_id)), detail: app.uses_partner_laundromat ? "Partner selected (access must be approved)" : app.machine_photo_url ? "Machine photo uploaded" : "Missing" },
+    { label: "Equipment / partner", complete: Boolean(app.machine_photo_url || (app.uses_partner_laundromat && app.partner_access_approved)), detail: app.uses_partner_laundromat ? (app.partner_access_approved ? "Partner access approved" : "Partner access pending") : app.machine_photo_url ? "Machine photo uploaded" : "Missing" },
   ];
 
   return <section className="dispatch-content wrap" style={{ maxWidth: 1100 }}>
