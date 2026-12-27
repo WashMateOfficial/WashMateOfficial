@@ -95,7 +95,7 @@ alter table public.payments
   add column if not exists square_seller_proceeds_variance_cents integer;
 
 comment on column public.payments.washer_target_cents is
-  'Target seller proceeds: $24 per estimated bag plus one order-level distance/zone fee.';
+  'Target seller proceeds: $27 per standard bag plus one order-level $5.99 pickup/delivery payment.';
 comment on column public.payments.square_processing_fee_estimated_cents is
   'Pre-checkout estimate using Square Online API planning rate 2.9% + $0.30; actual fee is square_processing_fee_cents.';
 comment on column public.payments.square_seller_proceeds_variance_cents is
