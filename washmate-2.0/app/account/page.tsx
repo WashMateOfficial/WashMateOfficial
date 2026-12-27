@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "../../lib/supabase/server";
 import CustomerNotifications from "../components/CustomerNotifications";
+import CustomerOrderReviews from "../components/CustomerOrderReviews";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,7 @@ export default async function AccountPage() {
           <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Paid orders appear below after Square verifies payment. Your order status and one-hour return window are shown here as your washer updates each checkpoint.</p>
           {pickupOrders?.length ? <section className="account-order-windows"><span className="mini-label">YOUR ORDERS</span><h2>Pickup and order status</h2>{pickupOrders.map((order) => <article className="account-order-window" key={order.id}><div><strong>WashMate #{order.order_number}</strong><small>{String(order.status).replaceAll("_", " ")}</small></div>{order.pickup_window_start && <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}{order.delivery_window_start && order.delivery_window_end && <p><strong>Drop-off ETA</strong><br />{new Date(order.delivery_window_start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} – {new Date(order.delivery_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}</article>)}</section> : null}
           <CustomerNotifications customerId={user.id} initialNotifications={notifications ?? []} />
+          <CustomerOrderReviews />
         </div>
       </section>
     </main>
