@@ -1,66 +1,85 @@
 # Supabase setup — WashMate 2.0
 
-## Correct project
+## Intended backend
 
-The populated WashMate backend is the Supabase project:
+The previously identified populated WashMate backend is:
 
 - **Project name:** Washmate
 - **Project ref:** `nloqshcqimmcxobrmepo`
-- **Region:** us-west-2
-- **Status at last check:** ACTIVE_HEALTHY
+- **Region:** `us-west-2`
 
-A separate project named `washmate56@gmail.com's Project` with ref `tkjmgxiyajbioxgzjglp` was empty at the last audit. Do not point the WashMate preview at that empty project.
+A separate project named `washmate56@gmail.com's Project` with ref `tkjmgxiyajbioxgzjglp` was previously identified as an isolated test project. Confirm the current project status and intended environment in Supabase before running migrations or connecting Render. Never point a production service at an isolated test database or vice versa.
 
-## Current verified state
+## Application architecture
 
-The populated project already contains the WashMate marketplace schema, including profiles, customer addresses, provider applications, services, provider services, ZIP coverage, orders, order events, payment records, dispatch, notifications, washer equipment, laundromat partners, and laundromat access. The project migration history contained the 14 marketplace/dispatch migrations from this repository, plus the latest admin-RPC hardening migration.
+- Customer, washer, and admin authentication: Supabase Auth.
+- Application data and authorization: Supabase Postgres with Row Level Security.
+- Customer checkout and washer-connected payment processing: Square.
+- Payment confirmation, refunds, disputes, and OAuth revocation: signed Square webhooks.
+- Hosting target: Render. The currently audited Render service is a preview service, not a verified production service.
 
-Do not reapply the initial schema migrations. Keep future schema changes additive and versioned in `supabase/migrations`.
+Clerk and Stripe instructions in older project notes are obsolete for this WashMate 2.0 branch. Do not configure Clerk or Stripe as prerequisites for this implementation unless the owner explicitly changes the architecture.
 
-The Render preview has environment-variable names configured for:
+## Environment variables
+
+The Render preview has been observed with variable names for the Supabase URL and anon key. Verify the values in Render without copying secrets into chat or source control:
+
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 
-The values are not displayed in this document. Verify in Render that the URL points to the project ref above. Use a publishable/anon key only in the browser; never expose a service-role or secret key in a `NEXT_PUBLIC_*` variable.
+The URL must point to the intended Supabase project. Use a publishable/anon key in browser code. The service-role key, if required by server-side admin operations, must remain server-only and must never use a `NEXT_PUBLIC_*` name.
+
+Square configuration is separate from Supabase. The preview uses Square Sandbox and requires the server-only application credentials, OAuth callback, webhook signature key, webhook notification URL, token encryption key, and `SQUARE_LIVE_CHECKOUT_ENABLED=false`. See `.env.example` and the root README. Never paste secret values into a repository, issue, PR, or chat.
+
+## Database migration safety
+
+The repository now contains a substantial sequence of versioned marketplace, dispatch, Square checkout, accounting, review, and launch-pricing migrations. The migration files in GitHub do not prove which migrations have been applied to a particular Supabase project.
+
+Before applying any migration:
+
+1. Confirm the exact Supabase project ref and whether it is preview/test or production.
+2. Inspect that project's migration history and current schema.
+3. Check whether the migration is already applied.
+4. Review the SQL for destructive operations, data changes, security-definer functions, grants, RLS policy changes, and payment/accounting effects.
+5. Apply additive migrations to the isolated preview/test database first.
+6. Verify the resulting schema, RLS policies, and role behavior before considering production.
+
+Do not reapply initial schema migrations or run the full migration directory blindly. Do not modify production data or apply production migrations as part of a preview fix.
 
 ## Security requirements
 
-- Enable leaked-password protection in Supabase Auth.
 - Keep RLS enabled on every exposed table.
 - Authorization must use trusted database role data, not user-editable auth metadata.
-- Never expose the service-role key in browser code.
+- Never expose the service-role key in browser or mobile code.
 - Financial tables and webhook records must remain inaccessible to browser roles.
 - Admin workflows must enforce admin authorization in database policy/function logic.
 - Do not permit anonymous customer order insertion.
-- Test customer, provider, and admin access with separate accounts before real customer data is accepted.
+- Validate customer, provider, and admin access with separate test accounts.
+- Preserve the broadcast dispatch policy: notify every approved washer; the first successful claim wins; reveal the full pickup address only to the assigned washer.
+- Keep Square webhook signature verification and event idempotency enabled.
 
-## Current launch blockers
+## Launch blockers to verify
 
-- No active service catalog entries or provider services were present at the last audit.
-- No approved provider applications were present at the last audit.
-- The customer booking flow now creates a pending order and payment record on the backend and requests a two-hour pickup window; customer-facing end-to-end testing is not yet complete.
-- Stripe Checkout integration and signed webhook handling are restored in the feature branch. Test-mode keys and a signed webhook must be configured on the isolated test service; no live customer payment flow or provider payout flow is verified.
-- Final prices, fees, service rules, and coverage ZIP codes require owner approval.
+- Confirm the current Supabase Auth email, redirect, recovery, and leaked-password protection settings.
+- Confirm the intended Render preview points to the correct isolated test database.
+- Confirm service catalog entries, provider services, approved washers, service areas, and operating capacity in the intended test database.
+- Verify the migration history against the current repository; do not infer completion from migration files alone.
+- The booking page and checkout database function currently calculate $2.79/lb with a $35 minimum plus a $5.99 pickup/delivery fee. This conflicts with the owner's previously approved $25/$35/$45 tiered pricing. Do not enable checkout until the owner confirms how each tier maps to a load and the UI, database calculation, payment amount, and washer accounting are updated together.
+- The order creation function currently stores zero tax and marks tax treatment as `tax_configuration_pending_review`. Do not enable live checkout until applicable tax treatment and collection are reviewed and implemented.
+- Verify Square Sandbox OAuth, payment capture, signed webhook, refund, dispute, and seller proceeds reconciliation with a test washer.
+- Verify RLS and role separation using customer, washer, and admin accounts before real customer data is accepted.
 
-## Safe implementation sequence
+## Safe rollout sequence
 
-1. Keep production and test Supabase credentials separate; use the isolated test project for checkout and scheduling tests.
-2. Confirm Supabase Auth email, redirect, recovery, and leaked-password settings.
-3. Configure and verify the service catalog, provider applications, service areas, and operational capacity.
-4. Test customer booking, two-hour pickup selection, atomic 30-minute holds, and washer one-hour dispatch windows in the isolated test environment.
-5. Verify Stripe test-mode checkout, signed/idempotent webhooks, receipt generation, expiry, and late-payment manual review.
-6. Confirm final capacity, pricing, service rules, and coverage with the owner before production rollout.
-7. Run RLS, role, pricing, order-state, and payment tests before launch.
+1. Keep preview/test Supabase credentials separate from any production credentials.
+2. Confirm Supabase Auth settings and the correct project ref in Render.
+3. Verify migration state and apply only reviewed, missing migrations to the preview/test database.
+4. Verify service catalog, provider applications, coverage, and capacity in the test environment.
+5. Confirm the exact owner-approved pricing tier mapping and update the estimate and server-side calculation consistently.
+6. Review tax treatment and implement tax calculation/collection before any live payment.
+7. Test Square Sandbox OAuth, checkout, webhook idempotency, receipt records, refunds, and washer seller proceeds.
+8. Run RLS, role, pricing, order-state, and payment integration tests.
+9. Create a separate Render production service with separately verified production environment variables and domain.
+10. Obtain explicit production cutover approval before changing customer traffic or applying production database migrations.
 
-Production DNS and the legacy production application remain unchanged unless a separate cutover is explicitly approved.
-
-
-## Isolated scheduling test database (2026-12-13)
-
-- Supabase project ref: `tkjmgxiyajbioxgzjglp` (US West, active and healthy).
-- The application schema was reconstructed from production catalog definitions only. No customer, order, payment, provider, or receipt records were copied.
-- Customer pickup choices are five daily two-hour windows from 8 AM to 6 PM in `America/Chicago`.
-- A selected window is held for 30 minutes during checkout. The Stripe Checkout Session is configured to expire shortly after the hold; a paid event after the hold expires is flagged for operations review and excluded from washer dispatch.
-- Washer dispatch retains its existing one-hour pickup window and must fit inside the customer's requested two-hour window.
-- The initial capacity is five bookings per two-hour window and is configurable. Confirm the real operating capacity before applying this migration to production.
-- Do not point live customer traffic or production payment credentials at this test project.
+Production DNS, the legacy Vercel application, production payment credentials, and production database records remain unchanged during preview development.
