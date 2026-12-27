@@ -314,13 +314,6 @@ export async function POST(request: Request) {
               .eq("id", localPayment.order_id).single();
             if (orderLookupError || !orderDataLocal) throw new Error("WashMate order was not found for the confirmed Square payment.");
             const localOrder = orderDataLocal as LocalOrderReceipt;
-            const { error: orderUpdateError } = await admin.from("orders").update({
-              status: "pickup_scheduled", pickup_window_start: orderDataLocal.requested_pickup_window_start, pickup_window_end: orderDataLocal.requested_pickup_window_end, tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
-            }).eq("id", localPayment.order_id).eq("status", "pending_payment");
-            if (orderUpdateError) throw orderUpdateError;
-            const { error: pickupHoldError } = await admin.from("pickup_window_holds").update({ status: "confirmed", confirmed_at: now, updated_at: now }).eq("order_id", localPayment.order_id).eq("status", "held");
-            if (pickupHoldError) throw pickupHoldError;
-            await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
             await captureServerAnalyticsEvent(
               "purchase",
               localPayment.customer_id,
@@ -335,6 +328,13 @@ export async function POST(request: Request) {
               `washmate-purchase-${localPayment.id}`,
               squarePayment.created_at ?? localOrder.created_at,
             );
+            const { error: orderUpdateError } = await admin.from("orders").update({
+              status: "pickup_scheduled", pickup_window_start: orderDataLocal.requested_pickup_window_start, pickup_window_end: orderDataLocal.requested_pickup_window_end, tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
+            }).eq("id", localPayment.order_id).eq("status", "pending_payment");
+            if (orderUpdateError) throw orderUpdateError;
+            const { error: pickupHoldError } = await admin.from("pickup_window_holds").update({ status: "confirmed", confirmed_at: now, updated_at: now }).eq("order_id", localPayment.order_id).eq("status", "held");
+            if (pickupHoldError) throw pickupHoldError;
+            await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
           }
         } else if (squarePayment && (squarePayment.status === "FAILED" || squarePayment.status === "CANCELED")) {
           const nextStatus = squarePayment.status === "CANCELED" ? "cancelled" : "failed";
