@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendWashMateEmail } from "@/lib/resend";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,27 +78,23 @@ export async function POST(request: Request) {
         emailFailed++;
       } else {
         try {
-          const response = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              from,
-              to: [row.washer_email],
-              subject: "New WashMate order available — first washer to claim gets it",
-              text: [
-                "A new WashMate order is available to every approved washer.",
-                "The first approved washer to claim it receives the assignment.",
-                ...details,
-                "",
-                "Open your WashMate dispatch board to review and claim it:",
-                dispatchUrl,
-                "",
-                "The customer's full pickup address is shown only after you successfully claim the order.",
-              ].join("\n"),
-              html: `<h2>New WashMate order available</h2><p>This order was sent to every approved washer. The first washer to successfully claim it receives the assignment.</p><ul>${details.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul><p><a href="${dispatchUrl}">Open dispatch board</a></p><p>The full pickup address is revealed only to the washer who successfully claims the order.</p>`,
-            }),
+          const emailResult = await sendWashMateEmail({
+            to: row.washer_email,
+            subject: "New WashMate order available — first washer to claim gets it",
+            text: [
+              "A new WashMate order is available to every approved washer.",
+              "The first approved washer to claim it receives the assignment.",
+              ...details,
+              "",
+              "Open your WashMate dispatch board to review and claim it:",
+              dispatchUrl,
+              "",
+              "The customer's full pickup address is shown only after you successfully claim the order.",
+            ].join("\n"),
+            html: `<h2>New WashMate order available</h2><p>This order was sent to every approved washer. The first washer to successfully claim it receives the assignment.</p><ul>${details.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul><p><a href="${dispatchUrl}">Open dispatch board</a></p><p>The full pickup address is revealed only to the washer who successfully claims the order.</p>`,
+            idempotencyKey: `washer-order-available/${row.id}`,
           });
-          if (!response.ok) throw new Error(`Resend returned HTTP ${response.status}`);
+          if (!emailResult.ok) throw new Error(emailResult.error);
           await db.from("washer_order_broadcasts").update({
             email_status: "sent", email_attempts: row.email_attempts + 1,
             sent_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString(),
