@@ -1,54 +1,21 @@
-"use client";
-
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
 export default function PayoutSettingsPage() {
-  const [rate, setRate] = useState("2000");
-  const [loaded, setLoaded] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    fetch("/api/admin/payout-settings", { cache: "no-store" })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Could not load settings.");
-        setRate(String(data.commissionRateBps));
-      })
-      .catch((error) => setMessage(error instanceof Error ? error.message : "Could not load settings."))
-      .finally(() => setLoaded(true));
-  }, []);
-
-  async function save() {
-    setSaving(true); setMessage("");
-    try {
-      const response = await fetch("/api/admin/payout-settings", {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ commissionRateBps: Number(rate) }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not save settings.");
-      setMessage("Commission setting saved. New orders will use " + (data.commissionRateBps / 100).toFixed(2) + "%; existing orders keep their saved rate.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save settings.");
-    } finally { setSaving(false); }
-  }
-
   return (
     <main className="booking-page">
       <nav className="nav wrap"><Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link></nav>
       <section className="wrap" style={{ maxWidth: 640, padding: "56px 20px 100px" }}>
         <span className="mini-label">ADMIN · PAYOUT POLICY</span>
-        <h1 style={{ fontSize: "clamp(34px, 6vw, 52px)", margin: "12px 0" }}>Commission settings</h1>
-        <p style={{ color: "#637168", lineHeight: 1.6 }}>Set the percentage of the laundry-service subtotal retained by WashMate. Distance fees, taxes, and tips are excluded. Each order keeps a snapshot of the rate used at checkout.</p>
-        <label className="form-field" style={{ maxWidth: 260, marginTop: 22 }}>
-          <span>WASHMATE COMMISSION (%)</span>
-          <input type="number" min="0" max="90" step="0.01" value={(Number(rate) / 100).toString()} onChange={(event) => setRate(String(Math.round(Number(event.target.value) * 100)))} disabled={!loaded || saving} />
-        </label>
-        <p style={{ color: "#637168", fontSize: 13 }}>Washer service share: {(100 - Number(rate) / 100).toFixed(2)}% before Square processing fees.</p>
-        <button className="button button-dark" type="button" disabled={!loaded || saving || !Number.isFinite(Number(rate))} onClick={() => void save()}>{saving ? "Saving…" : "Save commission"} <span>→</span></button>
-        {message && <p role="status" style={{ marginTop: 16, color: "#52685a" }}>{message}</p>}
+        <h1 style={{ fontSize: "clamp(34px, 6vw, 52px)", margin: "12px 0" }}>Washer compensation</h1>
+        <p style={{ color: "#637168", lineHeight: 1.6 }}>New WashMate orders use fixed washer compensation. The legacy percentage-based commission setting is no longer used for new orders.</p>
+        <section style={{ marginTop: 24, padding: 24, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}><strong>Washer service compensation</strong><strong>$27 per standard bag</strong></div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}><strong>Additional bags</strong><strong>$27 each</strong></div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}><strong>Pickup/delivery payment</strong><strong>$5.99 per order</strong></div>
+          </div>
+          <p style={{ color: "#637168", fontSize: 13, lineHeight: 1.6, margin: "18px 0 0" }}>Customer pricing is $2.79/lb with a $35 minimum and a flat $5.99 pickup/delivery fee. Square processing estimates and actual seller-proceeds variance are recorded separately. Existing orders retain their saved pricing and accounting.</p>
+        </section>
       </section>
     </main>
   );

@@ -1,20 +1,20 @@
 # Square Seller-Connected Payments and Washer Payout Design
 
-Status: approved starting design; implementation and production activation are not yet complete.
+Status: current launch pricing is implemented on the feature branch for review; the migration has not been applied to any database and production activation remains disabled.
 
 ## Business rule
 
-- Default WashMate application commission: 20%.
-- Default washer share of the laundry-service subtotal: 80%.
-- The commission is configurable by an authorized administrator, with 20% as the initial default.
-- Calculate money in integer cents. Round the WashMate application fee to the nearest cent; washer service share is the exact remainder so the two allocations always reconcile to the service subtotal.
-- The commission base is the laundry-service subtotal only. Do not apply the 20% commission to sales tax, distance/pickup/delivery fees, or customer tips.
-- Customer tips are assigned 100% to the fulfilling washer.
-- Distance fees are separately itemized and assigned to the provider responsible for the driving/fulfillment leg, according to the order's recorded fulfillment arrangement.
-- Taxes are recorded separately and are not platform commission revenue.
-- Processing fees, refunds, chargebacks, and adjustments must be recorded separately and disclosed in the applicable customer/provider terms. Do not describe the gross application fee as net profit.
+- Customer laundry price: $2.79 per pound, with a $35 minimum laundry charge per order.
+- Customer pickup/delivery fee: flat $5.99 per order.
+- Washer compensation target: $27 per standard bag, including every additional standard bag in the same order, plus one $5.99 pickup/delivery payment per order.
+- The $5.99 customer pickup/delivery fee is passed through in full as the washer's order-level pickup/delivery compensation; it is not multiplied by bag count.
+- Calculate all money in integer cents. The server and database calculate the order total; client-supplied totals are never trusted.
+- Each new order snapshots the pricing version and estimated bag count. Later pricing changes must not rewrite historical orders or earnings.
+- Square processing is estimated at 2.9% + $0.30 for pre-checkout accounting. Actual processing fees are saved after capture, and any difference from the washer compensation target is recorded for reconciliation.
+- Taxes are recorded separately and are not platform revenue. Live checkout remains blocked until tax treatment and checkout tax configuration are verified.
+- The WashMate remainder after washer compensation and estimated processing is a contribution estimate, not net profit; it excludes operating costs, refunds, taxes, insurance, marketing, and other expenses.
 
-Example: for a $30.00 laundry-service subtotal, WashMate's application fee is $6.00 and the washer's service share is $24.00, before processing fees, refunds, taxes, or other adjustments.
+Example: a one-bag order has a washer compensation target of $32.99 ($27.00 bag compensation + $5.99 pickup/delivery). A two-bag order has a target of $59.99 ($54.00 bag compensation + $5.99 pickup/delivery), before any actual Square fee variance reconciliation.
 
 ## Checkout and dispatch sequence
 
@@ -40,9 +40,9 @@ Example: for a $30.00 laundry-service subtotal, WashMate's application fee is $6
 
 ## Money flow and seller responsibility
 
-The washer's connected Square account is the seller account for the payment. Square first deducts its processing fee from the payment, then credits the configured application fee to WashMate's developer Square account, and credits the remaining balance to the washer's Square seller account. Therefore, the washer's 80% service share is the gross contractual allocation before processing fees; the seller's resulting Square balance is lower by the applicable processing fee. The washer is paid according to their own Square settlement schedule; this design does not promise an immediate bank payout.
+The washer's connected Square account is the seller account for the payment. Square deducts processing fees and the application fee according to its seller-connected payment flow. WashMate computes a fixed application fee in cents so the estimated seller proceeds match the washer compensation target ($27 per standard bag plus one $5.99 pickup/delivery payment per order). Actual processing fees may differ from the estimate; the payment record stores actual fees and the seller-proceeds variance for reconciliation. The washer is paid according to their own Square settlement schedule; this design does not promise an immediate bank payout.
 
-The application fee must be a fixed amount in cents derived from the configured percentage of the laundry-service subtotal, not a second customer-facing 20% surcharge. Remove the previous separate 2% WashMate customer line item when this replacement checkout is implemented; do not stack it with the 20% application commission. Square's application-fee cap depends on the total payment: 90% when the payment is at least USD $5, and 60% below USD $5. Validate the computed fee against the actual total payment before calling Square.
+The application fee is the residual platform amount needed to fund the washer compensation target and estimated Square processing. It is not a separate customer surcharge or a percentage-based 20% commission. Square's application-fee cap depends on the total payment: 90% when the payment is at least USD $5, and 60% below USD $5. Validate the computed fee against the actual total payment before calling Square.
 
 Because the washer is the Square seller for this payment flow, customer receipts, seller disclosures, tax reporting, cancellations, refunds, disputes, chargebacks, and service responsibility must be designed consistently with that arrangement and reviewed before launch. Do not represent WashMate as merchant of record unless a different approved payments arrangement is implemented.
 
@@ -51,7 +51,7 @@ Because the washer is the Square seller for this payment flow, customer receipts
 - All checkout creation, pricing, assignment, fee calculation, OAuth token use, and webhook handling are server-side.
 - Do not trust client-supplied washer IDs, commission percentages, amounts, payment status, or Square identifiers.
 - Enforce approved/active provider status, valid seller authorization, and service-area/availability eligibility before assignment.
-- Ensure only authorized admins can change the commission. Audit every change and snapshot the applied rate on each order so later configuration changes do not rewrite historical earnings.
+- Keep the fixed launch compensation rules server-controlled. Snapshot the pricing version, customer totals, bag count, and washer target on each order so later pricing changes do not rewrite historical earnings.
 - Use idempotency keys for Square payment creation and webhook processing.
 - Do not store card numbers or CVVs.
 - Keep sandbox credentials and sandbox seller accounts in preview only. No live checkout, production credentials, DNS, production database, or legacy production changes are part of this design approval.

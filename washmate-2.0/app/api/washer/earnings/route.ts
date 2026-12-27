@@ -33,15 +33,17 @@ export async function GET(request: Request) {
   return NextResponse.json({
     orders: (orders ?? []).map((order) => {
       const payment = paymentByOrder.get(order.id);
-      const grossWasherShareCents = Number(order.washer_share_cents) + Number(order.distance_fee_cents);
+      const grossWasherShareCents = Number(order.washer_share_cents);
+      const distanceFeeCents = Number(order.distance_fee_cents);
+      const serviceShareCents = Math.max(0, grossWasherShareCents - distanceFeeCents);
       return {
         orderId: order.id,
         orderNumber: order.order_number,
         customerLabel: customerLabel(customerById.get(order.customer_id) ?? null),
         status: order.status,
         createdAt: order.created_at,
-        serviceShareCents: order.washer_share_cents,
-        distanceFeeCents: order.distance_fee_cents,
+        serviceShareCents,
+        distanceFeeCents,
         grossWasherShareCents,
         processingFeeCents: payment?.square_processing_fee_cents ?? null,
         sellerProceedsCents: payment?.square_seller_proceeds_cents ?? null,
