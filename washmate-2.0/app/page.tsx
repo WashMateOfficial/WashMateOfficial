@@ -12,14 +12,14 @@ const services = [
 export default function Home() {
   const [selected, setSelected] = useState("wash-fold");
   const [zip, setZip] = useState("");
-    const selectedService = useMemo(() => services.find((service) => service.id === selected)!, [selected]);
+  const selectedService = useMemo(() => services.find((service) => service.id === selected)!, [selected]);
 
   return (
     <main>
       <nav className="nav wrap">
         <a className="brand" href="#" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></a>
-        <div className="nav-links"><a href="#how">How it works</a><a href="#services">Services</a><a href="#providers">For providers</a><a href="/reviews">Customer reviews</a><a href="/auth">Sign in</a></div>
-        <a className="nav-cta" href="/book">Get started <span>↗</span></a>
+        <div className="nav-links"><a href="#how">How it works</a><a href="#services">Services</a><a href="#providers">For providers</a><a href="/reviews">Customer reviews</a></div>
+        <a className="nav-cta" href="/auth">Sign in <span>↗</span></a>
       </nav>
 
       <section className="hero wrap">
