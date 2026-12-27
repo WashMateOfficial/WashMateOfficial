@@ -6,7 +6,7 @@ const sensitiveProperty = /(^|_)(email|phone|first_name|last_name|full_name|name
 
 declare global {
   interface Window {
-    dataLayer: unknown[];
+    gtagDataLayer: unknown[];
     gtag?: (...args: unknown[]) => void;
   }
 }
@@ -20,9 +20,9 @@ export function trackAnalyticsEvent(eventName: string, properties: EventProperti
     : undefined;
 
   if (typeof window !== "undefined") {
-    window.dataLayer = window.dataLayer || [];
-    // gtag queues commands in dataLayer while its script is still loading.
-    window.gtag = window.gtag || function (...args: unknown[]) { window.dataLayer?.push(args); };
+    window.gtagDataLayer = window.gtagDataLayer || [];
+    // gtag queues commands in gtagDataLayer while its script is still loading.
+    window.gtag = window.gtag || function (...args: unknown[]) { window.gtagDataLayer?.push(args); };
     // GA4 is the sole app-event sender. Do not also emit the same event as a
     // GTM custom event, which can cause duplicate GA4 events when GTM maps it.
     window.gtag("event", eventName, safeProperties);
