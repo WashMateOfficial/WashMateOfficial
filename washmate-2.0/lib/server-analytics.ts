@@ -11,6 +11,7 @@ export async function captureServerAnalyticsEvent(
   distinctId: string,
   properties: AnalyticsProperties,
   insertId?: string,
+  eventTimestamp?: string,
 ) {
   const apiKey = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN?.trim();
   if (!apiKey || !distinctId) return;
@@ -28,6 +29,9 @@ export async function captureServerAnalyticsEvent(
         api_key: apiKey,
         event,
         distinct_id: distinctId,
+        ...(eventTimestamp && Number.isFinite(Date.parse(eventTimestamp))
+          ? { timestamp: new Date(eventTimestamp).toISOString() }
+          : {}),
         properties: {
           ...safeProperties,
           ...(insertId ? { $insert_id: insertId } : {}),
