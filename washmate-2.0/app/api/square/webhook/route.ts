@@ -7,7 +7,7 @@ import { getSquareSellerAccessToken, squareApiBase } from "@/lib/payments/square
 export const runtime = "nodejs";
 
 type SquareMoney = { amount?: number; currency?: string };
-type SquarePayment = { id: string; status: string; order_id?: string; reference_id?: string; location_id?: string; amount_money?: SquareMoney; updated_at?: string };
+type SquarePayment = { id: string; status: string; order_id?: string; reference_id?: string; location_id?: string; amount_money?: SquareMoney; created_at?: string; updated_at?: string };
 type SquareOrder = { id: string; location_id?: string; reference_id?: string; total_money?: SquareMoney; total_tax_money?: SquareMoney };
 type SquareRefund = { id: string; status?: string; amount_money?: SquareMoney };
 type SquareWebhookEvent = {
@@ -332,7 +332,8 @@ export async function POST(request: Request) {
                 payment_provider: "square",
                 platform: String((localOrder.booking_details as Record<string, unknown> | null)?.platform ?? "web"),
               },
-              `washmate-purchase-${localOrder.order_number}`,
+              `washmate-purchase-${localPayment.id}`,
+              squarePayment.created_at ?? localOrder.created_at,
             );
           }
         } else if (squarePayment && (squarePayment.status === "FAILED" || squarePayment.status === "CANCELED")) {
