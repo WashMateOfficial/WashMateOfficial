@@ -5,6 +5,7 @@ create table if not exists public.washer_reviews (
  provider_id uuid not null references auth.users(id) on delete restrict,
  rating smallint not null check (rating between 1 and 5),
  review_text text check (review_text is null or char_length(review_text) <= 2000),
+ public_consent boolean not null default false,
  status text not null default 'pending' check (status in ('pending','approved','rejected')),
  admin_notes text,
  moderated_by uuid references auth.users(id) on delete restrict,
