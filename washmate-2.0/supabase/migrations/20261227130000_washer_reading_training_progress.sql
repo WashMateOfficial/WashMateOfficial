@@ -12,5 +12,5 @@ create index if not exists washer_training_slide_progress_user_version_idx
   on public.washer_training_slide_progress(user_id, training_version);
 
 alter table public.washer_training_slide_progress enable row level security;
-revoke all on public.washer_training_slide_progress from anon, authenticated;
+revoke all on public.washer_training_slide_progress from public, anon, authenticated;
 grant all on public.washer_training_slide_progress to service_role;
