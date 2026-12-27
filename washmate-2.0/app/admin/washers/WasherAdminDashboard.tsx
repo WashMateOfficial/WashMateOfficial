@@ -7,7 +7,7 @@ type Application = {
   city: string; state: string; postal_code: string; availability: string; experience: string | null;
   application_status: string; screening_status: string; authorized_at: string | null;
   screening_vendor: string | null; screening_reference: string | null; screening_completed_at: string | null;
-  training_completed_at: string | null; training_slides_completed?: number; quiz_score: number | null; quiz_attempts: number;
+  training_completed_at: string | null; training_slides_completed?: number; quiz_score: number | null; quiz_passed_at: string | null; quiz_attempts: number;
   business_disclosure_version: string | null; business_disclosure_accepted_at: string | null;
   driver_license_uploaded_at: string | null; driver_license_url: string | null;
   machine_photo_url: string | null; uses_partner_laundromat: boolean; partner_laundromat_id: string | null;
