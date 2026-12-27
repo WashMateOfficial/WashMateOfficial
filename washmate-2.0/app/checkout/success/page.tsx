@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { trackAnalyticsEvent } from "@/lib/analytics";
+import { trackGA4Event } from "@/lib/analytics";
 
 type PaymentResult = { paymentStatus?: string; orderStatus?: string; confirmed?: boolean; manualReview?: boolean; pickupWindowStart?: string | null; pickupWindowEnd?: string | null; orderNumber?: string | number | null; totalCents?: number | null; error?: string };
 
@@ -40,7 +40,7 @@ export default function CheckoutSuccessPage() {
         if (attempt < 7 && active) await new Promise(resolve => window.setTimeout(resolve, 1500));
       }
       if (active && lastResult?.confirmed && lastResult.orderNumber != null && Number.isFinite(Number(lastResult.totalCents))) {
-        trackAnalyticsEvent("purchase", {
+        trackGA4Event("purchase", {
           transaction_id: String(lastResult.orderNumber),
           value: Number(lastResult.totalCents) / 100,
           currency: "USD",
