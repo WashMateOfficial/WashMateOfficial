@@ -14,7 +14,8 @@
     "next": "15.5.29",
     "react": "19.1.10",
     "react-dom": "19.1.10",
-    "posthog-js": "^1.0.0"
+    "posthog-js": "^1.0.0",
+    "resend": "^6.51.2"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
