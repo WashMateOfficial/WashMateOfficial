@@ -6,6 +6,12 @@ import Link from "next/link";
 import { createClient } from "../../lib/supabase/client";
 import { trackAnalyticsEvent } from "../../lib/analytics";
 
+function dashboardForRole(role: string | null | undefined) {
+  if (role === "provider") return "/washer/dispatch";
+  if (role === "admin") return "/admin/dispatch";
+  return "/account";
+}
+
 export default function AuthPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
@@ -66,9 +72,16 @@ export default function AuthPage() {
           setMessage("Your account request was received. Check your email for the confirmation link, then return here to sign in.");
         }
       } else {
-        const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const { data, error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (authError) throw authError;
-        router.push(nextPath);
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", data.user.id)
+          .maybeSingle();
+        const params = new URLSearchParams(window.location.search);
+        const hasExplicitNext = Boolean(params.get("next") && params.get("next")!.startsWith("/") && !params.get("next")!.startsWith("//"));
+        router.push(hasExplicitNext ? nextPath : dashboardForRole(profile?.role));
         router.refresh();
       }
     } catch (caught) {
