@@ -96,7 +96,7 @@ export default function BookingPage() {
       try {
         const saved = JSON.parse(draft);
         setService(saved.service ?? "wash-fold"); setBagCount(saved.bagCount ?? "1"); setBagFill(saved.bagFill ?? "typical");
-        setPickupDate(saved.pickupDate ?? pickupDate);
+        setPickupDate((current) => saved.pickupDate ?? current);
         setFulfillmentDelayAccepted(saved.fulfillmentDelayAccepted === true); setIncludesBedding(saved.includesBedding === true); setIncludesComforter(saved.includesComforter === true);
         setTimeout(() => { const form = formRef.current; if (form && saved.fields) for (const [name,value] of Object.entries(saved.fields)) { const field=form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|null; if(field) field.value=String(value??""); } }, 0);
       } catch { /* Ignore an invalid temporary booking draft. */ }
