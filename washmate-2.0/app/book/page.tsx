@@ -215,12 +215,20 @@ export default function BookingPage() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.orderId) {
-        const failureCode = response.status === 401 ? "authentication_required"
-          : response.status === 503 ? "checkout_configuration_or_service_unavailable"
+        const failureCode = typeof result.code === "string" ? result.code
+          : response.status === 401 ? "authentication_required"
+          : response.status === 409 ? "pickup_or_reservation_conflict"
+          : response.status === 503 ? "pickup_availability_unavailable"
           : response.status === 400 ? "booking_validation_failed"
-          : response.status === 502 ? "payment_provider_unavailable"
-          : "checkout_request_failed";
-        trackAnalyticsEvent("order_request_failed", { platform: "web", service_type: service, failure_code: failureCode, http_status: response.status });
+          : response.status >= 500 ? "order_request_server_error"
+          : "order_request_failed";
+        trackAnalyticsEvent("order_request_failed", {
+          platform: "web",
+          service_type: service,
+          failure_code: failureCode,
+          failure_stage: "order_request_submission",
+          http_status: response.status,
+        });
         failureTracked = true;
       }
       if (response.status === 401) {
