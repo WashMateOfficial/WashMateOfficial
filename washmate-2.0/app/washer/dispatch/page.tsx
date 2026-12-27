@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "../../../lib/supabase/client";
+import WasherPerformanceCard from "../../components/WasherPerformanceCard";
 
 type ClaimedOrder = {
   id: string;
@@ -172,6 +173,7 @@ export default function WasherDispatchPage() {
         <p>Every approved washer receives every new order opportunity, whether online or offline. Claim an available order to win it; the first successful claim is final. Your full pickup address appears only after you win the order.</p>
       </section>
       <section className="dispatch-content wrap">
+        {!loading && isProvider ? <WasherPerformanceCard /> : null}
         {loading ? <p className="dispatch-empty">Loading your assigned orders…</p> : !isProvider ? (
           <div className="dispatch-empty"><h2>Washer access required</h2><p>This dispatch board is available to approved washer accounts.</p></div>
         ) : (
