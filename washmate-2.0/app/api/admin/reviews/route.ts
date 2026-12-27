@@ -14,11 +14,12 @@ export async function GET(request:Request){
  const auth=await authorize(request);if("response" in auth)return auth.response;
  try{
   const db=createAdminClient();
-  const [{data:reviews,error:reviewError},{data:deliveredOrders,error:orderError}]=await Promise.all([
+  const [{data:reviews,error:reviewError},{data:deliveredOrders,error:orderError},{data:ledger,error:ledgerError}]=await Promise.all([
    db.from("washer_reviews").select("id,order_id,customer_id,provider_id,rating,review_text,public_consent,status,admin_notes,created_at,moderated_at").order("created_at",{ascending:false}).limit(300),
-   db.from("orders").select("id,provider_id").eq("status","delivered").not("provider_id","is",null).limit(5000)
+   db.from("orders").select("id,provider_id").eq("status","delivered").not("provider_id","is",null).limit(5000),
+   db.from("washer_point_ledger").select("provider_id,point_delta").limit(5000)
   ]);
-  if(reviewError||orderError)throw reviewError||orderError;
+  if(reviewError||orderError||ledgerError)throw reviewError||orderError||ledgerError;
   const deliveredIds=(deliveredOrders??[]).map(x=>x.id);
   const {data:paidRows,error:paidError}=deliveredIds.length?await db.from("payments").select("order_id").in("order_id",deliveredIds).eq("status","succeeded"):{data:[],error:null};
   if(paidError)throw paidError;
@@ -33,14 +34,15 @@ export async function GET(request:Request){
   for(const r of reviews??[]){if(r.status!=="approved")continue;const a=aggregates.get(r.provider_id)||{completedOrders:0,ratings:[],reviewCount:0};a.ratings.push(Number(r.rating));a.reviewCount++;aggregates.set(r.provider_id,a);}
   const washers=[...aggregates.entries()].map(([provider_id,a])=>{
    const averageRating=a.ratings.length?a.ratings.reduce((s,v)=>s+v,0)/a.ratings.length:null;
-   const achievements:string[]=[];
-   if(a.completedOrders>=1)achievements.push("First completed order");
-   if(a.completedOrders>=10)achievements.push("10-order milestone");
-   if(a.completedOrders>=25)achievements.push("25-order milestone");
-   if(a.reviewCount>=5&&averageRating!==null&&averageRating>=4.8)achievements.push("Five-star service");
-   if(a.reviewCount>=20&&averageRating!==null&&averageRating>=4.8)achievements.push("Customer favorite");
-   if(a.reviewCount>=10&&averageRating!==null&&averageRating>=4.5)achievements.push("Consistent performer");
-   return {provider_id,washer_name:names.get(provider_id)||"Washer",completed_orders:a.completedOrders,approved_reviews:a.reviewCount,average_rating:averageRating,achievements};
+   const achievements:string[]=[];let achievementPoints=0;
+   if(a.completedOrders>=1){achievements.push("First completed order");achievementPoints+=1;}
+   if(a.completedOrders>=10){achievements.push("10-order milestone");achievementPoints+=5;}
+   if(a.completedOrders>=25){achievements.push("25-order milestone");achievementPoints+=10;}
+   if(a.reviewCount>=5&&averageRating!==null&&averageRating>=4.8){achievements.push("Five-star service");achievementPoints+=5;}
+   if(a.reviewCount>=20&&averageRating!==null&&averageRating>=4.8){achievements.push("Customer favorite");achievementPoints+=10;}
+   if(a.reviewCount>=10&&averageRating!==null&&averageRating>=4.5){achievements.push("Consistent performer");achievementPoints+=5;}
+   const complaintPointAdjustments=(ledger??[]).filter(x=>x.provider_id===provider_id).reduce((sum,x)=>sum+Number(x.point_delta),0);
+   return {provider_id,washer_name:names.get(provider_id)||"Washer",completed_orders:a.completedOrders,approved_reviews:a.reviewCount,average_rating:averageRating,achievements,achievement_points:achievementPoints,complaint_point_adjustments:complaintPointAdjustments,net_points:achievementPoints+complaintPointAdjustments};
   }).sort((a,b)=>(b.average_rating??0)-(a.average_rating??0)||b.completed_orders-a.completed_orders);
   return NextResponse.json({
    reviews:(reviews??[]).map(x=>({...x,customer_name:names.get(x.customer_id)||"Customer",washer_name:names.get(x.provider_id)||"Washer"})),
