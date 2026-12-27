@@ -132,7 +132,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    if (action === "approve") {
+    if (action === "approve" || action === "graduate") {
       const { data: slideProgress, error: slideProgressError } = await admin.from("washer_training_slide_progress")
         .select("slide_id").eq("user_id", application.user_id).eq("training_version", "washmate-wash-fold-basics-v2");
       if (slideProgressError) throw slideProgressError;
