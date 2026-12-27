@@ -35,6 +35,11 @@ export default function WasherReadingCourse({ initialCompleted = [] }: Props) {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    const element = panel.current;
+    if (element) setAtEnd(element.scrollHeight <= element.clientHeight + 8);
+  }, [currentIndex]);
+
   function checkScroll() {
     const element = panel.current;
     if (!element) return;
