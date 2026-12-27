@@ -22,14 +22,14 @@ export async function GET(request:Request){
   const completedOrders=new Set((payments??[]).map(x=>x.order_id)).size;
   const ratings=(reviews??[]).map(x=>Number(x.rating));
   const averageRating=ratings.length?ratings.reduce((s,v)=>s+v,0)/ratings.length:null;
-  const achievements:string[]=[];
-  if(completedOrders>=1)achievements.push("First completed order");
-  if(completedOrders>=10)achievements.push("10-order milestone");
-  if(completedOrders>=25)achievements.push("25-order milestone");
-  if(ratings.length>=5&&averageRating!==null&&averageRating>=4.8)achievements.push("Five-star service");
-  if(ratings.length>=20&&averageRating!==null&&averageRating>=4.8)achievements.push("Customer favorite");
-  if(ratings.length>=10&&averageRating!==null&&averageRating>=4.5)achievements.push("Consistent performer");
+  const achievements:string[]=[];let achievementPoints=0;
+  if(completedOrders>=1){achievements.push("First completed order");achievementPoints+=1;}
+  if(completedOrders>=10){achievements.push("10-order milestone");achievementPoints+=5;}
+  if(completedOrders>=25){achievements.push("25-order milestone");achievementPoints+=10;}
+  if(ratings.length>=5&&averageRating!==null&&averageRating>=4.8){achievements.push("Five-star service");achievementPoints+=5;}
+  if(ratings.length>=20&&averageRating!==null&&averageRating>=4.8){achievements.push("Customer favorite");achievementPoints+=10;}
+  if(ratings.length>=10&&averageRating!==null&&averageRating>=4.5){achievements.push("Consistent performer");achievementPoints+=5;}
   const complaintPointAdjustments=(ledger??[]).reduce((s,x)=>s+Number(x.point_delta),0);
-  return NextResponse.json({completed_orders:completedOrders,approved_reviews:ratings.length,average_rating:averageRating,achievements,complaint_point_adjustments:complaintPointAdjustments},{headers:{"Cache-Control":"private, no-store"}});
+  return NextResponse.json({completed_orders:completedOrders,approved_reviews:ratings.length,average_rating:averageRating,achievements,achievement_points:achievementPoints,complaint_point_adjustments:complaintPointAdjustments,net_points:achievementPoints+complaintPointAdjustments},{headers:{"Cache-Control":"private, no-store"}});
  }catch(e){console.error("Washer performance load failed:",e);return NextResponse.json({error:"Washer performance could not be loaded."},{status:500});}
 }
