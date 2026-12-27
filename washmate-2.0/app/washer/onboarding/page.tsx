@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import WasherReadingCourse from "./WasherReadingCourse";
 
 type Partner = { id: string; business_name: string; address: Record<string, unknown> | null };
 type OnboardingData = {
@@ -13,6 +14,7 @@ type OnboardingData = {
   };
   partnerOptions: Partner[];
   disclosureStatus: string;
+  trainingSlidesCompleted: number;
 };
 
 const questions = [
@@ -39,6 +41,10 @@ export default function WasherOnboardingPage() {
     const response = await fetch("/api/washer/onboarding", { cache: "no-store" });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not load onboarding.");
+    const trainingResponse = await fetch("/api/washer/onboarding/training", { cache: "no-store" });
+    const trainingResult = await trainingResponse.json();
+    if (!trainingResponse.ok) throw new Error(trainingResult.error || "Could not load training progress.");
+    result.trainingSlidesCompleted = trainingResult.slides.filter((slide: { completed: boolean }) => slide.completed).length;
     setData(result);
     setUsesPartner(Boolean(result.application.uses_partner_laundromat));
     setPartnerId(result.application.partner_laundromat_id ?? "");
@@ -102,34 +108,22 @@ export default function WasherOnboardingPage() {
           <p className="dispatch-help">A separate background-check disclosure and authorization will be provided before a screening is ordered. The interest-form acknowledgment is not formal screening authorization. Do not enter a Social Security number or upload other identity numbers in this page.</p>
         </div>
 
-        <div className="dispatch-panel">
-          <span className="mini-label">01 · WASHING & FOLDING TUTORIAL</span>
-          <h2>WashMate quality standards</h2>
-          <ol style={{ lineHeight: 1.8, paddingLeft: 22 }}>
-            <li><strong>Read the care label.</strong> Check fabric, temperature, bleach, and drying instructions. Flag unclear or damaged items before washing.</li>
-            <li><strong>Sort carefully.</strong> Separate whites, darks, colors, and delicate fabrics. Keep every customer&apos;s order separate from other orders.</li>
-            <li><strong>Protect the machine.</strong> Respect rated capacity, leave room for movement, and never overload a machine.</li>
-            <li><strong>Use appropriate products and settings.</strong> Follow garment labels and detergent directions. Never mix cleaning chemicals.</li>
-            <li><strong>Dry and inspect.</strong> Use suitable heat, check that items are fully dry, and set aside anything damaged or unusual for support review.</li>
-            <li><strong>Fold and package hygienically.</strong> Clean the folding surface, wash hands, keep completed orders separate, and package each order securely.</li>
-            <li><strong>Protect customer privacy.</strong> Use customer information only to complete the assigned order. Never photograph, share, or retain customer details outside WashMate.</li>
-          </ol>
-        </div>
+        <WasherReadingCourse />
 
         <div className="dispatch-panel">
           <span className="mini-label">02 · REQUIRED KNOWLEDGE CHECK</span>
           <h2>Training quiz</h2>
-          <p className="dispatch-help">Six questions. You need at least 5 correct (83%) to pass. You can retry.</p>
+          <p className="dispatch-help">Six questions. You need at least 5 correct (83%) to pass. You can retry after completing all six reading slides.</p>
           {questions.map((question, index) => <fieldset key={question.prompt} style={{ border: 0, borderTop: "1px solid #e5ebe5", padding: "16px 0" }}>
             <legend style={{ fontWeight: 700, marginBottom: 10 }}>{index + 1}. {question.prompt}</legend>
             <div style={{ display: "grid", gap: 8 }}>
               {question.options.map(option => <label key={option.value} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-                <input type="radio" name={`quiz-${index}`} value={option.value} checked={answers[index] === option.value} onChange={() => setAnswers(current => current.map((v, i) => i === index ? option.value : v))} />
+                <input type="radio" name={`quiz-${index}`} value={option.value} checked={answers[index] === option.value} disabled={data.trainingSlidesCompleted !== 6} onChange={() => setAnswers(current => current.map((v, i) => i === index ? option.value : v))} />
                 <span>{option.label}</span>
               </label>)}
             </div>
           </fieldset>)}
-          {data.application.quiz_score !== null && <p className="dispatch-help"><strong>Latest quiz result:</strong> {data.application.quiz_score}% · Attempts: {data.application.quiz_attempts}. {data.application.training_completed_at ? "Verified training completion is on record." : "The required 30-minute training video is not yet available; passing this quiz alone does not complete training or authorize orders."}</p>}
+          {data.application.quiz_score !== null && <p className="dispatch-help"><strong>Latest quiz result:</strong> {data.application.quiz_score}% · Attempts: {data.application.quiz_attempts}. {data.trainingSlidesCompleted === 6 ? "All six reading slides are complete." : `${data.trainingSlidesCompleted} of 6 reading slides completed. Finish the course before taking the quiz.`}</p>}
         </div>
 
         <div className="dispatch-panel">
@@ -160,7 +154,7 @@ export default function WasherOnboardingPage() {
           <p className="dispatch-help">After the screening and final legal agreements are configured, an administrator will review your completed onboarding. Approval is never automatic.</p>
         </div>
 
-        <button className="button button-dark" type="button" disabled={busy || answers.some(answer => !answer) || (usesPartner && !partnerId) || (disclosureAccepted && typedName.trim().toLowerCase() !== `${data.application.first_name} ${data.application.last_name}`.trim().toLowerCase())} onClick={() => void save()}>{busy ? "Saving…" : "Save training and onboarding progress →"}</button>
+        <button className="button button-dark" type="button" disabled={busy || data.trainingSlidesCompleted !== 6 || answers.some(answer => !answer) || (usesPartner && !partnerId) || (disclosureAccepted && typedName.trim().toLowerCase() !== `${data.application.first_name} ${data.application.last_name}`.trim().toLowerCase())} onClick={() => void save()}>{busy ? "Saving…" : "Save training and onboarding progress →"}</button>
       </>}
       {message && <p className="dispatch-notice" role="status">{message}</p>}
       {error && <p className="dispatch-notice" role="alert">{error}</p>}
