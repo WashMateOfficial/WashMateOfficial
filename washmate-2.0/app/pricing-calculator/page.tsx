@@ -70,7 +70,7 @@ export default function PricingCalculatorPage() {
               {field("Standard bag count", bagCount, setBagCount, "1")}
               {field("Customer delivery fee ($)", deliveryFee, setDeliveryFee)}
             </div>
-            <p style={{ color: "#7b8980", fontSize: 11, lineHeight: 1.6, margin: "14px 0 0" }}>Laundry subtotal is the greater of weight × price per pound or the minimum order. Delivery is added separately. Suggested delivery bands: 0–5 miles $5.99; 5–10 miles $10.99; 10–15 miles $14.99; over 15 miles quoted by route. These are proposed test prices, not yet validated route economics.</p>
+            <p style={{ color: "#7b8980", fontSize: 11, lineHeight: 1.6, margin: "14px 0 0" }}>Laundry subtotal is the greater of weight × price per pound or the $35 minimum. Pickup/delivery is modeled as a flat $5.99 per order and is paid in full to the washer. Bag compensation is $27 for each standard bag.</p>
             <div style={{ height: 1, background: "#e7ebe5", margin: "22px 0" }} />
             <h2 style={{ fontSize: 18, margin: "0 0 18px" }}>Estimated costs</h2>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
