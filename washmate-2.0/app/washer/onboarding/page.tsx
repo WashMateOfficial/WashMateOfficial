@@ -21,6 +21,7 @@ const questions = [
   { prompt: "How full should a washer be?", options: [{ value: "avoid-overload", label: "Leave room for items to move and clean properly" }, { value: "pack-tight", label: "Pack it tightly to fit more clothes" }, { value: "overfill", label: "Fill above the machine's rated capacity" }] },
   { prompt: "How should you choose water temperature and drying settings?", options: [{ value: "follow-care-settings", label: "Follow care labels and product directions" }, { value: "hot-always", label: "Always use the hottest setting" }, { value: "guess-settings", label: "Choose settings without checking fabric" }] },
   { prompt: "How should you fold and separate completed customer orders?", options: [{ value: "clean-folding-surface", label: "Use a clean surface and keep each customer's order separate" }, { value: "shared-pile", label: "Combine orders on one table" }, { value: "floor", label: "Fold on any available surface" }] },
+  { prompt: "What should happen before an order is marked complete?", options: [{ value: "final-quality-check", label: "Perform a final quality check of cleanliness, dryness, and order separation" }, { value: "skip-check", label: "Mark it complete as soon as the dryer stops" }, { value: "combine-orders", label: "Combine completed orders before packaging" }] },
 ];
 
 export default function WasherOnboardingPage() {
@@ -78,7 +79,7 @@ export default function WasherOnboardingPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not save onboarding.");
-      setMessage(result.message + (result.disclosureStatus === "draft_recorded_not_approved_for_production" ? " Your agreement acceptance is saved as a draft only; it does not authorize production work." : ""));
+      setMessage(result.message + (result.disclosureStatus === "draft_recorded_not_approved_for_production" ? " Your acknowledgment is saved as a development draft only. It is not a final legal agreement and does not authorize production work." : ""));
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save onboarding.");
@@ -118,7 +119,7 @@ export default function WasherOnboardingPage() {
         <div className="dispatch-panel">
           <span className="mini-label">02 · REQUIRED KNOWLEDGE CHECK</span>
           <h2>Training quiz</h2>
-          <p className="dispatch-help">Five questions. You need at least 80% to pass. You can retry.</p>
+          <p className="dispatch-help">Six questions. You need at least 5 correct (83%) to pass. You can retry.</p>
           {questions.map((question, index) => <fieldset key={question.prompt} style={{ border: 0, borderTop: "1px solid #e5ebe5", padding: "16px 0" }}>
             <legend style={{ fontWeight: 700, marginBottom: 10 }}>{index + 1}. {question.prompt}</legend>
             <div style={{ display: "grid", gap: 8 }}>
@@ -128,7 +129,7 @@ export default function WasherOnboardingPage() {
               </label>)}
             </div>
           </fieldset>)}
-          {data.application.training_completed_at && <p className="dispatch-help"><strong>Passed:</strong> {data.application.quiz_score}% · Attempts: {data.application.quiz_attempts}</p>}
+          {data.application.quiz_score !== null && <p className="dispatch-help"><strong>Latest quiz result:</strong> {data.application.quiz_score}% · Attempts: {data.application.quiz_attempts}. {data.application.training_completed_at ? "Verified training completion is on record." : "The required 30-minute training video is not yet available; passing this quiz alone does not complete training or authorize orders."}</p>}
         </div>
 
         <div className="dispatch-panel">
@@ -159,7 +160,7 @@ export default function WasherOnboardingPage() {
           <p className="dispatch-help">After the screening and final legal agreements are configured, an administrator will review your completed onboarding. Approval is never automatic.</p>
         </div>
 
-        <button className="button button-dark" type="button" disabled={busy || answers.some(answer => !answer) || (usesPartner && !partnerId)} onClick={() => void save()}>{busy ? "Saving…" : "Save training and onboarding progress →"}</button>
+        <button className="button button-dark" type="button" disabled={busy || answers.some(answer => !answer) || (usesPartner && !partnerId) || (disclosureAccepted && typedName.trim().toLowerCase() !== `${data.application.first_name} ${data.application.last_name}`.trim().toLowerCase())} onClick={() => void save()}>{busy ? "Saving…" : "Save training and onboarding progress →"}</button>
       </>}
       {message && <p className="dispatch-notice" role="status">{message}</p>}
       {error && <p className="dispatch-notice" role="alert">{error}</p>}
