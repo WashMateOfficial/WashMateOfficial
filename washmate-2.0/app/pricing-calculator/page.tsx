@@ -68,13 +68,13 @@ export default function PricingCalculatorPage() {
               {field("Price per pound ($)", pricePerPound, setPricePerPound)}
               {field("Minimum laundry order ($)", minimumOrder, setMinimumOrder)}
               {field("Standard bag count", bagCount, setBagCount, "1")}
-              {field("Customer delivery fee ($)", deliveryFee, setDeliveryFee)}
+              {field("Customer pickup/delivery fee ($)", deliveryFee, setDeliveryFee)}
             </div>
             <p style={{ color: "#7b8980", fontSize: 11, lineHeight: 1.6, margin: "14px 0 0" }}>Laundry subtotal is the greater of weight × price per pound or the $35 minimum. Pickup/delivery is modeled as a flat $5.99 per order and is paid in full to the washer. Bag compensation is $27 for each standard bag.</p>
             <div style={{ height: 1, background: "#e7ebe5", margin: "22px 0" }} />
             <h2 style={{ fontSize: 18, margin: "0 0 18px" }}>Estimated costs</h2>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-              {field("Driver payout per order ($)", driverPayout, setDriverPayout)}
+              {field("Washer pickup/delivery payment per order ($)", driverPayout, setDriverPayout)}
               {field("Washer operating cost per order ($)", washerOperatingCost, setWasherOperatingCost)}
               {field("Card processing (%)", processingPercent, setProcessingPercent)}
               {field("Fixed processing fee ($)", processingFixed, setProcessingFixed)}
