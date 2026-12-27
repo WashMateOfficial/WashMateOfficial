@@ -93,7 +93,7 @@ export async function POST(request: Request) {
                 dispatchUrl,
                 "",
                 "The customer's full pickup address is shown only after you successfully claim the order.",
-              ].join("\\n"),
+              ].join("\n"),
               html: `<h2>New WashMate order available</h2><p>This order was sent to every approved washer. The first washer to successfully claim it receives the assignment.</p><ul>${details.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul><p><a href="${dispatchUrl}">Open dispatch board</a></p><p>The full pickup address is revealed only to the washer who successfully claims the order.</p>`,
             },
             { idempotencyKey: `washer-order-available/${row.id}` },
