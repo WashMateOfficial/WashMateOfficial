@@ -14,12 +14,17 @@ export async function GET(request:Request){
  const auth=await authorize(request);if("response" in auth)return auth.response;
  try{
   const db=createAdminClient();
-  const [{data:reviews,error:reviewError},{data:orders,error:orderError}]=await Promise.all([
+  const [{data:reviews,error:reviewError},{data:deliveredOrders,error:orderError}]=await Promise.all([
    db.from("washer_reviews").select("id,order_id,customer_id,provider_id,rating,review_text,status,admin_notes,created_at,moderated_at").order("created_at",{ascending:false}).limit(300),
    db.from("orders").select("id,provider_id").eq("status","delivered").not("provider_id","is",null).limit(5000)
   ]);
   if(reviewError||orderError)throw reviewError||orderError;
-  const ids=[...new Set([...(reviews??[]).flatMap(x=>[x.customer_id,x.provider_id]),...(orders??[]).map(x=>x.provider_id)])];
+  const deliveredIds=(deliveredOrders??[]).map(x=>x.id);
+  const {data:paidRows,error:paidError}=deliveredIds.length?await db.from("payments").select("order_id").in("order_id",deliveredIds).eq("status","succeeded"):{data:[],error:null};
+  if(paidError)throw paidError;
+  const paidOrderIds=new Set((paidRows??[]).map(x=>x.order_id));
+  const orders=(deliveredOrders??[]).filter(x=>paidOrderIds.has(x.id));
+  const ids=[...new Set([...(reviews??[]).flatMap(x=>[x.customer_id,x.provider_id]),...orders.map(x=>x.provider_id)])];
   const {data:profiles,error:profileError}=ids.length?await db.from("profiles").select("id,full_name").in("id",ids):{data:[],error:null};
   if(profileError)throw profileError;
   const names=new Map((profiles??[]).map(x=>[x.id,x.full_name||"WashMate member"]));
