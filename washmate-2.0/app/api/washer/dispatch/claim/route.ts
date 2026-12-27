@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendWashMateEmail } from "@/lib/resend";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,20 +57,19 @@ export async function POST(request: Request) {
   const customerEmail = typeof contact.email === "string" ? contact.email : "";
   let customerNotified = false;
 
-  if (customerEmail && process.env.RESEND_API_KEY && process.env.WASHMATE_FROM_EMAIL) {
+  if (customerEmail) {
     try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from: process.env.WASHMATE_FROM_EMAIL,
-          to: [customerEmail],
-          subject: `Washer assigned to WashMate order #${order.order_number}`,
-          text: `A WashMate washer has accepted your order. Complete secure Square checkout within 30 minutes: ${checkoutUrl.toString()}\n\nYou have not been charged until you complete checkout.`,
-          html: `<h2>Your WashMate washer is assigned</h2><p>Complete your secure Square checkout within 30 minutes to confirm the order.</p><p><a href="${checkoutUrl.toString()}">Continue to secure checkout</a></p><p>You have not been charged until checkout is completed.</p>`,
-        }),
+      const emailResult = await sendWashMateEmail({
+        to: customerEmail,
+        subject: `Washer assigned to WashMate order #${order.order_number}`,
+        text: `A WashMate washer has accepted your order. Complete secure Square checkout within 30 minutes: ${checkoutUrl.toString()}\n\nYou have not been charged until you complete checkout.`,
+        html: `<h2>Your WashMate washer is assigned</h2><p>Complete your secure Square checkout within 30 minutes to confirm the order.</p><p><a href="${checkoutUrl.toString()}">Continue to secure checkout</a></p><p>You have not been charged until checkout is completed.</p>`,
+        idempotencyKey: `customer-checkout-ready/${orderId}`,
       });
-      customerNotified = response.ok;
+      customerNotified = emailResult.ok;
+      if (!emailResult.ok) {
+        console.error("WashMate customer checkout email failed:", emailResult.error);
+      }
     } catch (err) {
       console.error("WashMate customer checkout email failed:", err);
     }
