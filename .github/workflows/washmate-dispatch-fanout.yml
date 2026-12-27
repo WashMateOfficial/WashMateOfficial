@@ -1,0 +1,41 @@
+name: WashMate dispatch notification outbox
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: washmate-dispatch-fanout
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate dispatch configuration
+        env:
+          DISPATCH_WORKER_URL: ${{ vars.DISPATCH_WORKER_URL }}
+          DISPATCH_WORKER_SECRET: ${{ secrets.DISPATCH_WORKER_SECRET }}
+        run: |
+          test -n "$DISPATCH_WORKER_URL" || { echo "::error::Repository variable DISPATCH_WORKER_URL is missing"; exit 1; }
+          test -n "$DISPATCH_WORKER_SECRET" || { echo "::error::Repository secret DISPATCH_WORKER_SECRET is missing"; exit 1; }
+          case "$DISPATCH_WORKER_URL" in
+            https://*) ;;
+            *) echo "::error::DISPATCH_WORKER_URL must use HTTPS"; exit 1 ;;
+          esac
+      - name: Deliver pending washer notifications
+        env:
+          DISPATCH_WORKER_URL: ${{ vars.DISPATCH_WORKER_URL }}
+          DISPATCH_WORKER_SECRET: ${{ secrets.DISPATCH_WORKER_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --connect-timeout 10 \
+            --max-time 120 \
+            --request POST \
+            --header "Authorization: Bearer $DISPATCH_WORKER_SECRET" \
+            "$DISPATCH_WORKER_URL/api/internal/dispatch/fanout"
