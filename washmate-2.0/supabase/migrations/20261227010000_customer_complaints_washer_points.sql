@@ -33,7 +33,7 @@ revoke all on public.washer_point_ledger from public,anon,authenticated;
 grant all on public.customer_complaints to service_role;
 grant all on public.washer_point_ledger to service_role;
 create or replace function public.wm_admin_review_customer_complaint(p_complaint_id uuid,p_admin_user_id uuid,p_status text,p_point_deduction integer,p_admin_notes text default null)
-returns jsonb language plpgsql security definer set search_path=public as $$
+returns jsonb language plpgsql security invoker set search_path=pg_catalog,public as $
 declare v_complaint public.customer_complaints%rowtype; v_role text;
 begin
  select role into v_role from public.profiles where id=p_admin_user_id;
