@@ -25,20 +25,7 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   const context = await adminContext(request);
   if ("error" in context) return context.error;
-  try {
-    const body = await request.json();
-    const nextRate = Number(body.commissionRateBps);
-    if (!Number.isSafeInteger(nextRate) || nextRate < 0 || nextRate > 9000) {
-      return NextResponse.json({ error: "Commission must be a whole basis-point value between 0 and 9000." }, { status: 400 });
-    }
-    const admin = createAdminClient();
-    const { data, error } = await admin.rpc("wm_admin_update_square_commission", {
-      p_commission_rate_bps: nextRate,
-      p_admin_id: context.user.id,
-    });
-    if (error || !data?.length) return NextResponse.json({ error: "Commission setting could not be saved or audited." }, { status: 500 });
-    return NextResponse.json({ success: true, commissionRateBps: data[0].commission_rate_bps, version: data[0].version });
-  } catch {
-    return NextResponse.json({ error: "Commission setting could not be updated." }, { status: 400 });
-  }
+  return NextResponse.json({
+    error: "Percentage-based commission settings are retired for new WashMate orders. New orders use fixed per-bag washer compensation.",
+  }, { status: 409 });
 }
