@@ -51,7 +51,7 @@ Because the washer is the Square seller for this payment flow, customer receipts
 - All checkout creation, pricing, assignment, fee calculation, OAuth token use, and webhook handling are server-side.
 - Do not trust client-supplied washer IDs, commission percentages, amounts, payment status, or Square identifiers.
 - Enforce approved/active provider status, valid seller authorization, and service-area/availability eligibility before assignment.
-- Ensure only authorized admins can change the commission. Audit every change and snapshot the applied rate on each order so later configuration changes do not rewrite historical earnings.
+- Keep the fixed launch compensation rules server-controlled. Snapshot the pricing version, customer totals, bag count, and washer target on each order so later pricing changes do not rewrite historical earnings.
 - Use idempotency keys for Square payment creation and webhook processing.
 - Do not store card numbers or CVVs.
 - Keep sandbox credentials and sandbox seller accounts in preview only. No live checkout, production credentials, DNS, production database, or legacy production changes are part of this design approval.
