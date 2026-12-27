@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Resend } from "resend";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
   if (error) return NextResponse.json({ error: "Could not load dispatch outbox." }, { status: 500 });
 
   const apiKey = process.env.RESEND_API_KEY;
+  const resend = apiKey ? new Resend(apiKey) : null;
   const from = process.env.WASHMATE_FROM_EMAIL;
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
   let emailSent = 0, emailFailed = 0, pushSent = 0, pushFailed = 0;
@@ -77,10 +79,8 @@ export async function POST(request: Request) {
         emailFailed++;
       } else {
         try {
-          const response = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
+          const { data, error: sendError } = await resend!.emails.send(
+            {
               from,
               to: [row.washer_email],
               subject: "New WashMate order available — first washer to claim gets it",
@@ -93,17 +93,28 @@ export async function POST(request: Request) {
                 dispatchUrl,
                 "",
                 "The customer's full pickup address is shown only after you successfully claim the order.",
-              ].join("\n"),
+              ].join("\\n"),
               html: `<h2>New WashMate order available</h2><p>This order was sent to every approved washer. The first washer to successfully claim it receives the assignment.</p><ul>${details.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul><p><a href="${dispatchUrl}">Open dispatch board</a></p><p>The full pickup address is revealed only to the washer who successfully claims the order.</p>`,
-            }),
-          });
-          if (!response.ok) throw new Error(`Resend returned HTTP ${response.status}`);
-          await db.from("washer_order_broadcasts").update({
-            email_status: "sent", email_attempts: row.email_attempts + 1,
-            sent_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString(),
-          }).eq("id", row.id);
-          emailSent++;
+            },
+            { idempotencyKey: `washer-order-available/${row.id}` },
+          );
+
+          if (sendError || !data?.id) {
+            const message = sendError?.message ?? "Resend did not return an email ID.";
+            await db.from("washer_order_broadcasts").update({
+              email_status: "failed", email_attempts: row.email_attempts + 1,
+              last_error: message.slice(0, 500), updated_at: new Date().toISOString(),
+            }).eq("id", row.id);
+            emailFailed++;
+          } else {
+            await db.from("washer_order_broadcasts").update({
+              email_status: "sent", email_attempts: row.email_attempts + 1,
+              sent_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString(),
+            }).eq("id", row.id);
+            emailSent++;
+          }
         } catch (err) {
+          // Catch only network/runtime failures; Resend API errors are handled via its { data, error } result.
           await db.from("washer_order_broadcasts").update({
             email_status: "failed", email_attempts: row.email_attempts + 1,
             last_error: err instanceof Error ? err.message.slice(0, 500) : "Email delivery failed",
