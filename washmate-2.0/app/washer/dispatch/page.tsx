@@ -236,8 +236,8 @@ export default function WasherDispatchPage() {
                     <button className="button button-light" type="button" disabled={busy} onClick={() => void advanceOrder(order.id, order.status)}>
                       {order.status === "pickup_scheduled" ? "In route" :
                         order.status === "en_route_to_pickup" ? "I’ve arrived" :
-                        order.status === "arrived_at_pickup" ? "Confirm pickup completed" :
-                        order.status === "picked_up" ? "Start washing" :
+                        order.status === "arrived_at_pickup" ? "Pickup completed" :
+                        order.status === "picked_up" ? "Washing" :
                         order.status === "processing" ? "Mark ready" :
                         order.status === "ready" ? "Mark in route" : "Mark delivered"}
                     </button>
