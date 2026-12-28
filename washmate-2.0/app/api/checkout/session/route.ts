@@ -52,7 +52,7 @@ export async function POST(request: Request) {
   }
 
   const holdNow = new Date().toISOString();
-  const holdExpiry = new Date(Date.now() + 40 * 60 * 1000).toISOString();
+  const holdExpiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
   const { data: activeHold, error: holdError } = await admin.from("pickup_window_holds")
     .update({ expires_at: holdExpiry, updated_at: holdNow })
     .eq("order_id", orderId).eq("customer_id", user.id).eq("status", "held")
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
 
   const checkoutToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
-  const expiresAt = new Date(Date.now() + 35 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + 25 * 60 * 1000).toISOString();
 
   const { error: expireError } = await admin.from("payment_checkout_sessions").update({
     expires_at: new Date().toISOString(),
