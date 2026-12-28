@@ -32,6 +32,7 @@ export async function GET(request: Request) {
       transfers_status: transferStatus,
       requirements_currently_due: account.requirements?.currently_due ?? [],
       last_synced_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     }).eq("provider_id", user.id);
     return NextResponse.json({
       connected: true,
