@@ -13,6 +13,8 @@ function normalizeUsState(value: unknown): "MO" | "KS" | "" {
 
 type PickupWindow = { window_start: string; window_end: string; available: boolean };
 type CreatedOrder = { order_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
+type SavedPricingOrder = { subtotal_cents: number; distance_fee_cents: number; tax_cents: number; total_cents: number; estimated_bag_count: number; estimated_weight_lbs: number; washer_share_cents: number; commission_cents: number; booking_details: Record<string, unknown> | null };
+type SavedPricingPayment = { square_processing_fee_estimated_cents: number | null; washer_target_cents: number | null };
 
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
@@ -141,6 +143,43 @@ export async function POST(request: Request) {
 
     const order = orderRows[0];
 
+    // Read the authoritative pricing snapshot written by the database triggers.
+    // This keeps the customer receipt aligned with the exact values saved to the order.
+    const [{ data: savedOrder, error: savedOrderError }, { data: savedPayment, error: savedPaymentError }] = await Promise.all([
+      admin.from("orders")
+        .select("subtotal_cents,distance_fee_cents,tax_cents,total_cents,estimated_bag_count,estimated_weight_lbs,washer_share_cents,commission_cents,booking_details")
+        .eq("id", order.order_id).eq("customer_id", user.id).maybeSingle(),
+      admin.from("payments")
+        .select("square_processing_fee_estimated_cents,washer_target_cents")
+        .eq("order_id", order.order_id).eq("customer_id", user.id).maybeSingle(),
+    ]);
+    let pricingEstimate: Record<string, number | string> | null = null;
+    if (savedOrderError || savedPaymentError || !savedOrder || !savedPayment
+      || !Number.isSafeInteger(savedOrder.subtotal_cents)
+      || !Number.isSafeInteger(savedOrder.total_cents)
+      || !Number.isSafeInteger(savedOrder.washer_share_cents)
+      || !Number.isSafeInteger(savedOrder.commission_cents)
+      || savedPayment.square_processing_fee_estimated_cents == null
+      || savedPayment.washer_target_cents !== savedOrder.washer_share_cents) {
+      console.error("WashMate order pricing snapshot missing:", savedOrderError?.code ?? savedPaymentError?.code ?? "pricing_snapshot_incomplete");
+    } else {
+      const snapshot = (savedOrder.booking_details?.pricing_snapshot ?? {}) as Record<string, unknown>;
+      pricingEstimate = {
+        currency: "USD",
+        bagCount: savedOrder.estimated_bag_count,
+        estimatedWeightLbs: Number(savedOrder.estimated_weight_lbs),
+        laundrySubtotalCents: savedOrder.subtotal_cents,
+        pickupDeliveryFeeCents: savedOrder.distance_fee_cents,
+        taxCents: savedOrder.tax_cents,
+        customerTotalCents: savedOrder.total_cents,
+        washerEarningsCents: savedOrder.washer_share_cents,
+        washmateGrossShareCents: Number(snapshot.washmate_gross_share_cents ?? Math.round(savedOrder.subtotal_cents * 0.35)),
+        squareProcessingFeeEstimateCents: savedPayment.square_processing_fee_estimated_cents,
+        washmateApplicationFeeEstimateCents: savedOrder.commission_cents,
+        pricingVersion: String(snapshot.pricing_version ?? "washfold_bag_tiers_25_35_45_pickup_5_99_v4"),
+      };
+    }
+
     // The database trigger has already persisted one broadcast row per fully
     // approved washer. Deliver immediately when the worker secret is configured;
     // pending rows remain durable for the scheduled retry worker otherwise.
@@ -165,6 +204,7 @@ export async function POST(request: Request) {
       orderNumber: order.order_number,
       amountCents: order.amount_cents,
       estimatedWeightLbs: order.estimated_weight_lbs,
+      pricingEstimate,
       pickupDate,
       pickupWindowStart: reservedWindow?.window_start.slice(0, 5),
       pickupWindowEnd: reservedWindow?.window_end.slice(0, 5),
