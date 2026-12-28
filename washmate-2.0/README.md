@@ -34,7 +34,7 @@ The development application includes a responsive Next.js customer experience, S
 
 Customer orders are broadcast to approved washers. The first washer to claim an order is assigned; only then does WashMate email the customer a secure Stripe Checkout link. The customer is not charged when submitting the booking request.
 
-New washer payouts use Stripe Connect Accounts v2 recipient accounts with the stripe_transfers capability and embedded onboarding. WashMate charges the customer on its platform account and makes a separate transfer to the washer only after delivery and admin approval. The platform pays Stripe processing fees and is responsible for refunds, disputes, and negative balances in this selected configuration.
+New washer payouts use Stripe Connect Accounts v2 recipient accounts with the stripe_transfers capability and Stripe-hosted Accounts v2 onboarding links. WashMate charges the customer on its platform account and makes a separate transfer to the washer only after delivery and admin approval. The platform pays Stripe processing fees and is responsible for refunds, disputes, and negative balances in this selected configuration.
 
 The current staging compensation model is 80% of the laundry service subtotal to the washer and 20% gross commission to WashMate. The distance fee is passed through to the washer separately, and 100% of optional tips are added to washer earnings. Treat the 80/20 split as a launch-testing rate, not a validated permanent rate.
 
@@ -92,7 +92,7 @@ Do not alter legacy Vercel hosting, production DNS, production payment settings,
 - The application fee parameter is not used with this separate-charges-and-transfers design.
 - Actual Stripe processing fees are recorded from the charge balance transaction.
 - Admin refunds require human approval and route to the original payment provider (Stripe for new orders; Square only for historical Square payments). Stripe refund.created, refund.updated, refund.failed, and charge.refunded webhooks reconcile the refund queue. Refunds and disputes hold washer earnings; full refunds after a Stripe transfer trigger a separate transfer reversal, while partial refunds after payout require manual reconciliation. The Stripe refund flow does not use reverse_transfer.
-- Washer onboarding uses Stripe Connect embedded onboarding for recipient accounts. A hosted Accounts v2 account-update link is available as a fallback for payout-detail changes after transfers are active.
+- Washer onboarding uses single-use Stripe-hosted Accounts v2 account_onboarding links. The app checks the recipient transfer capability after the washer returns; returning from onboarding alone does not mean verification is complete.
 
 ## Production blockers
 
