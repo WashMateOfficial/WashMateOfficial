@@ -16,7 +16,7 @@ function verifySignature(rawBody: string, signature: string, secret: string) {
   const timestamp = parts.find(([key]) => key === "t")?.[1];
   const signatures = parts.filter(([key]) => key === "v1").map(([, value]) => value);
   const timestampSeconds = Number(timestamp);
-  if (!timestamp || !/^\\d+$/.test(timestamp) || !Number.isSafeInteger(timestampSeconds)
+  if (!timestamp || !/^[0-9]+$/.test(timestamp) || !Number.isSafeInteger(timestampSeconds)
     || !signatures.length || Math.abs(Date.now() / 1000 - timestampSeconds) > 300) return false;
   const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
   return signatures.some((candidate) => {
