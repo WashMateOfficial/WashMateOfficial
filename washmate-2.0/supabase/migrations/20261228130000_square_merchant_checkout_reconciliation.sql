@@ -44,7 +44,7 @@ begin
       or public.payment_webhook_events.processing_status = 'received'
       or (
         public.payment_webhook_events.processing_status = 'processing'
-        and public.payment_webhook_events.processing_started_at < now() - interval '5 minutes'
+        and coalesce(public.payment_webhook_events.processing_started_at, public.payment_webhook_events.received_at) < now() - interval '5 minutes'
       )
     )
   returning square_event_id into v_claimed;
@@ -82,7 +82,7 @@ begin
   where id = p_order_id
   for update;
 
-  if not found or v_order.provider_id is null then
+  if not found or v_order.provider_id is null or not exists (select 1 from public.profiles where id = v_order.provider_id and role = 'provider') then
     raise exception 'Paid WashMate order with an assigned contractor was not found';
   end if;
 
