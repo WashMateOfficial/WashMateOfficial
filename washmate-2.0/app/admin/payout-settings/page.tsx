@@ -157,9 +157,11 @@ export default function PayoutSettingsPage() {
                     <p style={{ margin: "4px 0", color: "#637168", fontSize: 13 }}>Order status: {label(row.order_status)} · Created {new Date(row.created_at).toLocaleDateString()}</p>
                     <strong>{money(row.amount_cents, row.currency)}</strong>
                   </div>
-                  <button className="button button-dark" type="button" disabled={working === row.id} onClick={() => void act(row.id, "approve_earning", { earningId: row.id })}>
-                    {working === row.id ? "Approving…" : "Approve earning"}
-                  </button>
+                  {row.order_status === "delivered" ? (
+                    <button className="button button-dark" type="button" disabled={working === row.id} onClick={() => void act(row.id, "approve_earning", { earningId: row.id })}>
+                      {working === row.id ? "Approving…" : "Approve earning"}
+                    </button>
+                  ) : <small style={{ color: "#637168" }}>Approval waits for delivery.</small>}
                 </article>
               ))}
           </section>
