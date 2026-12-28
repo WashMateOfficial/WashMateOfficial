@@ -32,15 +32,18 @@ export default function WasherStripeConnectSetup() {
       const accountPayload = await accountResponse.json() as CreateAccountResponse;
       if (!accountResponse.ok) throw new Error(accountPayload.error || "We could not create your Stripe payout account.");
 
-      const sessionResponse = await fetch("/api/stripe/connect/account-session", { method: "POST" });
-      const sessionPayload = await sessionResponse.json() as AccountSessionResponse;
-      if (!sessionResponse.ok || !sessionPayload.clientSecret) {
-        throw new Error(sessionPayload.error || "We could not open Stripe's secure onboarding form.");
-      }
-
       const connect = loadConnectAndInitialize({
         publishableKey,
-        fetchClientSecret: async () => sessionPayload.clientSecret as string,
+        fetchClientSecret: async () => {
+          const sessionResponse = await fetch("/api/stripe/connect/account-session", { method: "POST" });
+          const sessionPayload = await sessionResponse.json() as AccountSessionResponse;
+          if (!sessionResponse.ok || !sessionPayload.clientSecret) {
+            const message = sessionPayload.error || "We could not open Stripe's secure onboarding form.";
+            setError(message);
+            throw new Error(message);
+          }
+          return sessionPayload.clientSecret;
+        },
       });
       const targets = [
         ["account-onboarding", "washmate-connect-onboarding"],
