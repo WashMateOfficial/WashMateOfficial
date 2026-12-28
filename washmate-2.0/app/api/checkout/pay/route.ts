@@ -85,6 +85,7 @@ export async function POST(request: Request) {
     if (![totalCents, subtotalCents, taxCents, distanceFeeCents, expectedWasherEarningCents].every(Number.isSafeInteger)
       || totalCents < 1 || subtotalCents < 0 || taxCents < 0 || distanceFeeCents < 0
       || totalCents !== subtotalCents + taxCents + distanceFeeCents
+      || expectedWasherEarningCents > totalCents
       || Number(payment.amount_cents) !== totalCents) {
       return fail("The saved WashMate order total is invalid. No payment was taken.", 500);
     }
