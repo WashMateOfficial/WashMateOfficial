@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 type CheckoutData = {
   orderNumber: number;
@@ -53,10 +54,9 @@ export default function StripeCheckout({ token }: { token: string }) {
     }
   }
 
-  const selectedTip = data?.tipOptions.find((item) => item.amountCents === tipCents);
   return (
     <main className="booking-page">
-      <nav className="nav wrap"><a className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></a><a className="booking-back" href="/account">My account</a></nav>
+      <nav className="nav wrap"><Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link><Link className="booking-back" href="/account">My account</Link></nav>
       <section className="wrap" style={{ maxWidth: 680, padding: "60px 20px 100px" }}>
         <div style={{ background: "#fff", borderRadius: 24, padding: "clamp(24px, 5vw, 44px)", boxShadow: "0 18px 60px rgba(27,45,37,.08)" }}>
           <span className="mini-label">SECURE STRIPE CHECKOUT</span>
@@ -86,7 +86,7 @@ export default function StripeCheckout({ token }: { token: string }) {
             <button className="button button-dark" type="button" disabled={busy} onClick={() => void continueToStripe()} style={{ width: "100%", marginTop: 24 }}>
               {busy ? "Opening secure checkout…" : "Continue to secure payment"}
             </button>
-            <p style={{ color: "#78857d", fontSize: 12, lineHeight: 1.5, marginTop: 16 }}>Your card details are entered directly on Stripe's secure checkout page. WashMate never receives or stores your full card number.</p>
+            <p style={{ color: "#78857d", fontSize: 12, lineHeight: 1.5, marginTop: 16 }}>Your card details are entered directly on Stripe&apos;s secure checkout page. WashMate never receives or stores your full card number.</p>
           </> : null}
         </div>
       </section>
