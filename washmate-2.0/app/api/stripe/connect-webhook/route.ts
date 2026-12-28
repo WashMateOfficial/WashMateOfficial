@@ -18,7 +18,9 @@ function verifyThinEventSignature(rawBody: string, signature: string, secret: st
   const parts = signature.split(",").map((part) => part.trim().split("="));
   const timestamp = parts.find(([key]) => key === "t")?.[1];
   const signatures = parts.filter(([key]) => key === "v1").map(([, value]) => value);
-  if (!timestamp || !signatures.length || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const timestampSeconds = Number(timestamp);
+  if (!timestamp || !/^\\d+$/.test(timestamp) || !Number.isSafeInteger(timestampSeconds)
+    || !signatures.length || Math.abs(Date.now() / 1000 - timestampSeconds) > 300) return false;
   const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
   return signatures.some((candidate) => {
     try {
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid Stripe Connect webhook payload." }, { status: 400 });
   }
 
-  if (!event.id || event.object !== "v2.core.event" || event.livemode === true) {
+  if (!event.id || event.object !== "v2.core.event" || event.livemode !== false) {
     return NextResponse.json({ error: "Only verified Stripe sandbox thin events are accepted." }, { status: 400 });
   }
 
