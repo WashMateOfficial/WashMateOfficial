@@ -2,6 +2,22 @@
 -- Additive migration: apply to preview/staging only after schema review.
 -- No payout provider integration or live transfer is performed by this migration.
 
+create table if not exists public.contractor_payout_batches (
+  id uuid primary key default gen_random_uuid(),
+  status text not null default 'draft'
+    check (status in ('draft','approved','processing','completed','partially_failed','failed','cancelled')),
+  payout_provider text,
+  external_batch_reference text,
+  total_amount_cents bigint not null default 0 check (total_amount_cents >= 0),
+  currency text not null default 'USD' check (currency = 'USD'),
+  created_by uuid references public.profiles(id) on delete set null,
+  approved_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  approved_at timestamptz,
+  completed_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
 create table if not exists public.contractor_earnings (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.orders(id) on delete restrict,
@@ -21,29 +37,50 @@ create table if not exists public.contractor_earnings (
   held_reason text,
   adjustment_of uuid references public.contractor_earnings(id) on delete restrict,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  unique (order_id, contractor_id, adjustment_of)
-);
-
-create table if not exists public.contractor_payout_batches (
-  id uuid primary key default gen_random_uuid(),
-  status text not null default 'draft'
-    check (status in ('draft','approved','processing','completed','partially_failed','failed','cancelled')),
-  payout_provider text,
-  external_batch_reference text,
-  total_amount_cents bigint not null default 0 check (total_amount_cents >= 0),
-  currency text not null default 'USD' check (currency = 'USD'),
-  created_by uuid references public.profiles(id) on delete set null,
-  approved_by uuid references public.profiles(id) on delete set null,
-  created_at timestamptz not null default now(),
-  approved_at timestamptz,
-  completed_at timestamptz,
   updated_at timestamptz not null default now()
 );
 
+-- Support safe re-application to a staging database where the tables may exist.
 alter table public.contractor_earnings
-  add constraint contractor_earnings_payout_batch_fk
-  foreign key (payout_batch_id) references public.contractor_payout_batches(id) on delete restrict;
+  add column if not exists payout_batch_id uuid,
+  add column if not exists payout_provider text,
+  add column if not exists payout_reference text,
+  add column if not exists approved_at timestamptz,
+  add column if not exists scheduled_at timestamptz,
+  add column if not exists paid_at timestamptz,
+  add column if not exists failed_at timestamptz,
+  add column if not exists held_reason text,
+  add column if not exists adjustment_of uuid references public.contractor_earnings(id) on delete restrict,
+  add column if not exists updated_at timestamptz not null default now();
+
+-- The former three-column UNIQUE constraint was incorrect for ordinary earnings:
+-- PostgreSQL treats NULL adjustment_of values as distinct. Replace it with a
+-- partial unique index that guarantees one base earning per order/contractor.
+alter table public.contractor_earnings
+  drop constraint if exists contractor_earnings_order_id_contractor_id_adjustment_of_key;
+
+create unique index if not exists contractor_earnings_one_base_earning_per_order_idx
+  on public.contractor_earnings(order_id, contractor_id)
+  where adjustment_of is null;
+
+-- Every payout batch reference must resolve, without making this migration fail
+-- when re-run after the constraint has already been created.
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'contractor_earnings_payout_batch_fk'
+      and conrelid = 'public.contractor_earnings'::regclass
+  ) then
+    alter table public.contractor_earnings
+      add constraint contractor_earnings_payout_batch_fk
+      foreign key (payout_batch_id)
+      references public.contractor_payout_batches(id)
+      on delete restrict;
+  end if;
+end;
+$$;
 
 create table if not exists public.contractor_earning_events (
   id bigint generated always as identity primary key,
@@ -55,9 +92,17 @@ create table if not exists public.contractor_earning_events (
   amount_cents integer,
   reason text,
   provider_reference text,
+  idempotency_key text unique,
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+
+alter table public.contractor_earning_events
+  add column if not exists idempotency_key text;
+
+create unique index if not exists contractor_earning_events_idempotency_key_idx
+  on public.contractor_earning_events(idempotency_key)
+  where idempotency_key is not null;
 
 create index if not exists contractor_earnings_contractor_status_idx
   on public.contractor_earnings(contractor_id, status, created_at desc);
