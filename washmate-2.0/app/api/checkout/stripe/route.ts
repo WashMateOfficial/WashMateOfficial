@@ -56,9 +56,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
     const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
-    if (!publishableKey?.startsWith("pk_test_") || !webhookSecret?.startsWith("whsec_")) {
+    if (!webhookSecret?.startsWith("whsec_")) {
       return NextResponse.json({ error: "Stripe sandbox checkout is not fully configured yet. Please try again later." }, { status: 503 });
     }
     const body = await request.json().catch(() => null);
