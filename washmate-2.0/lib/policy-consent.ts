@@ -20,17 +20,6 @@ export class PolicyConsentRequiredError extends Error {
   }
 }
 
-type ConsentRow = {
-  id: string;
-  document_versions: Record<string, unknown> | null;
-  accepted_at: string;
-};
-
-function hasCurrentVersions(value: Record<string, unknown> | null) {
-  if (!value) return false;
-  return Object.entries(CURRENT_POLICY_VERSIONS).every(([key, version]) => value[key] === version);
-}
-
 export async function getCurrentPolicyConsentStatus(userId: string) {
   if (!POLICY_CONSENT_ENABLED) {
     return { enabled: false, accepted: false, acceptedAt: null as string | null };
@@ -38,13 +27,14 @@ export async function getCurrentPolicyConsentStatus(userId: string) {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("washmate_policy_consents")
-    .select("id,document_versions,accepted_at")
+    .select("id,accepted_at")
     .eq("user_id", userId)
+    .contains("document_versions", CURRENT_POLICY_VERSIONS)
     .order("accepted_at", { ascending: false })
-    .limit(50);
+    .limit(1)
+    .maybeSingle();
   if (error) throw error;
-  const current = ((data ?? []) as ConsentRow[]).find((row) => hasCurrentVersions(row.document_versions));
-  return { enabled: true, accepted: Boolean(current), acceptedAt: current?.accepted_at ?? null };
+  return { enabled: true, accepted: Boolean(data), acceptedAt: data?.accepted_at ?? null };
 }
 
 export async function requireCurrentPolicyConsent(
