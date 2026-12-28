@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    if (process.env.STRIPE_ENVIRONMENT !== "sandbox" ||
+    if (process.env.STRIPE_CONNECT_ENABLED !== "true" ||
+        process.env.STRIPE_ENVIRONMENT !== "sandbox" ||
         !process.env.STRIPE_SECRET_KEY?.trim().startsWith("sk_test_")) {
-      return NextResponse.json({ error: "Embedded Stripe onboarding is available only in the configured sandbox environment." }, { status: 503 });
+      return NextResponse.json({ error: "Embedded Stripe onboarding is paused until sandbox Connect is explicitly enabled." }, { status: 503 });
     }
 
     const { supabase, user, error: authError } = await createRequestClient(request);
