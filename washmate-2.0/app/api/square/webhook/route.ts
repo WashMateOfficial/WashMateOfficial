@@ -175,12 +175,12 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
     .select("refund_request_id").maybeSingle();
   if (squareRefundError) throw squareRefundError;
 
-  let refundRequest: { id: string; payment_id: string; order_id: string; ticket_id: string } | null = null;
+  let refundRequest: { id: string; payment_id: string; order_id: string; ticket_id: string; requested_amount_cents: number } | null = null;
   if (squareRefundRecord?.refund_request_id) {
     const { data, error } = await admin.from("refund_requests").update({
       status, square_refund_id: refund.id, updated_at: now,
     }).eq("id", squareRefundRecord.refund_request_id)
-      .select("id,payment_id,order_id,ticket_id").maybeSingle();
+      .select("id,payment_id,order_id,ticket_id,requested_amount_cents").maybeSingle();
     if (error) throw error;
     refundRequest = data;
   } else {
@@ -191,6 +191,27 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
     if (error) throw error;
     refundRequest = data;
   }
+  if (refundRequest) {
+    const refundAmount = Number(refund.amount_money?.amount ?? 0);
+    if (!Number.isSafeInteger(refundAmount) || refundAmount <= 0
+        || refund.amount_money?.currency !== "USD"
+        || refundAmount !== Number(refundRequest.requested_amount_cents)) {
+      throw new Error("Square refund amount or currency does not match the approved WashMate refund request.");
+    }
+    const { error: refundUpsertError } = await admin.from("square_refunds").upsert({
+      square_refund_id: refund.id,
+      refund_request_id: refundRequest.id,
+      payment_id: refundRequest.payment_id,
+      order_id: refundRequest.order_id,
+      amount_cents: refundAmount,
+      app_fee_refunded_cents: Number(refund.app_fee_money?.amount ?? 0),
+      status: squareStatus,
+      reason: "Square refund reconciled from webhook.",
+      updated_at: now,
+    }, { onConflict: "square_refund_id" });
+    if (refundUpsertError) throw refundUpsertError;
+  }
+
   if (!refundRequest) {
     // A refund created directly in the Square Dashboard has no WashMate
     // refund_request_id. Still reconcile it so contractor payouts are held.
@@ -316,10 +337,19 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
     const { data: payment, error: paymentError } = await admin.from("payments")
       .select("amount_cents,customer_id").eq("id", refundRequest.payment_id).single();
     if (paymentError) throw paymentError;
-    const { data: completed, error: completedError } = await admin.from("refund_requests")
-      .select("requested_amount_cents").eq("payment_id", refundRequest.payment_id).eq("status", "succeeded");
-    if (completedError) throw completedError;
-    const refunded = (completed ?? []).reduce((sum, row) => sum + Number(row.requested_amount_cents), 0);
+    const [{ data: completedRefunds, error: completedError }, { data: succeededRequests, error: requestsError }] = await Promise.all([
+      admin.from("square_refunds").select("square_refund_id,amount_cents")
+        .eq("payment_id", refundRequest.payment_id).eq("status", "COMPLETED"),
+      admin.from("refund_requests").select("square_refund_id,requested_amount_cents")
+        .eq("payment_id", refundRequest.payment_id).eq("status", "succeeded"),
+    ]);
+    if (completedError || requestsError) throw completedError ?? requestsError;
+    const completedIds = new Set((completedRefunds ?? []).map(row => row.square_refund_id));
+    const completedSquareTotal = (completedRefunds ?? []).reduce((sum, row) => sum + Number(row.amount_cents), 0);
+    const requestOnlyTotal = (succeededRequests ?? [])
+      .filter(row => !row.square_refund_id || !completedIds.has(row.square_refund_id))
+      .reduce((sum, row) => sum + Number(row.requested_amount_cents), 0);
+    const refunded = completedSquareTotal + requestOnlyTotal;
     const paymentStatus = refunded >= payment.amount_cents ? "refunded" : "partially_refunded";
     const { error: updateError } = await admin.from("payments").update({
       status: paymentStatus, updated_at: now,
