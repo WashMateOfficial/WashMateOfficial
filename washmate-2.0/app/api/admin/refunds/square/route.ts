@@ -143,6 +143,18 @@ export async function POST(request: Request) {
         if (linkError) {
           return NextResponse.json({ error: "Square accepted the refund, but the request link still needs staff reconciliation. Do not submit another refund.", refundId: refund.id }, { status: 202 });
         }
+        if (fallbackStatus === "failed") {
+          const { data: otherOpenRefunds, error: otherRefundError } = await admin.from("refund_requests")
+            .select("id").eq("order_id", payment.order_id).neq("id", refundRequest.id)
+            .in("status", ["pending_review", "approved", "processing", "succeeded"]).limit(1);
+          if (otherRefundError) return NextResponse.json({ error: "The refund failed, but related refund requests need staff review." }, { status: 202 });
+          if (!otherOpenRefunds?.length) {
+            const { error: releaseError } = await admin.from("contractor_earnings").update({
+              status: "pending", held_reason: null, updated_at: new Date().toISOString(),
+            }).eq("order_id", payment.order_id).eq("status", "held").ilike("held_reason", "Customer refund%");
+            if (releaseError) return NextResponse.json({ error: "The refund failed, but contractor earnings still need staff review." }, { status: 202 });
+          }
+        }
         if (fallbackStatus === "succeeded") {
           const { data: succeededRequests, error: sumError } = await admin.from("refund_requests")
             .select("requested_amount_cents").eq("payment_id", payment.id).eq("status", "succeeded");
