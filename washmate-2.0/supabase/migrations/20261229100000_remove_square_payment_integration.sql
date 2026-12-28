@@ -99,7 +99,28 @@ from public.contractor_earning_events e
 where coalesce(e.metadata, '{}'::jsonb) ? 'square_payment_id'
 on conflict (source_table, source_record_id) do nothing;
 
--- Historical Square charges remain identifiable as legacy; they are never recharged via Stripe.
+-- Existing Square rows that are only unpaid reservations (no processor-side IDs)
+-- are not Square charges. Re-home those reservations as Stripe-pending records so
+-- assigned orders can resume the Stripe checkout flow. No Stripe session is created
+-- and no customer is charged by this migration. Expired pickup holds still require
+-- normal rescheduling before checkout can proceed.
+update public.payments p
+set payment_provider = 'stripe',
+    updated_at = now()
+from public.orders o
+where p.order_id = o.id
+  and p.payment_provider = 'square'
+  and p.status = 'pending'
+  and o.status = 'pending_payment'
+  and p.square_payment_id is null
+  and p.square_order_id is null
+  and p.square_payment_link_id is null
+  and p.stripe_payment_intent_id is null
+  and p.stripe_checkout_session_id is null
+  and p.amount_cents = o.total_cents + greatest(coalesce(p.tip_cents, 0), 0);
+
+-- Historical Square charges and any incomplete/unverifiable rows remain legacy;
+-- they are never recharged through Stripe.
 alter table public.payments drop constraint if exists payments_payment_provider_check;
 update public.payments set payment_provider = 'legacy' where payment_provider = 'square';
 alter table public.payments
