@@ -167,7 +167,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
           <li>Every approved washer receives the same order notification, regardless of online status or usual service area.</li>
           <li>The first washer to successfully claim the order wins. The database prevents a second washer from claiming it.</li>
           <li>Full pickup address is visible only to the assigned washer.</li>
-          <li>After the claim, WashMate collects the customer&apos;s full payment through WashMate's Stripe checkout.</li>
+          <li>After the claim, WashMate collects the customer&apos;s full payment through WashMate&apos;s Stripe checkout.</li>
           <li>A signed Stripe payment event confirms the order and creates the contractor earning ledger entry.</li>
         </ol>
       </aside>
