@@ -202,6 +202,13 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
       updated_at: now,
     }).eq("order_id", refundRequest.order_id).in("status", ["pending", "approved", "scheduled"]);
     if (holdError) throw holdError;
+  } else if (status === "failed") {
+    const { error: releaseError } = await admin.from("contractor_earnings").update({
+      status: "pending",
+      held_reason: null,
+      updated_at: now,
+    }).eq("order_id", refundRequest.order_id).eq("status", "held").ilike("held_reason", "Customer refund%");
+    if (releaseError) throw releaseError;
   }
 
   if (status === "succeeded") {
