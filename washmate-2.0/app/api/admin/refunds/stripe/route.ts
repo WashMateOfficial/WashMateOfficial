@@ -49,56 +49,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "The original WashMate Stripe payment could not be verified. No refund was issued." }, { status: 409 });
     }
 
-    const { data: earning, error: earningError } = await admin.from("contractor_earnings")
-      .select("id,status,stripe_transfer_id").eq("order_id", refundRequest.order_id).is("adjustment_of", null).maybeSingle();
-    if (earningError) {
-      return NextResponse.json({ error: "The washer earning could not be checked. No refund was issued." }, { status: 409 });
-    }
-    if (!earning) {
-      const { data: orderForRefund, error: orderError } = await admin.from("orders")
-        .select("status").eq("id", refundRequest.order_id).maybeSingle();
-      if (orderError || !orderForRefund || !["cancelled", "refunded"].includes(orderForRefund.status)) {
-        return NextResponse.json({ error: "The washer earning record is missing. Staff must reconcile the order before issuing this refund." }, { status: 409 });
-      }
-    } else if (earning.status !== "held" && earning.status !== "reversed") {
-      if (!["pending", "approved", "scheduled", "failed", "paid"].includes(earning.status)) {
-        return NextResponse.json({ error: "The washer earning is in an unsupported state. Staff reconciliation is required before issuing this refund." }, { status: 409 });
-      }
-      const { data: heldEarning, error: holdError } = await admin.from("contractor_earnings").update({
-        status: "held",
-        held_reason: "Customer refund is approved or being issued; Stripe webhook reconciliation is required before any further payout.",
-        updated_at: new Date().toISOString(),
-      }).eq("id", earning.id).eq("status", earning.status).select("id").maybeSingle();
-      if (holdError || !heldEarning) {
-        return NextResponse.json({ error: "The washer earning could not be secured against payout. No refund was issued." }, { status: 409 });
-      }
-    }
-
-    const { data: earning, error: earningError } = await admin.from("contractor_earnings")
-      .select("id,status,stripe_transfer_id").eq("order_id", refundRequest.order_id).is("adjustment_of", null).maybeSingle();
-    if (earningError) {
-      return NextResponse.json({ error: "The washer earning could not be checked. No refund was issued." }, { status: 409 });
-    }
-    if (!earning) {
-      const { data: orderForRefund, error: orderError } = await admin.from("orders")
-        .select("status").eq("id", refundRequest.order_id).maybeSingle();
-      if (orderError || !orderForRefund || !["cancelled", "refunded"].includes(orderForRefund.status)) {
-        return NextResponse.json({ error: "The washer earning record is missing. Staff must reconcile the order before issuing this refund." }, { status: 409 });
-      }
-    } else if (earning.status !== "held" && earning.status !== "reversed") {
-      if (!["pending", "approved", "scheduled", "failed", "paid"].includes(earning.status)) {
-        return NextResponse.json({ error: "The washer earning is in an unsupported state. Staff reconciliation is required before issuing this refund." }, { status: 409 });
-      }
-      const { data: heldEarning, error: holdError } = await admin.from("contractor_earnings").update({
-        status: "held",
-        held_reason: "Customer refund is approved or being issued; Stripe webhook reconciliation is required before any further payout.",
-        updated_at: new Date().toISOString(),
-      }).eq("id", earning.id).eq("status", earning.status).select("id").maybeSingle();
-      if (holdError || !heldEarning) {
-        return NextResponse.json({ error: "The washer earning could not be secured against payout. No refund was issued." }, { status: 409 });
-      }
-    }
-
     // Count provider-side refunds plus any outstanding WashMate requests that
     // have not yet been linked to a Stripe refund ID.
     const [previousRequestResult, stripeRefundResult] = await Promise.all([
@@ -122,6 +72,31 @@ export async function POST(request: Request) {
     const amount = Number(refundRequest.requested_amount_cents);
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > remaining) {
       return NextResponse.json({ error: "The requested refund exceeds the remaining refundable amount." }, { status: 409 });
+    }
+
+    const { data: earning, error: earningError } = await admin.from("contractor_earnings")
+      .select("id,status,stripe_transfer_id").eq("order_id", refundRequest.order_id).is("adjustment_of", null).maybeSingle();
+    if (earningError) {
+      return NextResponse.json({ error: "The washer earning could not be checked. No refund was issued." }, { status: 409 });
+    }
+    if (!earning) {
+      const { data: orderForRefund, error: orderError } = await admin.from("orders")
+        .select("status").eq("id", refundRequest.order_id).maybeSingle();
+      if (orderError || !orderForRefund || !["cancelled", "refunded"].includes(orderForRefund.status)) {
+        return NextResponse.json({ error: "The washer earning record is missing. Staff must reconcile the order before issuing this refund." }, { status: 409 });
+      }
+    } else if (earning.status !== "held" && earning.status !== "reversed") {
+      if (!["pending", "approved", "scheduled", "failed", "paid"].includes(earning.status)) {
+        return NextResponse.json({ error: "The washer earning is in an unsupported state. Staff reconciliation is required before issuing this refund." }, { status: 409 });
+      }
+      const { data: heldEarning, error: holdError } = await admin.from("contractor_earnings").update({
+        status: "held",
+        held_reason: "Customer refund is approved or being issued; Stripe webhook reconciliation is required before any further payout.",
+        updated_at: new Date().toISOString(),
+      }).eq("id", earning.id).eq("status", earning.status).select("id").maybeSingle();
+      if (holdError || !heldEarning) {
+        return NextResponse.json({ error: "The washer earning could not be secured against payout. No refund was issued." }, { status: 409 });
+      }
     }
 
     const { data: locked, error: lockError } = await admin.from("refund_requests").update({
