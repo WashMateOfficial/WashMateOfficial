@@ -206,8 +206,10 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
   if (earningError) throw earningError;
   if (!earning) return;
   const proportionalTarget = Math.round(Number(earning.amount_cents) * refunded / chargeAmount);
+  const alreadyReversed = Number(earning.stripe_reversed_cents ?? 0);
+  const reversalDelta = Math.max(0, proportionalTarget - alreadyReversed);
   if (earning.stripe_transfer_id) {
-    await reverseEarningTransfer(db, earning as Record<string, unknown>, proportionalTarget, `washmate-refund-reversal-${eventId}`);
+    await reverseEarningTransfer(db, earning as Record<string, unknown>, reversalDelta, `washmate-refund-reversal-${eventId}`);
   } else {
     await db.from("contractor_earnings").update({
       status: "held",
