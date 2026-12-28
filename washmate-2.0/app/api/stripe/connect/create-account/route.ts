@@ -15,20 +15,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Washer Stripe onboarding is paused until sandbox Connect is explicitly enabled and its webhook is configured." }, { status: 503 });
     }
 
-    const { supabase, user, error: authError } = await createRequestClient(request);
+    const { user, error: authError } = await createRequestClient(request);
     if (authError || !user) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     if (!user.email || !user.email_confirmed_at) {
       return NextResponse.json({ error: "Verify the email address on your WashMate account before connecting payouts." }, { status: 409 });
     }
 
-    const { data: profile, error: profileError } = await supabase.from("profiles")
+    const db = createAdminClient();
+    const { data: profile, error: profileError } = await db.from("profiles")
       .select("role,full_name").eq("id", user.id).maybeSingle();
     if (profileError) throw profileError;
     if (profile?.role !== "provider") {
       return NextResponse.json({ error: "Only an approved WashMate washer can connect a payout account." }, { status: 403 });
     }
 
-    const { data: application, error: applicationError } = await supabase.from("washer_applications")
+    const { data: application, error: applicationError } = await db.from("washer_applications")
       .select("first_name,last_name,email,application_status").eq("user_id", user.id).maybeSingle();
     if (applicationError) throw applicationError;
     if (!application || application.application_status !== "approved") {
@@ -38,7 +39,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Your verified WashMate email must match your approved washer application." }, { status: 409 });
     }
 
-    const db = createAdminClient();
     const { data: existing, error: existingError } = await db.from("stripe_connected_accounts")
       .select("stripe_account_id,account_status,transfers_status,requirements_currently_due")
       .eq("provider_id", user.id).maybeSingle();
