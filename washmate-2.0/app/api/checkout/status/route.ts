@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     if (checkoutToken) {
       if (!/^[0-9a-f]{64}$/i.test(checkoutToken)) return NextResponse.json({ error: "Invalid checkout status link." }, { status: 400 });
       const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
-      const { data: tokenRow, error: tokenError } = await admin.from("square_checkout_sessions")
+      const { data: tokenRow, error: tokenError } = await admin.from("payment_checkout_sessions")
         .select("order_id,customer_id,expires_at").eq("token_hash", tokenHash).maybeSingle();
       if (tokenError || !tokenRow || new Date(tokenRow.expires_at).getTime() <= Date.now()) {
         return NextResponse.json({ error: "Checkout status link expired." }, { status: 410 });
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       const [{ data: order, error: orderError }, { data: payment, error: paymentError }, { data: hold, error: holdError }] = await Promise.all([
         admin.from("orders").select("id,order_number,status,total_cents,requested_pickup_window_start,requested_pickup_window_end")
           .eq("id", tokenRow.order_id).eq("customer_id", tokenRow.customer_id).maybeSingle(),
-        admin.from("payments").select("status,square_payment_id,amount_cents")
+        admin.from("payments").select("status,stripe_payment_intent_id,amount_cents,tip_cents")
           .eq("order_id", tokenRow.order_id).eq("customer_id", tokenRow.customer_id).maybeSingle(),
         admin.from("pickup_window_holds").select("status")
           .eq("order_id", tokenRow.order_id).eq("customer_id", tokenRow.customer_id).maybeSingle(),
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
         .eq("id", orderId).eq("customer_id", user.id).maybeSingle();
       if (orderError || !order) return NextResponse.json({ error: "This order could not be found." }, { status: 404 });
       const [{ data: payment, error: paymentError }, { data: hold, error: holdError }] = await Promise.all([
-        admin.from("payments").select("status,square_payment_id,amount_cents").eq("order_id", orderId).eq("customer_id", user.id).maybeSingle(),
+        admin.from("payments").select("status,stripe_payment_intent_id,amount_cents,tip_cents").eq("order_id", orderId).eq("customer_id", user.id).maybeSingle(),
         admin.from("pickup_window_holds").select("status").eq("order_id", orderId).eq("customer_id", user.id).maybeSingle(),
       ]);
       if (paymentError || holdError) throw paymentError ?? holdError;
