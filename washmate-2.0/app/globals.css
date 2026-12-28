@@ -259,3 +259,12 @@
 .steps b {
   color: #52645a;
 }
+
+
+/* Keyboard accessibility: visible focus, skip navigation, and grouped form controls */
+.skip-link{position:absolute;z-index:100;top:8px;left:8px;padding:12px 16px;background:#fffefa;color:#243b30;border:2px solid #2f6d50;border-radius:4px;transform:translateY(-160%);font-size:14px;font-weight:700}
+.skip-link:focus{transform:translateY(0)}
+:where(a,button,input,select,textarea,[tabindex]):focus-visible{outline:3px solid #2f6d50;outline-offset:3px}
+.form-fieldset{border:0;min-width:0;margin:0}
+.form-fieldset>legend{padding:0;margin:0 0 8px;font-size:9px;letter-spacing:1px;font-weight:700;color:#61736a}
+.review-close:focus-visible{outline-offset:2px}
