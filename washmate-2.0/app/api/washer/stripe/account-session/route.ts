@@ -58,6 +58,8 @@ export async function POST(request: Request) {
       form: stripeForm({
         account: connected.stripe_account_id,
         "components[account_onboarding][enabled]": true,
+        "components[account_management][enabled]": true,
+        "components[account_management][features][external_account_collection]": true,
         "components[notification_banner][enabled]": true,
       }),
       idempotencyKey: `washmate-onboarding-session-${user.id}-${Math.floor(Date.now() / 60000)}`,
