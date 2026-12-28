@@ -69,14 +69,6 @@ export default function StripeCheckout({ token }: { token: string }) {
   const [message, setMessage] = useState("");
   const authorizationIdRef = useRef("");
 
-  async function refreshCheckout() {
-    const response = await fetch(`/api/checkout/stripe?token=${encodeURIComponent(token)}`, { cache: "no-store" });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Checkout could not be loaded.");
-    setData(result as CheckoutData);
-    return result as CheckoutData;
-  }
-
   useEffect(() => {
     let active = true;
     const setupState = new URLSearchParams(window.location.search).get("setup");
