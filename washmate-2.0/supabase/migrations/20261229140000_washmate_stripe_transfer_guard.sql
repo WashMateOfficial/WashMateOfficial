@@ -3,9 +3,8 @@
 -- this trigger ensures a transfer reference can only be persisted for an eligible
 -- delivered, paid, non-test order with an active recipient and no open refund.
 
-create unique index if not exists contractor_earnings_stripe_transfer_id_uidx
-  on public.contractor_earnings (stripe_transfer_id)
-  where stripe_transfer_id is not null;
+-- The earlier stripe_connect_marketplace migration already creates the equivalent
+-- unique partial index. Do not create a second index over the same column.
 
 create or replace function private.wm_validate_stripe_transfer_release()
 returns trigger
@@ -81,5 +80,5 @@ execute function private.wm_validate_stripe_transfer_release();
 
 revoke all on function private.wm_validate_stripe_transfer_release() from public, anon, authenticated;
 
-comment on index public.contractor_earnings_stripe_transfer_id_uidx is
+comment on index public.contractor_earnings_stripe_transfer_id_key is
   'Prevents one Stripe Connect transfer from being recorded against multiple WashMate earnings.';
