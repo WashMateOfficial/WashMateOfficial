@@ -12,6 +12,9 @@ export async function POST(request: Request) {
   const db = createAdminClient();
   const { data: profile } = await db.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (profile?.role !== "admin") return NextResponse.json({ error: "WashMate administrator access is required." }, { status: 403 });
+  if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
+    return NextResponse.json({ error: "Stripe Connect staging is paused until the WashMate platform owner accepts the Connect loss-liability terms in the Stripe sandbox Dashboard." }, { status: 503 });
+  }
 
   const { data: earnings, error } = await db.from("contractor_earnings")
     .select("id,order_id,contractor_id,amount_cents,status,held_reason,stripe_transfer_id")
