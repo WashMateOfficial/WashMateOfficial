@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 
-export function RefundActions({ id, status, squareRefundId }: { id: string; status: string; squareRefundId: string | null }) {
+export function RefundActions({ id, status, providerRefundId }: { id: string; status: string; providerRefundId: string | null }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function act(decision: "approve" | "reject") {
@@ -24,6 +24,10 @@ export function RefundActions({ id, status, squareRefundId }: { id: string; stat
     try {
       const response = await fetch(`/api/admin/refunds/${id}/issue`, { method:"POST" });
       const data = await response.json();
+      if (response.status === 202) {
+        setMessage(data.error ?? data.warning ?? "Stripe accepted the refund; WashMate needs a manual reconciliation check.");
+        return;
+      }
       if (!response.ok) throw new Error(data.error ?? "Could not issue refund.");
       setMessage(`Refund submitted: ${data.status}`);
       window.location.reload();
@@ -32,7 +36,8 @@ export function RefundActions({ id, status, squareRefundId }: { id: string; stat
   }
   return <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
     {status === "pending_review" && <><button className="button button-dark" disabled={busy} onClick={()=>act("approve")}>Review & approve</button><button className="button button-light" disabled={busy} onClick={()=>act("reject")}>Reject</button></>}
-    {(status === "approved" || (status === "failed" && !squareRefundId)) && <button className="button button-dark" disabled={busy} onClick={issue}>{status === "approved" ? "Issue approved refund" : "Retry refund submission"}</button>}
+    {(status === "approved" || (status === "failed" && !providerRefundId)) && <button className="button button-dark" disabled={busy} onClick={issue}>{status === "approved" ? "Issue approved refund" : "Retry refund submission"}</button>}
+    {providerRefundId && <small>Provider refund ID: {providerRefundId}</small>}
     {message && <small role="status">{message}</small>}
   </div>;
 }

@@ -61,7 +61,7 @@ export default function WasherPayoutsPage() {
     <main className="booking-page">
       <nav className="nav wrap">
         <Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link>
-        <Link className="booking-back" href="/account">My account</Link>
+        <div style={{ display: "flex", gap: 12, alignItems: "center" }}><Link className="booking-back" href="/washer/stripe-onboarding">Set up Stripe payouts</Link><Link className="booking-back" href="/account">My account</Link></div>
       </nav>
       <section className="wrap" style={{ maxWidth: 760, padding: "56px 20px 100px" }}>
         <span className="mini-label">WASHER PAYMENTS</span>

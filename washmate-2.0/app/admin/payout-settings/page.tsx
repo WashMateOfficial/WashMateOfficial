@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import StripePayoutRelease from "@/components/StripePayoutRelease";
 
 type Earning = {
   id: string;
   order_id: string;
   order_number: number | null;
   order_status: string;
+  payment_provider: string;
   contractor_id: string;
   contractor_name: string;
   amount_cents: number;
@@ -39,7 +41,6 @@ type Data = { earnings: Earning[]; batches: Batch[] };
 
 const payoutMethods = [
   { value: "manual_ach", label: "Manual ACH / bank transfer" },
-  { value: "square_payroll", label: "Square Payroll (external processing)" },
   { value: "check", label: "Paper check" },
   { value: "other", label: "Other external method" },
 ];
@@ -116,7 +117,7 @@ export default function PayoutSettingsPage() {
         <Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
           <Link className="booking-back" href="/admin/dispatch">Operations</Link>
-          <Link className="booking-back" href="/admin/square">Company Square</Link>
+          <Link className="booking-back" href="/admin/stripe">Stripe Connect</Link>
         </div>
       </nav>
       <section className="wrap" style={{ maxWidth: 1040, padding: "48px 20px 100px" }}>
@@ -125,7 +126,7 @@ export default function PayoutSettingsPage() {
         <p style={{ color: "#637168", lineHeight: 1.6, maxWidth: 760 }}>
           WashMate collects customer payments. Review each completed order, approve the contractor earning,
           create an approved payout batch, then record the external payment only after it has actually been sent.
-          This screen does not move money or collect contractor bank details.
+          Stripe Connect transfers are handled in the sandbox-only section below. This manual batch area remains for legacy external payment records and does not collect contractor bank details.
         </p>
 
         <section style={{ marginTop: 24, padding: 22, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
@@ -147,6 +148,8 @@ export default function PayoutSettingsPage() {
         {notice ? <p role="status" style={{ marginTop: 18, color: "#286543" }}>{notice}</p> : null}
         {error ? <p role="alert" style={{ marginTop: 18, color: "#8f3028" }}>{error}</p> : null}
         {loading ? <p role="status" style={{ marginTop: 24 }}>Loading contractor records…</p> : <>
+          <StripePayoutRelease />
+
           <section style={{ marginTop: 24, padding: 22, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
             <h2 style={{ marginTop: 0 }}>Review pending earnings</h2>
             <p style={{ color: "#637168", fontSize: 13 }}>Only delivered orders without an active or completed refund can be approved. The database rechecks these rules.</p>
@@ -170,8 +173,8 @@ export default function PayoutSettingsPage() {
           <section style={{ marginTop: 24, padding: 22, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
             <h2 style={{ marginTop: 0 }}>Create a payout batch</h2>
             <p style={{ color: "#637168", fontSize: 13 }}>Select approved earnings or failed payouts eligible for a retry. Creating a batch reserves the records; it does not send payment.</p>
-            {data.earnings.filter(row => row.status === "approved" || row.status === "failed").length === 0 ? <p style={{ color: "#637168" }}>No earnings are currently eligible for batching.</p> :
-              data.earnings.filter(row => row.status === "approved" || row.status === "failed").map(row => (
+            {data.earnings.filter(row => (row.status === "approved" || row.status === "failed") && row.payment_provider === "square").length === 0 ? <p style={{ color: "#637168" }}>No legacy Square earnings are eligible for manual payout batching. Stripe earnings must be released through Stripe Connect above.</p> :
+              data.earnings.filter(row => (row.status === "approved" || row.status === "failed") && row.payment_provider === "square").map(row => (
                 <label key={row.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 0", borderTop: "1px solid #edf0ec" }}>
                   <input type="checkbox" checked={selected.includes(row.id)} onChange={event => setSelected(current => event.target.checked ? [...current, row.id] : current.filter(id => id !== row.id))} />
                   <span style={{ flex: 1 }}><strong>Order #{row.order_number ?? "—"} · {row.contractor_name}</strong><small style={{ display: "block", color: "#637168" }}>{label(row.status)}{row.failure_reason ? " · " + row.failure_reason : ""}</small></span>
@@ -231,8 +234,8 @@ export default function PayoutSettingsPage() {
           <section style={{ marginTop: 24, padding: 22, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
             <h2 style={{ marginTop: 0 }}>Record external payout results</h2>
             <p style={{ color: "#637168", fontSize: 13 }}>For each scheduled earning, first send the payment through your approved external method. Then enter its exact reference here.</p>
-            {data.earnings.filter(row => row.status === "scheduled").length === 0 ? <p style={{ color: "#637168" }}>No contractor earnings are currently scheduled.</p> :
-              data.earnings.filter(row => row.status === "scheduled").map(row => (
+            {data.earnings.filter(row => row.status === "scheduled" && row.payment_provider === "square").length === 0 ? <p style={{ color: "#637168" }}>No legacy Square external payouts are currently scheduled.</p> :
+              data.earnings.filter(row => row.status === "scheduled" && row.payment_provider === "square").map(row => (
                 <article key={row.id} style={{ borderTop: "1px solid #edf0ec", padding: "14px 0" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
                     <div><strong>Order #{row.order_number ?? "—"} · {row.contractor_name}</strong><p style={{ margin: "4px 0", color: "#637168" }}>{money(row.amount_cents, row.currency)} · {label(row.payout_provider || "external payout")}</p></div>

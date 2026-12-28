@@ -21,15 +21,13 @@ export async function POST(request: Request) {
     NextResponse.json({ error: message, code, requestId }, { status });
 
   try {
-    const squareEnvironment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
-    if (squareEnvironment !== "sandbox" && squareEnvironment !== "production") {
-      return fail("Online checkout is temporarily unavailable while WashMate configures its payment environment.", 503, "checkout_environment_unavailable");
-    }
-    if (squareEnvironment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
-      return fail("WashMate is not accepting live orders yet. Please try again later.", 503, "live_checkout_disabled");
-    }
-    if (squareEnvironment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED !== "true") {
-      return fail("WashMate checkout is temporarily unavailable while tax configuration is verified.", 503, "tax_configuration_pending");
+    const stripeEnvironment = process.env.STRIPE_ENVIRONMENT?.trim().toLowerCase();
+    const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
+    const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
+    const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+    if (stripeEnvironment !== "sandbox" || !stripeSecretKey?.startsWith("sk_test_") ||
+        !stripePublishableKey?.startsWith("pk_test_") || !stripeWebhookSecret?.startsWith("whsec_")) {
+      return fail("Stripe sandbox checkout is not fully configured yet. Please try again later.", 503, "stripe_environment_unavailable");
     }
 
     const { user, error: authError } = await createRequestClient(request);
@@ -188,7 +186,7 @@ export async function POST(request: Request) {
       status: "awaiting_washer_claim",
       awaitingWasherClaim: true,
       paymentRequired: false,
-      message: "Your request is saved and broadcast to every approved WashMate washer. The first washer to claim it will be assigned, then you will receive a secure Square checkout link. You have not been charged.",
+      message: "Your request is saved and broadcast to every approved WashMate washer. The first washer to claim it will be assigned, then you will receive a secure Stripe checkout link. You have not been charged.",
     });
   } catch (error) {
     console.error(JSON.stringify({

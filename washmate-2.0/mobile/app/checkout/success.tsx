@@ -12,12 +12,12 @@ type CheckoutStatus = {
   orderNumber?: string | number | null;
   totalCents?: number | null;
   confirmed?: boolean;
+  manualReview?: boolean;
   error?: string;
 };
 
 export default function CheckoutSuccessScreen() {
-  const params = useLocalSearchParams<{ session_id?: string | string[]; order_id?: string | string[] }>();
-  const sessionId = Array.isArray(params.session_id) ? params.session_id[0] : params.session_id;
+  const params = useLocalSearchParams<{ order_id?: string | string[] }>();
   const orderId = Array.isArray(params.order_id) ? params.order_id[0] : params.order_id;
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<CheckoutStatus | null>(null);
@@ -28,7 +28,7 @@ export default function CheckoutSuccessScreen() {
     let active = true;
     const verify = async () => {
       try {
-        if (!sessionId && !orderId) throw new Error("The Square order reference was not included in the return link.");
+        if (!orderId) throw new Error("The Stripe order reference was not included in the return link.");
         if (!supabase) throw new Error("WashMate account connection is not configured.");
         const { data: { session }, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
@@ -36,7 +36,7 @@ export default function CheckoutSuccessScreen() {
 
         let lastStatus: CheckoutStatus | null = null;
         for (let attempt = 0; attempt < 8 && active; attempt += 1) {
-          const statusUrl = orderId ? "/api/checkout/status?order_id=" + encodeURIComponent(orderId) : "/api/checkout/status?session_id=" + encodeURIComponent(sessionId ?? "");
+          const statusUrl = "/api/checkout/status?order_id=" + encodeURIComponent(orderId);
           const response = await fetch(API_BASE_URL + statusUrl, {
             cache: "no-store",
             headers: { Authorization: "Bearer " + session.access_token },
@@ -54,7 +54,7 @@ export default function CheckoutSuccessScreen() {
             value: Number(lastStatus.totalCents ?? 0) / 100,
             currency: "USD",
             platform: "mobile",
-            payment_provider: "square",
+            payment_provider: "stripe",
             $insert_id: `washmate-purchase-${lastStatus.orderNumber}`,
           });
           capturedOrder.current = String(lastStatus.orderNumber);
@@ -68,7 +68,7 @@ export default function CheckoutSuccessScreen() {
     };
     void verify();
     return () => { active = false; };
-  }, [sessionId, orderId]);
+  }, [orderId]);
 
   const confirmed = status?.confirmed === true;
   return (
@@ -78,11 +78,11 @@ export default function CheckoutSuccessScreen() {
       {loading && <ActivityIndicator color="#2878C8" />}
       {confirmed ? (
         <>
-          <Text style={styles.body}>Square confirms your payment and WashMate has recorded your order.</Text>
+          <Text style={styles.body}>Stripe confirms your payment and WashMate has recorded your order.</Text>
           {!!status?.orderNumber && <Text style={styles.order}>Order #{status.orderNumber}</Text>}
         </>
       ) : (
-        <Text style={styles.body}>{error || (status?.paymentStatus === "paid" ? "Square has received your payment, but WashMate is still recording the order. Do not pay again. Refresh your orders shortly." : "We do not have a confirmed payment yet. Do not retry payment unless Square shows that the previous checkout was cancelled or unpaid.")}</Text>
+        <Text style={styles.body}>{error || (status?.manualReview ? "Stripe reports a refund or an order status that needs review. Do not pay again; WashMate will follow up." : status?.paymentStatus === "paid" ? "Stripe has received your payment, but WashMate is still recording the order. Do not pay again. Refresh your orders shortly." : "We do not have a confirmed payment yet. Do not retry payment unless Stripe shows that the previous checkout was cancelled or unpaid.")}</Text>
       )}
       <Link href="/orders" asChild><Pressable style={styles.button}><Text style={styles.buttonText}>View my orders</Text></Pressable></Link>
       <Link href="/book" asChild><Pressable style={styles.secondary}><Text style={styles.secondaryText}>Back to booking</Text></Pressable></Link>
