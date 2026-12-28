@@ -14,10 +14,13 @@ security definer
 set search_path = ''
 as $$
 begin
-  if tg_op = 'UPDATE'
-     and old.stripe_transfer_id is not null
-     and new.stripe_transfer_id is distinct from old.stripe_transfer_id then
-    raise exception 'A recorded Stripe transfer ID is immutable';
+  if tg_op = 'UPDATE' and old.stripe_transfer_id is not null then
+    if new.stripe_transfer_id is distinct from old.stripe_transfer_id then
+      raise exception 'A recorded Stripe transfer ID is immutable';
+    end if;
+    -- Refund/dispute recovery may legitimately move an already-transferred
+    -- earning from paid to held or reversed; do not re-run first-release checks.
+    return new;
   end if;
 
   if new.stripe_transfer_id is null then
