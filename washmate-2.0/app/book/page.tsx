@@ -350,7 +350,7 @@ export default function BookingPage() {
                   <small style={{ color: "#748178", lineHeight: 1.35 }}>{estimate.detail}</small>
                 </label>)}
               </div>
-              <label className="form-field" style={{ marginTop: 16, maxWidth: 220 }}><span>NUMBER OF BAGS</span><input type="number" min="1" max="20" step="1" value={bagCount} onChange={(event) => setBagCount(event.target.value)} required /></label>
+              <label className="form-field" style={{ marginTop: 16, maxWidth: 220 }}><span>NUMBER OF BAGS</span><input type="number" min="1" max="3" step="1" value={bagCount} onChange={(event) => setBagCount(event.target.value)} required /></label>
               <div style={{ marginTop: 14, padding: 14, borderRadius: 10, background: "#eaf2eb", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                 <span style={{ color: "#3f5948", fontSize: 13 }}>Estimated dry laundry weight</span><strong style={{ color: "#244c35", fontSize: 18 }}>{estimatedPounds.toFixed(1)} lb</strong>
               </div>
