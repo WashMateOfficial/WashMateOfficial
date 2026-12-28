@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { loadConnectAndInitialize } from "@stripe/connect-js";
+import StripeDashboardLink from "@/components/StripeDashboardLink";
 
 type CreateAccountResponse = {
   connected?: boolean;
@@ -100,6 +101,7 @@ export default function WasherStripeConnectSetup() {
           <div id="washmate-connect-onboarding" />
           <div id="washmate-connect-account-management" />
           <div id="washmate-connect-payouts" />
+          <StripeDashboardLink />
         </section>
       )}
     </main>
