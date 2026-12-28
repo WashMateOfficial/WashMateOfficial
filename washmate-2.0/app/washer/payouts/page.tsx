@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import StripePayoutStatus from "@/components/StripePayoutStatus";
 import { useCallback, useEffect, useState } from "react";
 
 type Earning = {
@@ -67,9 +68,9 @@ export default function WasherPayoutsPage() {
         <span className="mini-label">WASHER PAYMENTS</span>
         <h1 style={{ fontSize: "clamp(34px, 6vw, 52px)", margin: "12px 0" }}>Your contractor earnings</h1>
         <p style={{ color: "#637168", lineHeight: 1.6 }}>
-          Customers pay WashMate directly. You do not need a Square account to receive orders or contractor payments.
-          Your earnings are recorded here, and WashMate pays approved balances separately.
+          Customers pay WashMate directly. Your earnings are recorded here, and WashMate pays approved balances separately after delivery review.
         </p>
+        <StripePayoutStatus />
 
         {loading ? <p role="status" style={{ marginTop: 24 }}>Loading your earnings…</p> : error ? (
           <section role="alert" style={{ marginTop: 24, padding: 22, border: "1px solid #e5c7c3", borderRadius: 16, background: "#fff" }}>
