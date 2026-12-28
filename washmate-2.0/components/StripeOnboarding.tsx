@@ -10,7 +10,7 @@ export default function StripeOnboarding() {
 
   useEffect(() => {
     let active = true;
-    let elements: HTMLElement[] = [];
+    const hostElement = host.current;
     async function mount() {
       try {
         const initial = await fetch("/api/washer/stripe/account-session", { method: "POST", cache: "no-store" });
@@ -33,9 +33,8 @@ export default function StripeOnboarding() {
         });
         const banner = connect.create("notification-banner");
         const onboarding = connect.create("account-onboarding");
-        elements = [banner, onboarding];
-        if (active && host.current) {
-          host.current.replaceChildren(banner, onboarding);
+        if (active && hostElement) {
+          hostElement.replaceChildren(banner, onboarding);
           setLoading(false);
         }
       } catch (caught) {
@@ -48,8 +47,7 @@ export default function StripeOnboarding() {
     void mount();
     return () => {
       active = false;
-      if (host.current) host.current.replaceChildren();
-      elements = [];
+      hostElement?.replaceChildren();
     };
   }, []);
 
