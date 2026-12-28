@@ -136,7 +136,7 @@ export default function WasherApplicationPage() {
           </section>
 
           <PolicyConsentSection enabled={policyConsent.enabled} ready={policyConsent.ready} accepted={policyConsent.accepted} alreadyAccepted={policyConsent.alreadyAccepted} onChange={policyConsent.setChecked} />
-          <div className="form-submit-row"><p><span>🔒</span> Your application is submitted securely to WashMate for review. You must be signed in.</p><button className="button button-dark form-submit" type="submit" disabled={submitting}>{submitting ? "Submitting…" : "Submit washer application"} <span>→</span></button></div>
+          <div className="form-submit-row"><p><span>🔒</span> Your application is submitted securely to WashMate for review. You must be signed in.</p><button className="button button-dark form-submit" type="submit" disabled={submitting || !policyConsent.ready || (policyConsent.enabled && !policyConsent.accepted)}>{submitting ? "Submitting…" : "Submit washer application"} <span>→</span></button></div>
           {submissionError && <p className="dispatch-notice" role="alert">{submissionError}</p>}
       </form>
 
