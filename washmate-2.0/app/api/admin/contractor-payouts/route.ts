@@ -35,19 +35,39 @@ export async function GET(request: Request) {
 
   const orderIds = [...new Set((earnings ?? []).map(row => row.order_id))];
   const contractorIds = [...new Set((earnings ?? []).map(row => row.contractor_id))];
-  const [{ data: orders, error: ordersError }, { data: contractors, error: contractorsError }, { data: refunds, error: refundsError }] = await Promise.all([
+  const [{ data: orders, error: ordersError }, { data: contractors, error: contractorsError }, { data: refunds, error: refundsError }, { data: squareRefunds, error: squareRefundsError }] = await Promise.all([
     orderIds.length ? db.from("orders").select("id,order_number,status").in("id", orderIds) : Promise.resolve({ data: [], error: null }),
     contractorIds.length ? db.from("profiles").select("id,full_name").in("id", contractorIds) : Promise.resolve({ data: [], error: null }),
-    orderIds.length ? db.from("refund_requests").select("id,order_id,status,requested_amount_cents").in("order_id", orderIds) : Promise.resolve({ data: [], error: null }),
+    orderIds.length ? db.from("refund_requests").select("id,order_id,status,requested_amount_cents,square_refund_id").in("order_id", orderIds) : Promise.resolve({ data: [], error: null }),
+    orderIds.length ? db.from("square_refunds").select("square_refund_id,order_id,status,amount_cents,refund_request_id").in("order_id", orderIds) : Promise.resolve({ data: [], error: null }),
   ]);
-  if (ordersError || contractorsError || refundsError) return NextResponse.json({ error: "Contractor, order, or refund details could not be loaded." }, { status: 500 });
+  if (ordersError || contractorsError || refundsError || squareRefundsError) return NextResponse.json({ error: "Contractor, order, or refund details could not be loaded." }, { status: 500 });
 
   const orderById = new Map((orders ?? []).map(row => [row.id, row]));
   const contractorById = new Map((contractors ?? []).map(row => [row.id, row.full_name]));
-  const refundsByOrder = new Map<string, typeof refunds>();
+  const refundsByOrder = new Map<string, Array<{ id: string; status: string; amount_cents: number; source: string }>>();
   for (const refund of refunds ?? []) {
     const existing = refundsByOrder.get(refund.order_id) ?? [];
-    refundsByOrder.set(refund.order_id, [...existing, refund]);
+    existing.push({
+      id: refund.square_refund_id || refund.id,
+      status: refund.status,
+      amount_cents: refund.requested_amount_cents,
+      source: "WashMate request",
+    });
+    refundsByOrder.set(refund.order_id, existing);
+  }
+  for (const refund of squareRefunds ?? []) {
+    const existing = refundsByOrder.get(refund.order_id) ?? [];
+    const index = existing.findIndex(item => item.id === refund.square_refund_id);
+    const entry = {
+      id: refund.square_refund_id,
+      status: refund.status,
+      amount_cents: refund.amount_cents,
+      source: refund.refund_request_id ? "Square refund" : "External Square refund",
+    };
+    if (index >= 0) existing[index] = entry;
+    else existing.push(entry);
+    refundsByOrder.set(refund.order_id, existing);
   }
   return NextResponse.json({
     earnings: (earnings ?? []).map(row => {
