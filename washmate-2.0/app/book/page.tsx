@@ -41,6 +41,7 @@ export default function BookingPage() {
   const [pickupDate, setPickupDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000)));
   const [fulfillmentDelayAccepted, setFulfillmentDelayAccepted] = useState(false);
   const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; available: boolean }[]>([]);
+  const [selectedPickupWindowStart, setSelectedPickupWindowStart] = useState("");
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [windowsError, setWindowsError] = useState("");
   const [zipPrefill, setZipPrefill] = useState("");
@@ -122,7 +123,9 @@ export default function BookingPage() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Pickup availability is unavailable.");
         if (active) {
-          setPickupWindows(data.windows ?? []);
+          const nextWindows = data.windows ?? [];
+          setPickupWindows(nextWindows);
+          setSelectedPickupWindowStart((current) => nextWindows.some((slot: { start: string; available: boolean }) => slot.start === current && slot.available) ? current : "");
         }
       })
       .catch((error) => {
@@ -185,6 +188,10 @@ export default function BookingPage() {
       setCheckoutError("There are no pickup appointments left on that date. Please choose another date.");
       return;
     }
+    if (!selectedPickupWindowStart || !pickupWindows.some((slot) => slot.start === selectedPickupWindowStart && slot.available)) {
+      setCheckoutError("Please select one of the available two-hour pickup windows.");
+      return;
+    }
     if (!fulfillmentDelayAccepted) {
       setCheckoutError("Please confirm that you understand WashMate’s launch-period fulfillment notice before continuing.");
       return;
@@ -207,6 +214,7 @@ export default function BookingPage() {
           bagCount: Number(bagCount),
           bagFill,
           pickupDate,
+          pickupWindowStart: selectedPickupWindowStart,
           fulfillmentDelayAccepted,
           policyConsentAccepted: policyConsent.accepted,
           contact: {
@@ -305,25 +313,34 @@ export default function BookingPage() {
               <label className="form-field"><span>APARTMENT / UNIT</span><input name="unit" autoComplete="address-line2" placeholder="Apt, suite, unit (optional)" /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
-            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Enter the complete address manually. Your request is broadcast to approved washers. The first eligible washer to claim it is assigned before a secure Stripe payment link is sent.</p>
+            <p style={{ margin: "8px 0 0", color: "#69756d", fontSize: 12 }}>Enter the complete address manually. Your selected pickup window is held while you complete secure checkout. Washers only see the order after Stripe confirms payment.</p>
           </section>
 
           {step === 2 && <section className="form-section">
             <div className="form-section-heading"><span>03</span><div><h2>Tell us about your laundry</h2><p>Choose the type of service and approximate load size.</p></div></div>
             <div className="form-field" style={{ marginTop: 20, padding: 18, border: "1px solid #dfe8df", borderRadius: 14, background: "#fbfcf8" }}>
               <span>PICKUP DATE *</span>
-              <p style={{ margin: "7px 0 12px", color: "#66756c", fontSize: 13 }}>Choose the day that works best. WashMate will automatically reserve one available two-hour pickup appointment for you. Times are shown in Central Time.</p>
+              <p style={{ margin: "7px 0 12px", color: "#66756c", fontSize: 13 }}>Choose your date, then select one of the five available two-hour pickup windows. Times are shown in Central Time.</p>
               <label className="form-field" style={{ maxWidth: 260 }}>
                 <span>PICKUP DATE</span>
                 <input type="date" value={pickupDate} min={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000))} max={new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 7 * 86_400_000))} onChange={(event) => setPickupDate(event.target.value)} required />
               </label>
-              {windowsLoading ? <p role="status">Checking pickup availability…</p> : windowsError ? <p role="alert" style={{ color: "#8f3028" }}>{windowsError}</p> : (() => {
-                const earliest = pickupWindows.find((slot) => slot.available);
-                if (!earliest) return <p role="status" style={{ color: "#8f3028", marginTop: 12 }}>No pickup appointments are available on this date. Please choose another date.</p>;
-                const startLabel = new Date(`2000-01-01T${earliest.start}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
-                const endLabel = new Date(`2000-01-01T${earliest.end}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
-                return <p role="status" style={{ marginTop: 12, color: "#315a42", lineHeight: 1.6 }}>Available. WashMate will automatically reserve the earliest available two-hour pickup appointment: <strong>{startLabel}–{endLabel} Central Time</strong>. Your exact appointment will be saved with your request.</p>;
-              })()}
+              {windowsLoading ? <p role="status">Checking pickup availability…</p> : windowsError ? <p role="alert" style={{ color: "#8f3028" }}>{windowsError}</p> : <div style={{ marginTop: 14 }}>
+                <span className="mini-label">SELECT A TWO-HOUR PICKUP WINDOW · CENTRAL TIME</span>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 10, marginTop: 10 }}>
+                  {pickupWindows.map((slot) => {
+                    const startLabel = new Date(`2000-01-01T${slot.start}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+                    const endLabel = new Date(`2000-01-01T${slot.end}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+                    const selected = selectedPickupWindowStart === slot.start;
+                    return <label key={slot.start} style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: 13, border: selected ? "2px solid #39765b" : "1px solid #dce5dc", borderRadius: 12, background: selected ? "#f0f7f0" : slot.available ? "#fff" : "#f3f4f2", opacity: slot.available ? 1 : 0.58, cursor: slot.available ? "pointer" : "not-allowed" }}>
+                      <input type="radio" name="pickupWindow" value={slot.start} checked={selected} disabled={!slot.available} onChange={() => setSelectedPickupWindowStart(slot.start)} style={{ marginTop: 3 }} />
+                      <span><strong style={{ display: "block", color: "#243b30", fontSize: 14 }}>{startLabel}–{endLabel}</strong><small style={{ display: "block", marginTop: 5, color: slot.available ? "#39765b" : "#8b554e" }}>{slot.available ? `${slot.remaining} spot${slot.remaining === 1 ? "" : "s"} available` : "Fully booked"}</small></span>
+                    </label>;
+                  })}
+                </div>
+                {!pickupWindows.some((slot) => slot.available) && <p role="status" style={{ color: "#8f3028", marginTop: 12 }}>No pickup appointments are available on this date. Please choose another date.</p>}
+                {selectedPickupWindowStart && <p role="status" style={{ marginTop: 12, color: "#315a42", lineHeight: 1.6 }}>Selected pickup window: <strong>{(() => { const slot = pickupWindows.find((item) => item.start === selectedPickupWindowStart); if (!slot) return ""; const start = new Date(`2000-01-01T${slot.start}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" }); const end = new Date(`2000-01-01T${slot.end}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" }); return `${start}–${end} Central Time`; })()}</strong>. This exact window will be reserved for checkout.</p>}
+              </div>}
             </div>
             <div style={{ marginTop: 16, padding: 16, border: "1px solid #d8c69b", borderRadius: 12, background: "#fffaf0" }}>
               <span className="mini-label">WASHMATE LAUNCH-PERIOD SCHEDULING NOTICE</span>
@@ -379,11 +396,11 @@ export default function BookingPage() {
           </section>}
 
           {step === 2 && <PolicyConsentSection enabled={policyConsent.enabled} ready={policyConsent.ready} accepted={policyConsent.accepted} alreadyAccepted={policyConsent.alreadyAccepted} onChange={policyConsent.setChecked} />}
-          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "Your request is broadcast to approved washers. No payment is collected until a washer claims it and you complete Stripe checkout."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading || (step === 2 && (!policyConsent.ready || (policyConsent.enabled && !policyConsent.accepted)))}>{checkoutLoading ? "Submitting request…" : step === 1 ? "Continue to price estimate" : "Submit order request"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Your order request wasn’t submitted.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try submitting your order request again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. No payment is collected at this stage. A secure Stripe link is provided only after a washer is assigned.</p></div>}
+          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "Your selected pickup window is reserved for 30 minutes while you complete secure Stripe sandbox checkout. An order is not offered to washers until payment is verified."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading || (step === 2 && (!policyConsent.ready || (policyConsent.enabled && !policyConsent.accepted)))}>{checkoutLoading ? "Submitting request…" : step === 1 ? "Continue to price estimate" : "Submit order request"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Your order request wasn’t submitted.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try submitting your order request again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. No payment is collected at this stage. A secure Stripe link is provided only after a washer is assigned.</p></div>}
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
 
-        {submittedOrder && <section className="dispatch-panel" role="status" style={{ marginTop: 20 }}><span className="mini-label">REQUEST RECEIVED</span><h2>Your order request is in the queue.</h2><p>WashMate order #{submittedOrder.orderNumber} has been saved. Your pickup appointment is reserved for <strong>{new Date(`${submittedOrder.pickupDate}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })}</strong>, <strong>{new Date(`2000-01-01T${submittedOrder.pickupWindowStart}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })}–{new Date(`2000-01-01T${submittedOrder.pickupWindowEnd}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })} Central Time</strong>. Your request has been broadcast to approved washers. The first eligible washer to claim it will be assigned.</p><p><strong>You have not been charged.</strong> After the washer is assigned, WashMate will provide a secure Stripe checkout link. Your order is not confirmed until payment succeeds.</p><Link className="button button-dark" href="/account">View your account</Link></section>}
+        {submittedOrder && <section className="dispatch-panel" role="status" style={{ marginTop: 20 }}><span className="mini-label">REQUEST RECEIVED</span><h2>Your order request is in the queue.</h2><p>WashMate order #{submittedOrder.orderNumber} has been saved. Your pickup appointment is reserved for <strong>{new Date(`${submittedOrder.pickupDate}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })}</strong>, <strong>{new Date(`2000-01-01T${submittedOrder.pickupWindowStart}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })}–{new Date(`2000-01-01T${submittedOrder.pickupWindowEnd}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })} Central Time</strong>. Your selected pickup window is reserved. Complete secure Stripe checkout to confirm your order; only paid orders are offered to eligible washers.</p><p><strong>You have not been charged.</strong> Complete secure Stripe checkout to confirm your order. Your order is not offered to washers until payment succeeds.</p><Link className="button button-dark" href="/account">View your account</Link></section>}
 
         <aside className="booking-summary">
           <span className="mini-label">YOUR REQUEST SO FAR</span>
