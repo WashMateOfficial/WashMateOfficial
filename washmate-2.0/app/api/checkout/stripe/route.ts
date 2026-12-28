@@ -22,7 +22,7 @@ async function getCheckoutContext(token: string, allowCompleted = false) {
   if (linkError || !link || new Date(link.expires_at).getTime() <= Date.now()) throw new Error("This checkout link has expired.");
   if (link.used_at && !allowCompleted) throw new Error("This checkout link has already been used.");
   const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
-    db.from("orders").select("id,order_number,customer_id,provider_id,status,subtotal_cents,distance_fee_cents,tax_cents,total_cents,tip_cents,booking_details,is_test")
+    db.from("orders").select("id,order_number,customer_id,provider_id,status,subtotal_cents,distance_fee_cents,tax_cents,platform_fee_cents,total_cents,tip_cents,booking_details,is_test")
       .eq("id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
     db.from("payments").select("id,status,provider_id,payment_provider,amount_cents,tip_cents,stripe_checkout_session_id,stripe_payment_intent_id,is_test")
       .eq("order_id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
@@ -85,11 +85,18 @@ export async function GET(request: Request) {
     if (customerError || methodError) throw customerError ?? methodError;
     if (paymentMethod && !customer?.stripe_customer_id) throw new Error("Saved payment information needs support review before checkout can continue.");
     const subtotalCents = Math.max(0, order.subtotal_cents);
+    const distanceFeeCents = Math.max(0, order.distance_fee_cents ?? 0);
+    const taxCents = Math.max(0, order.tax_cents ?? 0);
+    const platformFeeCents = Math.max(0, order.platform_fee_cents ?? 0);
+    if (subtotalCents + distanceFeeCents + taxCents + platformFeeCents !== Number(order.total_cents)) {
+      throw new Error("The order's itemized charges do not match its total. Checkout is paused until the amount is corrected.");
+    }
     return NextResponse.json({
       orderNumber: order.order_number,
       subtotalCents,
-      distanceFeeCents: Math.max(0, order.distance_fee_cents ?? 0),
-      taxCents: Math.max(0, order.tax_cents ?? 0),
+      distanceFeeCents,
+      taxCents,
+      platformFeeCents,
       baseCents: Math.max(0, order.total_cents),
       tipOptions: [0, 10, 15, 20].map((percent) => ({
         percent,
