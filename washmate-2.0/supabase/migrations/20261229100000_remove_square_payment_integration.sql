@@ -131,7 +131,6 @@ drop function if exists public.wm_square_accounting_after_order_assignment();
 drop function if exists public.wm_square_accounting_before_payment_assignment();
 drop function if exists public.wm_claim_square_webhook_event(text, text, text, text);
 drop function if exists public.wm_claim_square_payment_webhook(text, text);
-drop function if exists public.wm_create_contractor_payout_batch(uuid[], text, uuid);
 
 -- Keep the first-claim-wins washer dispatch, but accept Stripe reservations only.
 create or replace function private.wm_claim_broadcast_order_impl(p_order_id uuid)
