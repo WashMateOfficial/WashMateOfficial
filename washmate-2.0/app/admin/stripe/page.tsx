@@ -28,7 +28,7 @@ export default function AdminStripePage() {
         <section style={{ marginTop: 18, padding: 24, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
           <h2>Secure staging credentials</h2>
           <p style={{ color: "#637168", lineHeight: 1.6 }}>
-            Add the Stripe test secret key, test publishable key, and test webhook signing secret directly to the Render preview
+            Add `STRIPE_SECRET_KEY` (sk_test), `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (pk_test), and `STRIPE_WEBHOOK_SECRET` directly to the Render preview
             service environment. Do not paste secret keys into WashMate messages or source code. The server rejects live secret keys.
           </p>
           <Link className="button button-light" href="https://dashboard.render.com/web/srv-dcdjuiek1f9s738saku0" target="_blank" rel="noreferrer">
