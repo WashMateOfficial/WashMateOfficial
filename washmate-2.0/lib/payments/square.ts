@@ -123,6 +123,10 @@ export async function getSquarePlatformAccessToken(): Promise<{
   merchantId: string;
   locationId: string;
 }> {
+  const squareEnvironment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
+  if (squareEnvironment !== "sandbox" && squareEnvironment !== "production") {
+    throw new Error("SQUARE_ENVIRONMENT must be explicitly set to sandbox or production.");
+  }
   const applicationId = process.env.SQUARE_APPLICATION_ID?.trim();
   const expectedMerchantId = process.env.SQUARE_PLATFORM_MERCHANT_ID?.trim();
   const expectedLocationId = process.env.SQUARE_PLATFORM_LOCATION_ID?.trim();
