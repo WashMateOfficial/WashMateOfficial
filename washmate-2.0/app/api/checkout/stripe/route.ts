@@ -64,6 +64,14 @@ export async function POST(request: Request) {
     const token = typeof body?.token === "string" ? body.token : "";
     const tipCents = Number(body?.tipCents ?? 0);
     const { db, order, payment } = await getCheckoutContext(token);
+    const holdNow = new Date().toISOString();
+    const holdExpiry = new Date(Date.now() + 40 * 60 * 1000).toISOString();
+    const { data: activeHold, error: holdError } = await db.from("pickup_window_holds")
+      .update({ expires_at: holdExpiry, updated_at: holdNow })
+      .eq("order_id", order.id).eq("status", "held").gt("expires_at", holdNow)
+      .select("order_id").maybeSingle();
+    if (holdError) throw holdError;
+    if (!activeHold) throw new Error("Your pickup reservation expired before payment could be started. Contact WashMate support; do not submit another payment.");
     const allowedTips = [0, 10, 15, 20].map((percent) => percent === 0 ? 0 : Math.round(order.subtotal_cents * percent / 100));
     if (!Number.isInteger(tipCents) || !allowedTips.includes(tipCents)) {
       return NextResponse.json({ error: "Choose one of the available tip amounts." }, { status: 400 });
