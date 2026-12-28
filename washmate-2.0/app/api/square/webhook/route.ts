@@ -245,7 +245,7 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
 
   const { data: existingMessage, error: messageLookupError } = await admin.from("support_messages")
     .select("id").eq("ticket_id", refundRequest.ticket_id)
-    .contains("metadata", { square_event_id: eventId }).maybeSingle();
+    .contains("metadata", { square_refund_id: refund.id, refund_status: status }).maybeSingle();
   if (messageLookupError) throw messageLookupError;
   if (!existingMessage) {
     const { error: messageError } = await admin.from("support_messages").insert({
