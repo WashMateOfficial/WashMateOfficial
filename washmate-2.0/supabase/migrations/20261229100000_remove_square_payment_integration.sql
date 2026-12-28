@@ -240,7 +240,7 @@ begin
      or v_payment.customer_id is distinct from v_order.customer_id
      or v_payment.provider_id is distinct from v_order.provider_id
      or lower(coalesce(v_payment.currency, '')) <> 'usd'
-     or v_payment.amount_cents <> v_order.total_cents
+     or v_payment.amount_cents <> v_order.total_cents + greatest(coalesce(v_order.tip_cents, 0), 0)
      or coalesce(v_payment.tip_cents, 0) <> greatest(coalesce(v_order.tip_cents, 0), 0)
      or v_payment.stripe_payment_intent_id is null
      or v_payment.stripe_charge_id is null then
