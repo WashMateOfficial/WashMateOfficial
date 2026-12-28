@@ -36,12 +36,12 @@ export default function HomeScreen() {
         </Link>
       </View>
       <Text style={styles.sectionTitle}>Your WashMate</Text>
-      <ActionLink href="/book" title="Start a booking" detail="Arrange a pickup and continue to secure Square checkout" />
-      <ActionLink href="/orders" title="Order status" detail="See your orders after Square confirms payment" />
+      <ActionLink href="/book" title="Start a booking" detail="Arrange a pickup and receive a secure Stripe checkout link after washer assignment" />
+      <ActionLink href="/orders" title="Order status" detail="See your order after Stripe confirms payment" />
       <ActionLink href="/account" title="Account" detail="Sign in and manage your customer account" />
       <View style={styles.notice}>
         <Text style={styles.noticeTitle}>Secure checkout</Text>
-        <Text style={styles.noticeText}>Bookings are sent to the WashMate server. Square handles card entry, and your order appears after the server verifies payment.</Text>
+        <Text style={styles.noticeText}>Bookings are sent to the WashMate server. Stripe handles secure card entry after a washer claims your order.</Text>
       </View>
       <Text style={styles.footer}>WashMate · Customer app</Text>
     </ScrollView>
