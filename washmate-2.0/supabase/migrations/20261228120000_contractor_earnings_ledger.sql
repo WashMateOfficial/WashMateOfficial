@@ -92,7 +92,7 @@ create table if not exists public.contractor_earning_events (
   amount_cents integer,
   reason text,
   provider_reference text,
-  idempotency_key text unique,
+  idempotency_key text,
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
