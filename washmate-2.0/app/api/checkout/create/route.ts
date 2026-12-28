@@ -152,7 +152,7 @@ export async function POST(request: Request) {
       return fail("That pickup window is no longer available. Please choose another time.", 409, "pickup_window_unavailable");
     }
 
-    const { data: orderData, error: reservationError } = await admin.rpc("wm_create_checkout_order_with_pickup", {
+    const { data: orderData, error: reservationError } = await admin.rpc("wm_create_test_checkout_order_with_pickup", {
       ...orderArgs,
       p_window_start: reservedWindow.window_start,
     });
@@ -168,7 +168,7 @@ export async function POST(request: Request) {
     // approved washer. Deliver immediately when the worker secret is configured;
     // pending rows remain durable for the scheduled retry worker otherwise.
     const dispatchWorkerSecret = process.env.DISPATCH_WORKER_SECRET;
-    if (dispatchWorkerSecret) {
+    if (dispatchWorkerSecret && stripeEnvironment !== "sandbox") {
       try {
         // Call the same Render instance over its local HTTP listener. Calling
         // request.url here sends a server-to-server request through Render's
@@ -202,7 +202,7 @@ export async function POST(request: Request) {
       status: "awaiting_washer_claim",
       awaitingWasherClaim: true,
       paymentRequired: false,
-      message: "Your request is saved and broadcast to every approved WashMate washer. The first washer to claim it will be assigned, then you will receive a secure Stripe checkout link. You have not been charged.",
+      message: "Your sandbox test request is saved without notifying washers. No customer has been charged; use an assigned test fixture for checkout acceptance testing.",
     });
   } catch (error) {
     console.error(JSON.stringify({
