@@ -20,6 +20,7 @@ alter table public.washmate_policy_consents enable row level security;
 -- to insert directly. Applications now pass through the server route so the
 -- policy-consent check cannot be bypassed through the Data API.
 revoke insert, update, delete on public.provider_applications from public, anon, authenticated;
+grant all on public.provider_applications to service_role;
 
 -- Consent records are server-managed audit records; only trusted service-role code can access them.
 revoke all on public.washmate_policy_consents from public, anon, authenticated;
