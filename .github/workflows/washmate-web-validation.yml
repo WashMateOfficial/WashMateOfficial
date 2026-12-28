@@ -28,7 +28,7 @@ jobs:
           cache: npm
           cache-dependency-path: washmate-2.0/package.json
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --prefer-offline
       - name: Lint
         run: npm run lint
       - name: Type check
