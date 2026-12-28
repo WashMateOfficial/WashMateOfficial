@@ -162,7 +162,6 @@ export async function POST(request: Request) {
         "metadata[order_id]": order.id,
         "metadata[customer_id]": link.customer_id,
         "metadata[is_test]": Boolean(order.is_test),
-        "setup_intent_data[usage]": "on_session",
         "setup_intent_data[metadata][order_id]": order.id,
         "setup_intent_data[metadata][customer_id]": link.customer_id,
         "setup_intent_data[metadata][consent_version]": CARD_CONSENT_VERSION,
