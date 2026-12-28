@@ -16,7 +16,9 @@ type TokenStatusResponse = { scopes?: string[]; merchant_id?: string; client_id?
 type LocationsResponse = { locations?: Array<{ id: string; status?: string; main?: boolean; country?: string; currency?: string }> };
 
 export async function GET(request: Request) {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+  // Keep the OAuth return inside the same environment that received the callback.
+  // NEXT_PUBLIC_SITE_URL may intentionally point at the customer-facing production site.
+  const base = new URL(request.url).origin;
   let redirectPath = "/washer/payouts";
   const fail = (reason: string) => NextResponse.redirect(new URL(`${redirectPath}?connection=${reason}`, base));
   try {
