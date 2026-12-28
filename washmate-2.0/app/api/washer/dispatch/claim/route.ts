@@ -79,7 +79,6 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true, assigned: true, checkoutReady: true,
     orderNumber: order.order_number,
-    checkoutUrl: checkoutUrl.toString(),
     checkoutExpiresAt: expiresAt,
     customerNotified,
     message: customerNotified
