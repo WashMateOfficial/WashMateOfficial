@@ -155,7 +155,7 @@ export async function POST(request: Request) {
     }, { onConflict: "order_id" });
     if (tokenError) throw tokenError;
 
-    const checkoutUrl = new URL("/checkout/square", process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin);
+    const checkoutUrl = new URL("/checkout/square", new URL(request.url).origin);
     checkoutUrl.searchParams.set("token", checkoutToken);
     return NextResponse.json({ ok: true, orderNumber: order.order_number, checkoutUrl: checkoutUrl.toString(), checkoutExpiresInMinutes: 30 });
   } catch (error) {
