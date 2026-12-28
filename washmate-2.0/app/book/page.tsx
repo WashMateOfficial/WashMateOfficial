@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { trackAnalyticsEvent } from "../../lib/analytics";
+import { PolicyConsentSection } from "../components/PolicyConsentSection";
+import { usePolicyConsent } from "../components/usePolicyConsent";
 
 
 const serviceOptions = [
@@ -24,6 +26,7 @@ const BAG_ESTIMATES = [
 
 
 export default function BookingPage() {
+  const policyConsent = usePolicyConsent();
   const [service, setService] = useState("wash-fold");
   const [bagCount, setBagCount] = useState("1");
   const [bagFill, setBagFill] = useState("typical");
@@ -154,6 +157,14 @@ export default function BookingPage() {
     }
     setCheckoutError("");
     setNeedsSignIn(false);
+    if (!policyConsent.ready) {
+      setCheckoutError("Please wait while WashMate verifies your policy acceptance, then try again.");
+      return;
+    }
+    if (policyConsent.enabled && !policyConsent.accepted) {
+      setCheckoutError("Please review and agree to the WashMate Terms of Service, Privacy Policy, and Refund & Cancellation Policy before submitting your order.");
+      return;
+    }
     if (Number(bagCount) > 3) {
       setCheckoutError("Orders of 4 or more bags require a custom quote. Please contact WashMate before submitting this request.");
       return;
@@ -197,6 +208,7 @@ export default function BookingPage() {
           bagFill,
           pickupDate,
           fulfillmentDelayAccepted,
+          policyConsentAccepted: policyConsent.accepted,
           contact: {
             firstName: data.get("firstName"),
             lastName: data.get("lastName"),
@@ -366,6 +378,7 @@ export default function BookingPage() {
             <div style={{ marginTop: 20, padding: 20, borderRadius: 14, border: "1px solid #cbdccf", background: "#f2f7f1" }}><span className="mini-label">YOUR ESTIMATED QUOTE</span><div style={{ display: "grid", gap: 9, marginTop: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Estimated laundry</span><strong>{estimatedPrice === null ? "Custom quote" : `$${estimatedPrice.toFixed(2)}`}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>Pickup & delivery fee</span><strong>${estimatedDistanceFee.toFixed(2)}</strong></div><div style={{ display: "flex", justifyContent: "space-between", gap: 12, borderTop: "1px solid #d7e3d8", paddingTop: 12, fontSize: 18 }}><strong>Estimated total</strong><strong>{estimatedTotal === null ? "Custom quote" : `$${estimatedTotal.toFixed(2)}+`}</strong></div></div><p style={{ margin: "12px 0 0", color: "#64756a", fontSize: 12, lineHeight: 1.55 }}>Laundry pricing is $25 for 1 bag, $35 for 2 bags, and $45 for 3 bags, plus the $5.99 pickup and delivery fee. Four or more bags require a custom quote. Your washer receives 80% of the laundry price, plus the full $5.99 pickup and delivery fee. WashMate retains 20% of the laundry price before processing fees. Applicable tax is shown before payment.</p></div>
           </section>}
 
+          {step === 2 && <PolicyConsentSection enabled={policyConsent.enabled} ready={policyConsent.ready} accepted={policyConsent.accepted} alreadyAccepted={policyConsent.alreadyAccepted} onChange={policyConsent.setChecked} />}
           <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "Your request is broadcast to approved washers. No payment is collected until a washer claims it and you complete Stripe checkout."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading}>{checkoutLoading ? "Submitting request…" : step === 1 ? "Continue to price estimate" : "Submit order request"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Your order request wasn’t submitted.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try submitting your order request again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. No payment is collected at this stage. A secure Stripe link is provided only after a washer is assigned.</p></div>}
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
