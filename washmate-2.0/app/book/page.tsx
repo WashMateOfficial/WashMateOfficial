@@ -150,6 +150,32 @@ export default function BookingPage() {
   const estimatedDistanceFee = 5.99;
   const estimatedTotal = estimatedPrice === null ? null : estimatedPrice + estimatedDistanceFee;
 
+  async function openStripeCheckout(orderId: string) {
+    setCheckoutLoading(true);
+    setCheckoutError("");
+    try {
+      const response = await fetch("/api/checkout/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId }),
+        cache: "no-store",
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result.checkoutUrl !== "string") {
+        throw new Error(result.error || "Your order is reserved, but secure checkout could not be opened. Please retry checkout below; do not submit another order.");
+      }
+      const checkoutUrl = new URL(result.checkoutUrl, window.location.origin);
+      if (checkoutUrl.origin !== window.location.origin || checkoutUrl.pathname !== "/checkout/stripe") {
+        throw new Error("WashMate returned an invalid checkout link. Your order is reserved; please contact support rather than submitting another order.");
+      }
+      window.location.assign(checkoutUrl.toString());
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : "Your order is reserved, but secure checkout could not be opened. Please retry below.");
+    } finally {
+      setCheckoutLoading(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (checkoutLoading) return;
@@ -268,6 +294,7 @@ export default function BookingPage() {
       const duplicateAddress = savedAddresses.some((address:SavedAddress) => String(address.address_line1).toLowerCase()===String(data.get("address")).trim().toLowerCase() && String(address.postal_code)===String(data.get("zip")).trim());
       if (!duplicateAddress) fetch("/api/customer/addresses", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({label:"Home",recipient_name:contactName,phone:data.get("phone"),address_line1:data.get("address"),address_line2:data.get("unit"),city:data.get("city"),state:String(data.get("state")).toUpperCase(),postal_code:data.get("zip"),is_default:savedAddresses.length===0}) }).catch(()=>undefined);
       setSubmittedOrder({ orderId: result.orderId, orderNumber: result.orderNumber, pickupDate: result.pickupDate, pickupWindowStart: result.pickupWindowStart, pickupWindowEnd: result.pickupWindowEnd });
+      await openStripeCheckout(result.orderId);
     } catch (error) {
       if (!failureTracked) trackAnalyticsEvent("order_request_failed", { platform: "web", service_type: service, failure_code: "network_or_unexpected_error" });
       setCheckoutError(error instanceof Error ? error.message : "We could not start checkout. Please try again.");
@@ -400,7 +427,7 @@ export default function BookingPage() {
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
 
-        {submittedOrder && <section className="dispatch-panel" role="status" style={{ marginTop: 20 }}><span className="mini-label">REQUEST RECEIVED</span><h2>Your order request is in the queue.</h2><p>WashMate order #{submittedOrder.orderNumber} has been saved. Your pickup appointment is reserved for <strong>{new Date(`${submittedOrder.pickupDate}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })}</strong>, <strong>{new Date(`2000-01-01T${submittedOrder.pickupWindowStart}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })}–{new Date(`2000-01-01T${submittedOrder.pickupWindowEnd}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })} Central Time</strong>. Your selected pickup window is reserved. Complete secure Stripe checkout to confirm your order; only paid orders are offered to eligible washers.</p><p><strong>You have not been charged.</strong> Complete secure Stripe checkout to confirm your order. Your order is not offered to washers until payment succeeds.</p><Link className="button button-dark" href="/account">View your account</Link></section>}
+        {submittedOrder && <section className="dispatch-panel" role="status" style={{ marginTop: 20 }}><span className="mini-label">REQUEST RECEIVED</span><h2>Your order request is in the queue.</h2><p>WashMate order #{submittedOrder.orderNumber} has been saved. Your pickup appointment is reserved for <strong>{new Date(`${submittedOrder.pickupDate}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })}</strong>, <strong>{new Date(`2000-01-01T${submittedOrder.pickupWindowStart}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })}–{new Date(`2000-01-01T${submittedOrder.pickupWindowEnd}Z`).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })} Central Time</strong>. Your selected pickup window is reserved. Complete secure Stripe checkout to confirm your order; only paid orders are offered to eligible washers.</p><p><strong>Your order is reserved, but you have not been charged yet.</strong> Complete secure Stripe sandbox checkout to confirm it. Your order is not offered to washers until payment succeeds.</p>{checkoutError && <p role="alert" style={{ color: "#8f3028", lineHeight: 1.5 }}>{checkoutError}</p>}<div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}><button className="button button-dark" type="button" disabled={checkoutLoading} onClick={() => openStripeCheckout(submittedOrder.orderId)}>{checkoutLoading ? "Opening secure checkout…" : "Continue to secure checkout →"}</button><Link className="button button-light" href="/account">View your account</Link></div></section>}
 
         <aside className="booking-summary">
           <span className="mini-label">YOUR REQUEST SO FAR</span>
