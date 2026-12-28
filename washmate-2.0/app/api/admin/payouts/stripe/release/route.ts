@@ -167,7 +167,16 @@ export async function POST(request: Request) {
         idempotency_key: `stripe-transfer-created:${earning.id}`,
         metadata: { stripe_charge_id: payment.stripe_charge_id, stripe_account_id: connected.stripe_account_id },
       });
-      if (eventError && eventError.code !== "23505") throw eventError;
+      if (eventError && eventError.code !== "23505") {
+        console.error("WashMate Stripe transfer succeeded but the earning audit event could not be recorded:", eventError);
+        results.push({
+          earningId: earning.id,
+          status: "paid",
+          transferId: transfer.id,
+          reason: "Stripe transfer completed. The payout audit event needs administrator follow-up.",
+        });
+        continue;
+      }
       results.push({ earningId: earning.id, status: "paid", transferId: transfer.id });
     } catch (caught) {
       results.push({ earningId: earning.id, status: "failed", reason: caught instanceof Error ? caught.message : "Stripe transfer failed." });
