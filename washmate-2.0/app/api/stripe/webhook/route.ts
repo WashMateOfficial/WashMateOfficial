@@ -151,14 +151,26 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
     if (latePaymentEventError) throw latePaymentEventError;
     return;
   }
-  const { error: orderUpdateError } = await db.from("orders").update({
-    status: "pickup_scheduled",
-    total_cents: paidAmount,
-    tax_cents: taxCents,
-    tip_cents: tipCents,
-    updated_at: now,
-  }).eq("id", orderId).eq("status", "pending_payment");
-  if (orderUpdateError) throw orderUpdateError;
+  if (order.status === "pending_payment") {
+    const { data: orderUpdated, error: orderUpdateError } = await db.from("orders").update({
+      status: "pickup_scheduled",
+      total_cents: paidAmount,
+      tax_cents: taxCents,
+      tip_cents: tipCents,
+      updated_at: now,
+    }).eq("id", orderId).eq("status", "pending_payment").select("id").maybeSingle();
+    if (orderUpdateError) throw orderUpdateError;
+    if (!orderUpdated) {
+      const { data: currentOrder, error: currentOrderError } = await db.from("orders")
+        .select("status").eq("id", orderId).maybeSingle();
+      if (currentOrderError) throw currentOrderError;
+      if (currentOrder?.status !== "pickup_scheduled") {
+        throw new Error("Stripe payment succeeded, but the order status changed before fulfillment could be unlocked. Manual review is required.");
+      }
+    }
+  } else if (order.status !== "pickup_scheduled") {
+    throw new Error(`Stripe payment succeeded while WashMate order was in unexpected status: ${order.status}. Manual review is required.`);
+  }
   const { error: holdError } = await db.from("pickup_window_holds").update({
     status: "confirmed", confirmed_at: now, updated_at: now,
   }).eq("order_id", orderId).eq("status", "held");
