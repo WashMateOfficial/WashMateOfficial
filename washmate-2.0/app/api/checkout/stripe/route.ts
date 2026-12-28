@@ -35,6 +35,7 @@ export async function GET(request: Request) {
   try {
     const token = new URL(request.url).searchParams.get("token") ?? "";
     const { order } = await getCheckoutContext(token);
+    if (order.tax_cents > 0) throw new Error("Stripe tax collection is not enabled for this staging checkout yet.");
     const baseCents = Math.max(0, order.total_cents);
     const subtotalCents = Math.max(0, order.subtotal_cents);
     return NextResponse.json({
@@ -105,13 +106,6 @@ export async function POST(request: Request) {
       form.set(`line_items[${itemIndex}][price_data][currency]`, "usd");
       form.set(`line_items[${itemIndex}][price_data][unit_amount]`, String(order.distance_fee_cents));
       form.set(`line_items[${itemIndex}][price_data][product_data][name]`, "Pickup and delivery distance");
-      form.set(`line_items[${itemIndex}][quantity]`, "1");
-      itemIndex++;
-    }
-    if (order.tax_cents > 0) {
-      form.set(`line_items[${itemIndex}][price_data][currency]`, "usd");
-      form.set(`line_items[${itemIndex}][price_data][unit_amount]`, String(order.tax_cents));
-      form.set(`line_items[${itemIndex}][price_data][product_data][name]`, "Sales tax");
       form.set(`line_items[${itemIndex}][quantity]`, "1");
       itemIndex++;
     }
