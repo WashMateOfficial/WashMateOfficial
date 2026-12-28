@@ -149,9 +149,9 @@ export async function POST(request: Request) {
     const session = await stripeRequest<{ id: string; url: string }>("/v1/checkout/sessions", {
       method: "POST",
       form,
-      // All concurrent attempts based on the same prior payment state share a key.
-      // This prevents two tabs with different tip choices from creating two payable sessions.
-      idempotencyKey: `washmate-checkout-${order.id}-${checkoutAttemptKey}`,
+      // Same-tip concurrent requests share one Stripe session; different tip choices
+      // get distinct keys and are serialized by the payment-row compare-and-set below.
+      idempotencyKey: `washmate-checkout-${order.id}-${checkoutAttemptKey}-tip-${tipCents}`,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout URL.");
 
@@ -168,7 +168,7 @@ export async function POST(request: Request) {
     };
     const restorePaymentReservation = async () => {
       await db.from("payments").update({
-        stripe_checkout_session_id: null,
+        stripe_checkout_session_id: payment.stripe_checkout_session_id ?? null,
         amount_cents: payment.amount_cents,
         stripe_processing_fee_estimated_cents: Math.round(Number(payment.amount_cents) * 0.029) + 30,
         tip_cents: payment.tip_cents ?? 0,
@@ -180,7 +180,7 @@ export async function POST(request: Request) {
       }).eq("id", order.id).eq("status", "pending_payment");
     };
 
-    const { data: paymentUpdated, error: paymentUpdateError } = await db.from("payments").update({
+    let paymentUpdateQuery = db.from("payments").update({
       payment_provider: "stripe",
       stripe_checkout_session_id: session.id,
       stripe_transfer_group: transferGroup,
@@ -188,11 +188,26 @@ export async function POST(request: Request) {
       stripe_processing_fee_estimated_cents: Math.round(totalCents * 0.029) + 30,
       tip_cents: tipCents,
       updated_at: new Date().toISOString(),
-    }).eq("id", payment.id).eq("status", "pending").select("id").maybeSingle();
+    }).eq("id", payment.id).eq("status", "pending");
+    if (payment.stripe_checkout_session_id) {
+      paymentUpdateQuery = paymentUpdateQuery.eq("stripe_checkout_session_id", payment.stripe_checkout_session_id);
+    } else {
+      paymentUpdateQuery = paymentUpdateQuery.is("stripe_checkout_session_id", null);
+    }
+    const { data: paymentUpdated, error: paymentUpdateError } = await paymentUpdateQuery.select("id").maybeSingle();
     if (paymentUpdateError || !paymentUpdated) {
+      if (paymentUpdateError) {
+        await expireCreatedSession();
+        throw paymentUpdateError;
+      }
+      const { data: currentPayment, error: currentPaymentError } = await db.from("payments")
+        .select("stripe_checkout_session_id").eq("id", payment.id).maybeSingle();
+      if (!currentPaymentError && currentPayment?.stripe_checkout_session_id === session.id) {
+        return NextResponse.json({ url: session.url, sessionId: session.id, totalCents }, { headers: { "Cache-Control": "no-store" } });
+      }
       await expireCreatedSession();
-      if (paymentUpdateError) throw paymentUpdateError;
-      throw new Error("This payment reservation changed while checkout was being prepared. Refresh your order and try again.");
+      if (currentPaymentError) throw currentPaymentError;
+      throw new Error("Another checkout choice is already being prepared. Refresh your order and try again.");
     }
 
     const { data: orderUpdated, error: orderUpdateError } = await db.from("orders").update({
