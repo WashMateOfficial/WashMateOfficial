@@ -92,6 +92,53 @@ end;
 $$;
 revoke all on function private.wm_close_order_broadcasts() from public, anon, authenticated;
 
+
+-- Test orders are visible only to explicitly enabled staging test washers.
+-- Production orders continue to go only to fully approved washers.
+create or replace function private.wm_broadcast_new_order_to_washers()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if new.status <> 'pending_payment' or new.provider_id is not null then
+    return new;
+  end if;
+
+  insert into public.washer_order_broadcasts (
+    order_id, washer_id, washer_email, pickup_zip, service_type,
+    estimated_weight_lbs, estimated_bag_count,
+    requested_pickup_window_start, requested_pickup_window_end
+  )
+  select
+    new.id, eligible.user_id, eligible.email,
+    nullif(new.pickup_address->>'zip',''),
+    new.service_type, new.estimated_weight_lbs, new.estimated_bag_count,
+    new.requested_pickup_window_start, new.requested_pickup_window_end
+  from (
+    select wa.user_id, wa.email
+    from public.washer_applications wa
+    where not coalesce(new.is_test, false)
+      and private.wm_is_fully_approved_washer(wa.user_id)
+
+    union
+
+    select a.user_id, u.email
+    from private.wm_staging_washer_test_access a
+    join public.profiles p on p.id = a.user_id and p.role = 'provider'
+    join auth.users u on u.id = a.user_id
+    where coalesce(new.is_test, false)
+      and a.expires_at > now()
+  ) eligible
+  where nullif(trim(eligible.email), '') is not null
+  on conflict (order_id, washer_id) do nothing;
+
+  return new;
+end;
+$;
+revoke all on function private.wm_broadcast_new_order_to_washers() from public, anon, authenticated;
+
 create or replace function private.wm_claim_broadcast_order_impl(p_order_id uuid)
 returns table(order_id uuid, order_number bigint, washer_id uuid, customer_id uuid)
 language plpgsql
