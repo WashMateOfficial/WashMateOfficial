@@ -196,10 +196,10 @@ async function processDispute(db: ReturnType<typeof createAdminClient>, dispute:
   const outcome = String(dispute.status ?? "");
   if (outcome === "lost") {
     await reverseEarningTransfer(db, earning as Record<string, unknown>, Number(earning.amount_cents), `washmate-dispute-reversal-${eventId}`);
-  } else if (outcome === "won" && !earning.stripe_transfer_id) {
+  } else if (outcome === "won") {
     const { data: order } = await db.from("orders").select("status").eq("id", payment.order_id).maybeSingle();
     await db.from("contractor_earnings").update({
-      status: order?.status === "delivered" ? "approved" : "pending",
+      status: earning.stripe_transfer_id ? "paid" : order?.status === "delivered" ? "approved" : "pending",
       held_reason: null,
       updated_at: new Date().toISOString(),
     }).eq("id", earning.id);
