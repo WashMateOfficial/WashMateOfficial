@@ -537,26 +537,20 @@ from public.contractor_earnings e
 where e.payout_provider = 'square_payroll'
 on conflict (source_table, source_record_id) do nothing;
 
-do $$
+do $
 declare
   v_constraint record;
 begin
   for v_constraint in
-    select conname
+    select conrelid::regclass as table_name, conname
     from pg_constraint
     where conrelid in ('public.contractor_payout_batches'::regclass, 'public.contractor_earnings'::regclass)
       and contype = 'c'
       and pg_get_constraintdef(oid) ilike '%payout_provider%'
   loop
-    execute format('alter table %s drop constraint %I',
-      case
-        when exists (select 1 from pg_constraint c where c.conname = v_constraint.conname and c.conrelid = 'public.contractor_payout_batches'::regclass)
-          then 'public.contractor_payout_batches'::regclass
-        else 'public.contractor_earnings'::regclass
-      end,
-      v_constraint.conname);
+    execute format('alter table %s drop constraint %I', v_constraint.table_name, v_constraint.conname);
   end loop;
-end $$;
+end $;
 
 update public.contractor_payout_batches
 set payout_provider = 'legacy'
