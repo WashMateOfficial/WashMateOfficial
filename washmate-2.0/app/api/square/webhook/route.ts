@@ -204,12 +204,18 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
     }).eq("order_id", refundRequest.order_id).in("status", ["pending", "approved", "scheduled"]);
     if (holdError) throw holdError;
   } else if (status === "failed") {
-    const { error: releaseError } = await admin.from("contractor_earnings").update({
-      status: "pending",
-      held_reason: null,
-      updated_at: now,
-    }).eq("order_id", refundRequest.order_id).eq("status", "held").ilike("held_reason", "Customer refund%");
-    if (releaseError) throw releaseError;
+    const { data: otherOpenRefunds, error: otherRefundError } = await admin.from("refund_requests")
+      .select("id").eq("order_id", refundRequest.order_id).neq("id", refundRequest.id)
+      .in("status", ["pending_review", "approved", "processing", "succeeded"]).limit(1);
+    if (otherRefundError) throw otherRefundError;
+    if (!otherOpenRefunds?.length) {
+      const { error: releaseError } = await admin.from("contractor_earnings").update({
+        status: "pending",
+        held_reason: null,
+        updated_at: now,
+      }).eq("order_id", refundRequest.order_id).eq("status", "held").ilike("held_reason", "Customer refund%");
+      if (releaseError) throw releaseError;
+    }
   }
 
   if (status === "succeeded") {
