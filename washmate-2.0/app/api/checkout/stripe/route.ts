@@ -29,8 +29,8 @@ async function getCheckoutContext(token: string, allowCompleted = false) {
   ]);
   if (orderError || paymentError || !order || !payment) throw new Error("The order could not be found.");
   const alreadyPaid = payment.status === "succeeded" && ["pickup_scheduled", "washer_assigned", "washer_picked_up", "washing", "ready_for_delivery", "out_for_delivery", "delivered"].includes(order.status);
-  if (!order.provider_id || payment.provider_id !== order.provider_id || payment.payment_provider !== "stripe"
-    || (!alreadyPaid && (order.status !== "pending_payment" || payment.status !== "pending"))
+  if (payment.provider_id !== order.provider_id || payment.payment_provider !== "stripe"
+    || (!alreadyPaid && (order.status !== "pending_payment" || order.provider_id !== null || payment.status !== "pending"))
     || (link.used_at && !alreadyPaid)) {
     throw new Error("This order is not ready for Stripe checkout.");
   }
@@ -325,7 +325,7 @@ export async function POST(request: Request) {
       transfer_group: transferGroup,
       "metadata[order_id]": order.id,
       "metadata[customer_id]": link.customer_id,
-      "metadata[provider_id]": order.provider_id,
+      "metadata[provider_id]": order.provider_id ?? "",
       "metadata[tip_cents]": tipCents,
       "metadata[payment_authorization_id]": authorizationId,
       "metadata[is_test]": Boolean(order.is_test),
