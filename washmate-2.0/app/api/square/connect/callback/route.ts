@@ -89,6 +89,7 @@ export async function GET(request: Request) {
 
     const { error: saveError } = await admin.from("square_seller_connections").upsert({
       provider_id: consumed.provider_id,
+      connection_kind: isPlatformAccount ? "washmate" : "washer",
       merchant_id: merchantId,
       location_id: location.id,
       access_token_ciphertext: encryptSquareSecret(token.access_token),
