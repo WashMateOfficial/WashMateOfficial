@@ -164,6 +164,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Square accepted the refund. WashMate is still updating the request; do not submit again.", refundId: refund.id }, { status: 202 });
       }
 
+      if (nextStatus === "failed") {
+        const { error: releaseError } = await admin.from("contractor_earnings").update({
+          status: "pending", held_reason: null, updated_at: new Date().toISOString(),
+        }).eq("order_id", payment.order_id).eq("status", "held").ilike("held_reason", "Customer refund%");
+        if (releaseError) return NextResponse.json({ error: "The refund failed, but the contractor hold needs staff reconciliation." }, { status: 500 });
+      }
+
       if (nextStatus === "succeeded") {
         const { data: completedRefunds, error: completedError } = await admin.from("square_refunds")
           .select("amount_cents").eq("payment_id", payment.id).eq("status", "COMPLETED");
