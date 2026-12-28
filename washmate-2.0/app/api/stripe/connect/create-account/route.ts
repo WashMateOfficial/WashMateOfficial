@@ -52,8 +52,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const displayName = [application.first_name, application.last_name].filter(Boolean).join(" ").trim()
-      || profile.full_name || "WashMate Washer";
+    const displayName = String(profile.full_name ?? "WashMate Washer").slice(0, 120);
     const account = await stripeRequest<{ id: string; configuration?: { recipient?: { capabilities?: { stripe_balance?: { stripe_transfers?: { status?: string } } } } }; requirements?: { entries?: Array<{ id?: string; status?: string }> } }>(
       "/v2/core/accounts",
       {
@@ -64,7 +63,7 @@ export async function POST(request: Request) {
           contact_email: user.email,
           display_name: displayName,
           dashboard: "express",
-          identity: { country: "us", entity_type: "individual" },
+          identity: { country: "US", entity_type: "individual" },
           configuration: {
             recipient: {
               capabilities: {
