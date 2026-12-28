@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
+import { PolicyConsentRequiredError, requireCurrentPolicyConsent } from "../../../../lib/policy-consent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +14,16 @@ export async function POST(request: Request) {
     if (authError || !user) return NextResponse.json({ error: "Sign in or create a WashMate account before submitting your provider application.", signInRequired: true }, { status: 401 });
 
     const body = await request.json().catch(() => null);
-    if (!body || body.backgroundCheckAgreement !== true) {
+    if (!body) return NextResponse.json({ error: "Complete the application form and try again." }, { status: 400 });
+    try {
+      await requireCurrentPolicyConsent(user.id, body.policyConsentAccepted === true, "washer_application");
+    } catch (consentError) {
+      if (consentError instanceof PolicyConsentRequiredError) {
+        return NextResponse.json({ error: consentError.message, code: "policy_consent_required" }, { status: 428 });
+      }
+      throw consentError;
+    }
+    if (body.backgroundCheckAgreement !== true) {
       return NextResponse.json({ error: "Complete the required provider screening acknowledgment." }, { status: 400 });
     }
 
