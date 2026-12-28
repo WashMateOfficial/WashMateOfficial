@@ -82,11 +82,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "The original payment does not belong to WashMate's configured Square merchant location." }, { status: 409 });
     }
 
-    const { data: previousRefunds, error: refundsError } = await admin.from("square_refunds")
-      .select("amount_cents,app_fee_refunded_cents,status")
-      .eq("payment_id", payment.id).in("status", ["PENDING", "COMPLETED"]);
-    if (refundsError) return NextResponse.json({ error: "Existing refunds could not be checked." }, { status: 500 });
-    const priorAmount = (previousRefunds ?? []).reduce((sum, item) => sum + Number(item.amount_cents), 0);
+    const { data: previousRefunds, error: refundsError } = await admin.from("refund_requests")
+      .select("requested_amount_cents")
+      .eq("payment_id", payment.id).neq("id", refundRequest.id)
+      .in("status", ["pending_review", "approved", "processing", "succeeded"]);
+    if (refundsError) return NextResponse.json({ error: "Existing refund requests could not be checked." }, { status: 500 });
+    const priorAmount = (previousRefunds ?? []).reduce((sum, item) => sum + Number(item.requested_amount_cents), 0);
     const remaining = Number(payment.amount_cents) - priorAmount;
     const amount = Number(refundRequest.requested_amount_cents);
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > remaining) {
