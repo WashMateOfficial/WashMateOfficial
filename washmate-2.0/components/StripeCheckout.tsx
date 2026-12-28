@@ -226,11 +226,11 @@ export default function StripeCheckout({ token }: { token: string }) {
                   {data.paymentMethod.brand.charAt(0).toUpperCase() + data.paymentMethod.brand.slice(1)} ending in {data.paymentMethod.last4}
                   <span style={{ color: "#78857d", fontSize: 13 }}> · Expires {String(data.paymentMethod.expMonth).padStart(2, "0")}/{data.paymentMethod.expYear}</span>
                 </p>
-                <p style={{ color: "#637168", fontSize: 12, lineHeight: 1.5, margin: "0 0 12px" }}>This card is saved to your WashMate account. You'll confirm each order before it is charged.</p>
+                <p style={{ color: "#637168", fontSize: 12, lineHeight: 1.5, margin: "0 0 12px" }}>This card is saved to your WashMate account. You&apos;ll confirm each order before it is charged.</p>
               </> : <p style={{ color: "#637168", fontSize: 13, lineHeight: 1.5 }}>Add a card securely through Stripe before confirming your order.</p>}
               <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 12, lineHeight: 1.5, cursor: "pointer" }}>
                 <input type="checkbox" checked={saveCardConsent} onChange={(event) => setSaveCardConsent(event.target.checked)} disabled={busy || data.paymentStatus !== "pending"} style={{ marginTop: 4, flex: "0 0 auto" }} />
-                <span>Save this card to my WashMate account for future checkouts. I understand WashMate will ask me to confirm each order's exact total before charging it.</span>
+                <span>Save this card to my WashMate account for future checkouts. I understand WashMate will ask me to confirm each order&apos;s exact total before charging it.</span>
               </label>
               <button className="button button-light" type="button" disabled={busy || !saveCardConsent || data.paymentStatus !== "pending"} onClick={() => void savePaymentMethod()} style={{ width: "100%", marginTop: 14 }}>
                 {busy ? "Opening secure card setup…" : data.paymentMethod ? "Change saved card" : "Add card to WashMate"}
