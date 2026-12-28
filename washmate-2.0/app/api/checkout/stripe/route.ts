@@ -99,6 +99,8 @@ export async function GET(request: Request) {
         expMonth: paymentMethod.exp_month,
         expYear: paymentMethod.exp_year,
       } : null,
+      publishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim().startsWith("pk_test_")
+        ? process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY.trim() : "",
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Checkout is unavailable." }, { status: 400 });
@@ -268,6 +270,11 @@ export async function POST(request: Request) {
         created_at: authorizedAt,
       });
       if (eventError) throw eventError;
+    }
+
+    const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
+    if (!publishableKey?.startsWith("pk_test_")) {
+      return NextResponse.json({ error: "Stripe sandbox card verification is not configured yet. Please try again later." }, { status: 503 });
     }
 
     const transferGroup = `washmate_order_${order.id}`;
