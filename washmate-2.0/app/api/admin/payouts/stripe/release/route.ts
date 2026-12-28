@@ -12,8 +12,8 @@ export async function POST(request: Request) {
   const db = createAdminClient();
   const { data: profile } = await db.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (profile?.role !== "admin") return NextResponse.json({ error: "WashMate administrator access is required." }, { status: 403 });
-  if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
-    return NextResponse.json({ error: "Stripe Connect staging is paused until the WashMate platform owner accepts the Connect loss-liability terms in the Stripe sandbox Dashboard." }, { status: 503 });
+  if (process.env.STRIPE_CONNECT_PAYOUTS_ENABLED !== "true") {
+    return NextResponse.json({ error: "Stripe Connect washer transfers are paused until sandbox payouts are explicitly enabled." }, { status: 503 });
   }
 
   const { data: earnings, error } = await db.from("contractor_earnings")
@@ -28,18 +28,35 @@ export async function POST(request: Request) {
         results.push({ earningId: earning.id, status: "skipped", reason: "Earning is held or already has a Stripe transfer." });
         continue;
       }
-      const [{ data: order, error: orderError }, { data: payment, error: paymentError }, { data: connected, error: connectedError }] = await Promise.all([
-        db.from("orders").select("id,status,provider_id").eq("id", earning.order_id).maybeSingle(),
-        db.from("payments").select("status,payment_provider,stripe_charge_id,amount_cents").eq("order_id", earning.order_id).eq("payment_provider", "stripe").maybeSingle(),
+      const [{ data: order, error: orderError }, { data: payment, error: paymentError }, { data: connected, error: connectedError }, { data: refunds, error: refundsError }] = await Promise.all([
+        db.from("orders").select("id,status,provider_id,customer_id,total_cents,tip_cents,is_test").eq("id", earning.order_id).maybeSingle(),
+        db.from("payments").select("status,payment_provider,stripe_charge_id,amount_cents,currency,provider_id,customer_id,is_test,stripe_transfer_group,tip_cents").eq("order_id", earning.order_id).eq("payment_provider", "stripe").maybeSingle(),
         db.from("stripe_connected_accounts").select("stripe_account_id,transfers_status").eq("provider_id", earning.contractor_id).maybeSingle(),
+        db.from("refund_requests").select("id,status").eq("order_id", earning.order_id).in("status", ["pending_review", "approved", "processing", "succeeded"]),
       ]);
-      if (orderError || paymentError || connectedError) throw orderError ?? paymentError ?? connectedError;
-      if (!order || order.status !== "delivered" || order.provider_id !== earning.contractor_id) {
-        results.push({ earningId: earning.id, status: "skipped", reason: "Order is not delivered or washer assignment does not match." });
+      if (orderError || paymentError || connectedError || refundsError) throw orderError ?? paymentError ?? connectedError ?? refundsError;
+      if (!order || order.status !== "delivered" || order.is_test || order.provider_id !== earning.contractor_id) {
+        results.push({ earningId: earning.id, status: "skipped", reason: "Order is not a delivered production order assigned to this washer." });
         continue;
       }
-      if (!payment || payment.status !== "succeeded" || !payment.stripe_charge_id) {
-        results.push({ earningId: earning.id, status: "skipped", reason: "A successful Stripe charge is required before payout." });
+      if (!payment || payment.status !== "succeeded" || !payment.stripe_charge_id ||
+          payment.customer_id !== order.customer_id || payment.provider_id !== earning.contractor_id ||
+          payment.is_test || payment.amount_cents !== order.total_cents + Number(payment.tip_cents ?? 0) ||
+          String(payment.currency ?? "").toLowerCase() !== "usd") {
+        results.push({ earningId: earning.id, status: "skipped", reason: "A matching successful production Stripe charge is required before payout." });
+        continue;
+      }
+      if ((refunds ?? []).length > 0) {
+        results.push({ earningId: earning.id, status: "skipped", reason: "An open or completed refund request blocks washer transfer release." });
+        continue;
+      }
+      const disputes = await stripeRequest<{ data?: Array<{ status?: string }> }>(
+        `/v1/disputes?charge=${encodeURIComponent(payment.stripe_charge_id)}&limit=100`,
+      );
+      if ((disputes.data ?? []).some(dispute =>
+        ["needs_response", "under_review", "warning_needs_response", "warning_under_review"].includes(dispute.status ?? ""),
+      )) {
+        results.push({ earningId: earning.id, status: "skipped", reason: "An active Stripe dispute blocks washer transfer release." });
         continue;
       }
       if (!connected?.stripe_account_id) {
@@ -54,6 +71,13 @@ export async function POST(request: Request) {
         results.push({ earningId: earning.id, status: "skipped", reason: "Stripe has not enabled transfers for this washer account." });
         continue;
       }
+      const { error: accountSyncError } = await db.from("stripe_connected_accounts").update({
+        account_status: "active",
+        transfers_status: "active",
+        last_synced_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("provider_id", earning.contractor_id);
+      if (accountSyncError) throw accountSyncError;
 
       // Atomically reserve this approved earning before creating a Stripe transfer.
       // Refund/dispute webhooks can still place it on hold while Stripe is processing;
@@ -68,7 +92,7 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const transferGroup = `washmate_order_${earning.order_id}`;
+      const transferGroup = payment.stripe_transfer_group || `washmate_order_${earning.order_id}`;
       let transfer: { id: string };
       try {
         transfer = await stripeRequest<{ id: string }>("/v1/transfers", {
