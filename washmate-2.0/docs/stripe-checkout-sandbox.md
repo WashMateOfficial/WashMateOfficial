@@ -18,9 +18,12 @@ Configure these only on a non-production Render preview/staging service:
 
 - `STRIPE_ENVIRONMENT=sandbox`
 - `STRIPE_SECRET_KEY=sk_test_...`
-- `STRIPE_WEBHOOK_SECRET=whsec_...`
+- `STRIPE_WEBHOOK_SECRET=whsec_...` for `/api/stripe/webhook`.
+- `STRIPE_CONNECT_WEBHOOK_SECRET=whsec_...` for the Accounts v2 thin-event endpoint `/api/stripe/connect-webhook`.
+- `STRIPE_CONNECT_WEBHOOK_SECRET_PREVIOUS` is optional and should be used only during signing-secret rotation.
 - `STRIPE_CONNECT_ENABLED=true` only after the platform owner has accepted the Stripe Connect sandbox loss/liability terms and Express onboarding is ready.
 - `NEXT_PUBLIC_SITE_URL` set to the exact HTTPS preview origin.
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is optional; WashMate uses Stripe-hosted Checkout and does not require Stripe.js.
 - Existing Supabase service-role and Resend settings required by the app.
 
 Never put secret values in source control or client-side environment variables. The Stripe client helper rejects non-sandbox keys.
