@@ -521,3 +521,55 @@ alter table public.payment_webhook_events
 
 -- Keep only generic historical payment data in active tables; all original provider
 -- identifiers and snapshots remain in legacy_payment_records for audit/reconciliation.
+
+
+-- Preserve prior external payout-batch evidence, but remove the retired processor
+-- method from live payout metadata and prevent it from being selected again.
+insert into public.legacy_payment_records(source_table, source_record_id, payload)
+select 'contractor_payout_batches', b.id::text, to_jsonb(b)
+from public.contractor_payout_batches b
+where b.payout_provider = 'square_payroll'
+on conflict (source_table, source_record_id) do nothing;
+
+insert into public.legacy_payment_records(source_table, source_record_id, payload)
+select 'contractor_earnings', e.id::text, to_jsonb(e)
+from public.contractor_earnings e
+where e.payout_provider = 'square_payroll'
+on conflict (source_table, source_record_id) do nothing;
+
+do $$
+declare
+  v_constraint record;
+begin
+  for v_constraint in
+    select conname
+    from pg_constraint
+    where conrelid in ('public.contractor_payout_batches'::regclass, 'public.contractor_earnings'::regclass)
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%payout_provider%'
+  loop
+    execute format('alter table %s drop constraint %I',
+      case
+        when exists (select 1 from pg_constraint c where c.conname = v_constraint.conname and c.conrelid = 'public.contractor_payout_batches'::regclass)
+          then 'public.contractor_payout_batches'::regclass
+        else 'public.contractor_earnings'::regclass
+      end,
+      v_constraint.conname);
+  end loop;
+end $$;
+
+update public.contractor_payout_batches
+set payout_provider = 'legacy'
+where payout_provider = 'square_payroll';
+
+update public.contractor_earnings
+set payout_provider = 'legacy'
+where payout_provider = 'square_payroll';
+
+alter table public.contractor_payout_batches
+  add constraint contractor_payout_batches_no_square_payroll_check
+  check (payout_provider is null or payout_provider <> 'square_payroll');
+
+alter table public.contractor_earnings
+  add constraint contractor_earnings_no_square_payroll_check
+  check (payout_provider is null or payout_provider <> 'square_payroll');
