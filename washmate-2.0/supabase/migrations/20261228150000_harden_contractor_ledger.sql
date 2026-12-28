@@ -115,7 +115,7 @@ begin
   if new.status is distinct from old.status and not (
     (old.status = 'draft' and new.status in ('approved','cancelled')) or
     (old.status = 'approved' and new.status in ('processing','cancelled')) or
-    (old.status = 'processing' and new.status in ('completed','partially_failed','failed'))
+    (old.status = 'processing' and new.status in ('completed','partially_failed','failed','cancelled'))
   ) then
     raise exception 'Invalid contractor payout batch transition: % to %', old.status, new.status;
   end if;
@@ -125,7 +125,7 @@ begin
       raise exception 'An administrator must approve a payout batch';
     end if;
     new.approved_at := coalesce(new.approved_at, now());
-  elsif new.status in ('completed','partially_failed','failed') then
+  elsif new.status in ('completed','partially_failed','failed','cancelled') then
     new.completed_at := coalesce(new.completed_at, now());
   end if;
 
