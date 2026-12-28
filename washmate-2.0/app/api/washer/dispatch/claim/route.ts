@@ -40,9 +40,10 @@ export async function POST(request: Request) {
   const checkoutToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-  await db.from("payment_checkout_sessions").update({ expires_at: new Date().toISOString() })
+  const { error: expireError } = await db.from("payment_checkout_sessions").update({ expires_at: new Date().toISOString() })
     .eq("order_id", orderId).is("used_at", null);
-  const { error: tokenError } = await db.from("square_checkout_sessions").upsert({
+  if (expireError) return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order. Checkout preparation needs administrator review." });
+  const { error: tokenError } = await db.from("payment_checkout_sessions").upsert({
     token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt, used_at: null,
   }, { onConflict: "order_id" });
   if (tokenError) {
