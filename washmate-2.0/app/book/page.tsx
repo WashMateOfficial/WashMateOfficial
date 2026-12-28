@@ -15,6 +15,22 @@ const serviceOptions = [
   { value: "special", label: "Special care / delicate items" },
 ];
 
+const US_STATES = [
+  ["AL", "Alabama"], ["AK", "Alaska"], ["AZ", "Arizona"], ["AR", "Arkansas"],
+  ["CA", "California"], ["CO", "Colorado"], ["CT", "Connecticut"], ["DE", "Delaware"],
+  ["DC", "District of Columbia"], ["FL", "Florida"], ["GA", "Georgia"], ["HI", "Hawaii"],
+  ["ID", "Idaho"], ["IL", "Illinois"], ["IN", "Indiana"], ["IA", "Iowa"],
+  ["KS", "Kansas"], ["KY", "Kentucky"], ["LA", "Louisiana"], ["ME", "Maine"],
+  ["MD", "Maryland"], ["MA", "Massachusetts"], ["MI", "Michigan"], ["MN", "Minnesota"],
+  ["MS", "Mississippi"], ["MO", "Missouri"], ["MT", "Montana"], ["NE", "Nebraska"],
+  ["NV", "Nevada"], ["NH", "New Hampshire"], ["NJ", "New Jersey"], ["NM", "New Mexico"],
+  ["NY", "New York"], ["NC", "North Carolina"], ["ND", "North Dakota"], ["OH", "Ohio"],
+  ["OK", "Oklahoma"], ["OR", "Oregon"], ["PA", "Pennsylvania"], ["RI", "Rhode Island"],
+  ["SC", "South Carolina"], ["SD", "South Dakota"], ["TN", "Tennessee"], ["TX", "Texas"],
+  ["UT", "Utah"], ["VT", "Vermont"], ["VA", "Virginia"], ["WA", "Washington"],
+  ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"],
+] as const;
+
 type SavedAddress = { id:string; label:string|null; recipient_name:string; phone:string|null; address_line1:string; address_line2:string|null; city:string; state:string; postal_code:string; is_default:boolean };
 
 const BAG_ESTIMATES = [
@@ -40,11 +56,11 @@ export default function BookingPage() {
   const [step, setStep] = useState(1);
   const [pickupDate, setPickupDate] = useState(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 86_400_000)));
   const [fulfillmentDelayAccepted, setFulfillmentDelayAccepted] = useState(false);
-  const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; available: boolean }[]>([]);
+  const [pickupWindows, setPickupWindows] = useState<{ start: string; end: string; remaining: number; eligible: boolean; available: boolean }[]>([]);
+  const [pickupZip, setPickupZip] = useState("");
   const [selectedPickupWindowStart, setSelectedPickupWindowStart] = useState("");
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [windowsError, setWindowsError] = useState("");
-  const [zipPrefill, setZipPrefill] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const restoringDraft = useRef(false);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
@@ -77,6 +93,7 @@ export default function BookingPage() {
   function applySavedAddress(address: SavedAddress) {
     const form = formRef.current;
     if (!form) return;
+    setPickupZip(address.postal_code ?? "");
     const values: Record<string,string> = {
       address: address.address_line1 ?? "", unit: address.address_line2 ?? "",
       city: address.city ?? "", state: address.state ?? "", zip: address.postal_code ?? "",
@@ -102,6 +119,7 @@ export default function BookingPage() {
         setService(saved.service ?? "wash-fold"); setBagCount(saved.bagCount ?? "1"); setBagFill(saved.bagFill ?? "typical");
         setPickupDate((current) => saved.pickupDate ?? current);
         setFulfillmentDelayAccepted(saved.fulfillmentDelayAccepted === true); setIncludesBedding(saved.includesBedding === true); setIncludesComforter(saved.includesComforter === true);
+        setPickupZip(String(saved.fields?.zip ?? ""));
         setTimeout(() => { const form = formRef.current; if (form && saved.fields) for (const [name,value] of Object.entries(saved.fields)) { const field=form.elements.namedItem(name) as HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|null; if(field) field.value=String(value??""); } }, 0);
       } catch { /* Ignore an invalid temporary booking draft. */ }
       sessionStorage.removeItem("washmate_booking_draft");
@@ -110,21 +128,39 @@ export default function BookingPage() {
     const requested = params.get("service");
     if (requested && ["wash-fold", "bedding", "bulky", "mixed", "special"].includes(requested)) setService(requested);
     const zip = params.get("zip");
-    if (zip) setZipPrefill(zip);
+    if (zip) setPickupZip(zip);
   }, []);
 
 
   useEffect(() => {
     let active = true;
+    setWindowsLoading(false);
+    setPickupWindows([]);
+    setSelectedPickupWindowStart("");
+    if (!/^\\d{5}$/.test(pickupZip)) {
+      setWindowsError("Enter a five-digit pickup ZIP code to check washer availability.");
+      return () => { active = false; };
+    }
+    if (service !== "wash-fold" && service !== "mixed") {
+      setWindowsError("This laundry service requires a custom quote before availability can be confirmed.");
+      return () => { active = false; };
+    }
+
     setWindowsLoading(true);
     setWindowsError("");
-    fetch(`/api/pickup-windows?date=${encodeURIComponent(pickupDate)}`, { cache: "no-store" })
+    const params = new URLSearchParams({
+      date: pickupDate,
+      zip: pickupZip,
+      serviceType: service,
+    });
+    fetch(`/api/pickup-windows?${params.toString()}`, { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Pickup availability is unavailable.");
         if (active) {
           const nextWindows = data.windows ?? [];
           setPickupWindows(nextWindows);
+          setWindowsError(data.message ?? "");
           setSelectedPickupWindowStart((current) => nextWindows.some((slot: { start: string; available: boolean }) => slot.start === current && slot.available) ? current : "");
         }
       })
@@ -136,7 +172,7 @@ export default function BookingPage() {
       })
       .finally(() => { if (active) setWindowsLoading(false); });
     return () => { active = false; };
-  }, [pickupDate]);
+  }, [pickupDate, pickupZip, service]);
 
   const selectedService = useMemo(() => serviceOptions.find((item) => item.value === service)?.label ?? "Everyday wash & fold", [service]);
 
@@ -288,7 +324,7 @@ export default function BookingPage() {
         return;
       }
       if (!response.ok || !result.orderId) throw new Error(result.error || "Your order request could not be submitted.");
-      trackAnalyticsEvent("order_request_submitted", { service_type: service, order_number: result.orderNumber, fulfillment: "admin_assignment_first" });
+      trackAnalyticsEvent("order_request_submitted", { service_type: service, order_number: result.orderNumber, fulfillment: "payment_first_washer_claim" });
       const contactName = [data.get("firstName"), data.get("lastName")].map(value=>String(value??"").trim()).filter(Boolean).join(" ");
       fetch("/api/customer/profile", { method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({full_name:contactName,phone:data.get("phone")}) }).catch(()=>undefined);
       const duplicateAddress = savedAddresses.some((address:SavedAddress) => String(address.address_line1).toLowerCase()===String(data.get("address")).trim().toLowerCase() && String(address.postal_code)===String(data.get("zip")).trim());
@@ -335,8 +371,8 @@ export default function BookingPage() {
             <div className="form-grid">
               <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Street number and street name" maxLength={180} required /></label>
               <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" maxLength={100} required /></label>
-              <label className="form-field"><span>STATE *</span><select name="state" autoComplete="address-level1" defaultValue="" required><option value="" disabled>Select state</option><option value="MO">Missouri</option><option value="KS">Kansas</option></select></label>
-              <label className="form-field"><span>ZIP CODE *</span><input name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} defaultValue={zipPrefill} placeholder="5-digit ZIP" required /></label>
+              <label className="form-field"><span>STATE *</span><select name="state" autoComplete="address-level1" defaultValue="" required><option value="" disabled>Select state</option>{US_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
+              <label className="form-field"><span>ZIP CODE *</span><input name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} value={pickupZip} onChange={(event) => setPickupZip(event.target.value.replace(/\\D/g, "").slice(0, 5))} placeholder="5-digit ZIP" required /></label>
               <label className="form-field"><span>APARTMENT / UNIT</span><input name="unit" autoComplete="address-line2" placeholder="Apt, suite, unit (optional)" /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
@@ -361,7 +397,7 @@ export default function BookingPage() {
                     const selected = selectedPickupWindowStart === slot.start;
                     return <label key={slot.start} style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: 13, border: selected ? "2px solid #39765b" : "1px solid #dce5dc", borderRadius: 12, background: selected ? "#f0f7f0" : slot.available ? "#fff" : "#f3f4f2", opacity: slot.available ? 1 : 0.58, cursor: slot.available ? "pointer" : "not-allowed" }}>
                       <input type="radio" name="pickupWindow" value={slot.start} checked={selected} disabled={!slot.available} onChange={() => setSelectedPickupWindowStart(slot.start)} style={{ marginTop: 3 }} />
-                      <span><strong style={{ display: "block", color: "#243b30", fontSize: 14 }}>{startLabel}–{endLabel}</strong><small style={{ display: "block", marginTop: 5, color: slot.available ? "#39765b" : "#8b554e" }}>{slot.available ? `${slot.remaining} spot${slot.remaining === 1 ? "" : "s"} available` : "Fully booked"}</small></span>
+                      <span><strong style={{ display: "block", color: "#243b30", fontSize: 14 }}>{startLabel}–{endLabel}</strong><small style={{ display: "block", marginTop: 5, color: slot.available ? "#39765b" : "#8b554e" }}>{slot.available ? `${slot.remaining} spot${slot.remaining === 1 ? "" : "s"} available` : slot.eligible ? "Fully booked" : "No washer available"}</small></span>
                     </label>;
                   })}
                 </div>
@@ -423,7 +459,7 @@ export default function BookingPage() {
           </section>}
 
           {step === 2 && <PolicyConsentSection enabled={policyConsent.enabled} ready={policyConsent.ready} accepted={policyConsent.accepted} alreadyAccepted={policyConsent.alreadyAccepted} onChange={policyConsent.setChecked} />}
-          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "Your selected pickup window is reserved for 30 minutes while you complete secure Stripe sandbox checkout. An order is not offered to washers until payment is verified."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading || (step === 2 && (!policyConsent.ready || (policyConsent.enabled && !policyConsent.accepted)))}>{checkoutLoading ? "Submitting request…" : step === 1 ? "Continue to price estimate" : "Submit order request"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Your order request wasn’t submitted.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try submitting your order request again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. No payment is collected at this stage. A secure Stripe link is provided only after a washer is assigned.</p></div>}
+          <div className="form-submit-row"><p><span>🔒</span> {step === 1 ? "Your details are used to prepare your estimate. No order or payment is created." : "Your selected pickup window is reserved for 30 minutes while you complete secure Stripe sandbox checkout. An order is not offered to washers until payment is verified."}</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>{step === 2 && <button className="button button-light" type="button" onClick={() => setStep(1)}>← Back</button>}<button className="button button-dark form-submit" type="submit" disabled={checkoutLoading || (step === 2 && (!policyConsent.ready || (policyConsent.enabled && !policyConsent.accepted)))}>{checkoutLoading ? "Submitting request…" : step === 1 ? "Continue to price estimate" : "Submit order request"} <span>→</span></button></div></div>{checkoutError && <div role="alert" style={{ color: "#8f3028", fontSize: 13, margin: "10px 0", padding: 14, border: "1px solid #e8c7c2", borderRadius: 10, background: "#fff8f6" }}><strong>Your order request wasn’t submitted.</strong><p style={{ margin: "6px 0" }}>{checkoutError}</p><p style={{ margin: "6px 0" }}>Your booking details are still on this page. You can correct the issue and try submitting your order request again. If it keeps happening, <Link href="/help" style={{ textDecoration: "underline", fontWeight: 700 }}>contact WashMate support</Link> and include the approximate time of your attempt. No payment is collected at this stage. A secure Stripe checkout link is provided after your pickup reservation. Your order is offered to eligible washers only after Stripe confirms payment.</p></div>}
             {needsSignIn && <Link href="/auth?mode=signin&next=%2Fbook" target="_blank" rel="noreferrer" style={{ display: "inline-block", margin: "0 0 12px", color: "#2878C8", fontWeight: 700 }}>Open sign-in in a new tab</Link>}
         </form>
 
