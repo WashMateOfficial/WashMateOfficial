@@ -32,7 +32,7 @@ function verifySignature(rawBody: string, signature: string, secret: string) {
 
 async function getPaymentForCharge(db: ReturnType<typeof createAdminClient>, chargeId: string, paymentIntentId?: string) {
   const { data, error } = await db.from("payments")
-    .select("id,order_id,customer_id,provider_id,amount_cents,status,stripe_transfer_group")
+    .select("id,order_id,customer_id,provider_id,amount_cents,status,stripe_transfer_group,is_test")
     .eq("stripe_charge_id", chargeId).eq("payment_provider", "stripe").maybeSingle();
   if (error) throw error;
   if (data) return data;
@@ -116,7 +116,10 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   if (paymentError) throw paymentError;
   if (!payment || payment.order_id !== orderId || payment.payment_provider !== "stripe") throw new Error("Stripe Checkout Session does not match a WashMate payment record.");
   if (payment.status === "refunded" || payment.status === "partially_refunded") return;
-  const { data: order, error: orderError } = await db.from("orders").select("id,order_number,booking_details,customer_id,status")
+  if (Boolean(payment.is_test) !== Boolean(order?.is_test)) {
+    throw new Error("WashMate test-data classification mismatch; payment fulfillment is blocked.");
+  }
+  const { data: order, error: orderError } = await db.from("orders").select("id,order_number,booking_details,customer_id,status,is_test")
     .eq("id", orderId).maybeSingle();
   if (orderError || !order) throw orderError ?? new Error("WashMate order was not found.");
 
@@ -177,8 +180,10 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
     status: "confirmed", confirmed_at: now, updated_at: now,
   }).eq("order_id", orderId).eq("status", "held");
   if (holdError) throw holdError;
-  const { error: earningError } = await db.rpc("wm_create_contractor_earning_for_paid_order", { p_order_id: orderId });
-  if (earningError) throw earningError;
+  if (!payment.is_test && !order.is_test) {
+    const { error: earningError } = await db.rpc("wm_create_contractor_earning_for_paid_order", { p_order_id: orderId });
+    if (earningError) throw earningError;
+  }
   const { error: tokenUseError } = await db.from("payment_checkout_sessions")
     .update({ used_at: now }).eq("order_id", orderId).is("used_at", null);
   if (tokenUseError) throw tokenUseError;
@@ -186,7 +191,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   const booking = (order.booking_details ?? {}) as Record<string, unknown>;
   const contact = (booking.contact ?? {}) as Record<string, unknown>;
   const email = typeof contact.email === "string" ? contact.email : "";
-  if (email) {
+  if (email && !payment.is_test && !order.is_test) {
     const receipt = await sendWashMateEmail({
       to: email,
       subject: `WashMate payment received — order #${order.order_number}`,
@@ -199,7 +204,9 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   const { error: confirmedEventError } = await db.from("order_events").insert({
     order_id: orderId,
     event_type: "stripe_payment_confirmed",
-    message: "Stripe confirmed customer payment; washer fulfillment is unlocked.",
+    message: payment.is_test || order.is_test
+      ? "Stripe sandbox payment was confirmed for a test order; no revenue, washer earning, or payout was created."
+      : "Stripe confirmed customer payment; washer fulfillment is unlocked.",
     metadata: { stripe_event_id: eventId, stripe_checkout_session_id: sessionId, stripe_payment_intent_id: paymentIntentId },
   });
   if (confirmedEventError) throw confirmedEventError;
