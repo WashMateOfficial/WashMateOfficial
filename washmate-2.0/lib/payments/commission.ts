@@ -15,7 +15,7 @@ export type CommissionSplit = {
   washerShareCents: number;
 };
 
-export const DEFAULT_COMMISSION_RATE_BPS = 3_500; // 35% WashMate gross share of laundry subtotal
+export const DEFAULT_COMMISSION_RATE_BPS = 2_000; // 20% WashMate gross share; washer receives 80%
 
 /**
  * Calculates the service-subtotal split using basis points (100 bps = 1%).
