@@ -45,6 +45,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The secure Stripe payment reservation is not ready. Please contact WashMate support." }, { status: 409 });
   }
 
+  const holdNow = new Date().toISOString();
+  const holdExpiry = new Date(Date.now() + 40 * 60 * 1000).toISOString();
+  const { data: activeHold, error: holdError } = await admin.from("pickup_window_holds")
+    .update({ expires_at: holdExpiry, updated_at: holdNow })
+    .eq("order_id", orderId).eq("customer_id", user.id).eq("status", "held")
+    .gt("expires_at", holdNow).select("order_id").maybeSingle();
+  if (holdError || !activeHold) {
+    return NextResponse.json({ error: "This pickup reservation has expired. Contact WashMate support before attempting payment." }, { status: 409 });
+  }
+
   const checkoutToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
