@@ -1,5 +1,5 @@
 /**
- * WashMate's configurable platform commission calculation.
+ * WashMate's legacy laundry-subtotal revenue split calculation.
  *
  * The commission applies only to the laundry-service subtotal. Distance fees,
  * taxes, and tips are intentionally outside this calculation.
@@ -15,7 +15,7 @@ export type CommissionSplit = {
   washerShareCents: number;
 };
 
-export const DEFAULT_COMMISSION_RATE_BPS = 2_000; // 20%
+export const DEFAULT_COMMISSION_RATE_BPS = 3_500; // 35% WashMate gross share of laundry subtotal
 
 /**
  * Calculates the service-subtotal split using basis points (100 bps = 1%).
