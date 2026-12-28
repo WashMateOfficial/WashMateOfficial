@@ -181,6 +181,7 @@ PR #72 merged the merchant-checkout and contractor-ledger implementation into `w
 - Corrected the Render ESLint failures by escaping apostrophes in the dispatch and company Square pages.
 - Added gross-revenue accounting so the order records WashMate's 35% gross share separately from actual/estimated Square processing costs; Square application fees remain zero.
 - Added a database trigger that places unpaid contractor earnings on hold when an order is cancelled or refunded.
+- Corrected payout-batch retry eligibility so earnings from a cancelled batch can be placed into a new batch after review.
 
 ### Still required before follow-up merge
 
@@ -189,5 +190,5 @@ PR #72 merged the merchant-checkout and contractor-ledger implementation into `w
 3. Complete a separately reviewed adjustment workflow for completed refunds after contractor earnings have already been paid. The current implementation deliberately holds unpaid earnings and does not silently rewrite paid rows.
 4. Review remaining legacy seller-connected tables, routes, and helper references. Historical records must be retained; only washer-facing connection requirements should be retired.
 5. After administrator OAuth is connected in preview, set `SQUARE_PLATFORM_MERCHANT_ID` and `SQUARE_PLATFORM_LOCATION_ID` to the exact merchant/location values shown on `/admin/square`. Do not copy access tokens into environment variables or browser code.
-6. Apply migrations to preview/staging only after SQL review and explicit approval, then run end-to-end Sandbox tests. Production remains disabled.
+6. The connected preview database currently stops at migration `20261227234414`; all 12 migrations dated `20261228` remain unapplied. Review and apply them to preview only after explicit approval, then run end-to-end Sandbox tests. Production remains untouched.
 
