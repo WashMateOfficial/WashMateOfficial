@@ -4,6 +4,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 
+type JoinedOrder = { order_number: number; status: string; customer_id: string };
+
+function getJoinedOrder(value: unknown): JoinedOrder | null {
+  const order = Array.isArray(value) ? value[0] : value;
+  if (!order || typeof order !== "object") return null;
+  return order as JoinedOrder;
+}
+
 export async function GET(request: Request) {
   const { supabase, user } = await createRequestClient(request);
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
@@ -18,10 +26,9 @@ export async function GET(request: Request) {
     .limit(100);
   if (error) return NextResponse.json({ error: "Contractor earnings could not be loaded." }, { status: 500 });
 
-  const customerIds = [...new Set((earnings ?? []).map((earning) => {
-    const order = earning.orders as { customer_id?: string } | null;
-    return order?.customer_id;
-  }).filter((id): id is string => Boolean(id)))];
+  const customerIds = [...new Set((earnings ?? [])
+    .map((earning) => getJoinedOrder(earning.orders)?.customer_id)
+    .filter((id): id is string => Boolean(id)))];
 
   const { data: customers, error: customerError } = customerIds.length
     ? await admin.from("profiles").select("id,full_name").in("id", customerIds)
@@ -30,7 +37,7 @@ export async function GET(request: Request) {
 
   const customerById = new Map((customers ?? []).map((customer) => [customer.id, customer.full_name]));
   const rows = (earnings ?? []).map((earning) => {
-    const order = earning.orders as { order_number: number; status: string; customer_id: string } | null;
+    const order = getJoinedOrder(earning.orders);
     const name = String(customerById.get(order?.customer_id ?? "") ?? "").trim().split(/\s+/).filter(Boolean);
     const customerLabel = !name.length ? "Customer" : name.length > 1 ? `${name[0]} ${name[name.length - 1][0].toUpperCase()}.` : name[0];
     return {
