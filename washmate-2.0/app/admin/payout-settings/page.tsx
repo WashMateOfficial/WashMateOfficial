@@ -200,7 +200,7 @@ export default function PayoutSettingsPage() {
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     {batch.status === "draft" ? <button className="button button-dark" type="button" disabled={!!working} onClick={() => void act(batch.id, "approve_batch", { batchId: batch.id })}>{working === batch.id ? "Approving…" : "Approve payout batch"}</button> : null}
-                    {(batch.status === "draft" || batch.status === "approved") ? <button className="button button-light" type="button" disabled={!!working} onClick={() => {
+                    {(["draft", "approved", "processing"].includes(batch.status)) ? <button className="button button-light" type="button" disabled={!!working} onClick={() => {
                       if (window.confirm("Cancel this batch? Confirm that no external contractor payments have been sent.")) {
                         void act(batch.id, "cancel_batch", { batchId: batch.id });
                       }
