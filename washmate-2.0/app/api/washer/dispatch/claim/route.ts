@@ -78,9 +78,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order. WashMate support must prepare customer checkout before work begins." });
   }
 
+  // Keep the pickup reservation alive long enough for the customer to open
+  // the email link and finish Stripe's 35-minute hosted Checkout session.
+  const claimNow = new Date().toISOString();
+  const claimHoldExpiry = new Date(Date.now() + 40 * 60 * 1000).toISOString();
+  const { data: renewedHold, error: renewHoldError } = await db.from("pickup_window_holds")
+    .update({ expires_at: claimHoldExpiry, updated_at: claimNow })
+    .eq("order_id", orderId).eq("status", "held").gt("expires_at", claimNow)
+    .select("order_id").maybeSingle();
+  if (renewHoldError || !renewedHold) {
+    return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order, but the pickup reservation needs administrator review before customer checkout." });
+  }
+
   const checkoutToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
-  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + 35 * 60 * 1000).toISOString();
   const { error: expireError } = await db.from("payment_checkout_sessions").update({ expires_at: new Date().toISOString() })
     .eq("order_id", orderId).is("used_at", null);
   if (expireError) return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order. Checkout preparation needs administrator review." });
