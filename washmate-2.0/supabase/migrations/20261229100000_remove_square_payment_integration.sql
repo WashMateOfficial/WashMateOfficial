@@ -49,49 +49,79 @@ where coalesce(to_jsonb(e)->>'provider','') = 'square'
    or coalesce(to_jsonb(e)->>'square_event_id','') <> ''
 on conflict (source_table, source_record_id) do nothing;
 
--- Archive Square-only operational tables. Encrypted OAuth credentials are deliberately
--- excluded from the archive and are destroyed with the retired connection table.
-insert into public.legacy_payment_records(source_table, source_record_id, payload)
-select 'square_seller_connections',
-       coalesce(to_jsonb(s)->>'provider_id', md5(to_jsonb(s)::text)),
-       to_jsonb(s) - 'access_token_ciphertext' - 'refresh_token_ciphertext'
-from public.square_seller_connections s
-on conflict (source_table, source_record_id) do nothing;
-
-insert into public.legacy_payment_records(source_table, source_record_id, payload)
-select 'square_oauth_states', coalesce(to_jsonb(s)->>'state_hash', md5(to_jsonb(s)::text)), to_jsonb(s)
-from public.square_oauth_states s
-on conflict (source_table, source_record_id) do nothing;
-
-insert into public.legacy_payment_records(source_table, source_record_id, payload)
-select 'square_commission_settings', coalesce(to_jsonb(s)->>'singleton', md5(to_jsonb(s)::text)), to_jsonb(s)
-from public.square_commission_settings s
-on conflict (source_table, source_record_id) do nothing;
-
-insert into public.legacy_payment_records(source_table, source_record_id, payload)
-select 'square_commission_audit', coalesce(to_jsonb(s)->>'id', md5(to_jsonb(s)::text)), to_jsonb(s)
-from public.square_commission_audit s
-on conflict (source_table, source_record_id) do nothing;
-
-insert into public.legacy_payment_records(source_table, source_record_id, payload)
-select 'square_payment_events', coalesce(to_jsonb(s)->>'event_id', md5(to_jsonb(s)::text)), to_jsonb(s)
-from public.square_payment_events s
-on conflict (source_table, source_record_id) do nothing;
-
-insert into public.legacy_payment_records(source_table, source_record_id, payload)
-select 'square_refunds', coalesce(to_jsonb(s)->>'square_refund_id', md5(to_jsonb(s)::text)), to_jsonb(s)
-from public.square_refunds s
-on conflict (source_table, source_record_id) do nothing;
-
-insert into public.legacy_payment_records(source_table, source_record_id, payload)
-select 'square_disputes', coalesce(to_jsonb(s)->>'dispute_id', md5(to_jsonb(s)::text)), to_jsonb(s)
-from public.square_disputes s
-on conflict (source_table, source_record_id) do nothing;
-
-insert into public.legacy_payment_records(source_table, source_record_id, payload)
-select 'square_checkout_sessions', coalesce(to_jsonb(s)->>'token_hash', md5(to_jsonb(s)::text)), to_jsonb(s)
-from public.square_checkout_sessions s
-on conflict (source_table, source_record_id) do nothing;
+-- Archive Square-only operational tables when they still exist. Some staging databases
+-- already ran an earlier retirement migration, so these tables may be absent.
+-- Encrypted OAuth credentials are deliberately excluded from the archive.
+do $archive_square$
+begin
+  if to_regclass('public.square_seller_connections') is not null then
+    execute $q$
+      insert into public.legacy_payment_records(source_table, source_record_id, payload)
+      select 'square_seller_connections',
+             coalesce(to_jsonb(s)->>'provider_id', md5(to_jsonb(s)::text)),
+             to_jsonb(s) - 'access_token_ciphertext' - 'refresh_token_ciphertext'
+      from public.square_seller_connections s
+      on conflict (source_table, source_record_id) do nothing
+    $q$;
+  end if;
+  if to_regclass('public.square_oauth_states') is not null then
+    execute $q$
+      insert into public.legacy_payment_records(source_table, source_record_id, payload)
+      select 'square_oauth_states', coalesce(to_jsonb(s)->>'state_hash', md5(to_jsonb(s)::text)), to_jsonb(s)
+      from public.square_oauth_states s
+      on conflict (source_table, source_record_id) do nothing
+    $q$;
+  end if;
+  if to_regclass('public.square_commission_settings') is not null then
+    execute $q$
+      insert into public.legacy_payment_records(source_table, source_record_id, payload)
+      select 'square_commission_settings', coalesce(to_jsonb(s)->>'singleton', md5(to_jsonb(s)::text)), to_jsonb(s)
+      from public.square_commission_settings s
+      on conflict (source_table, source_record_id) do nothing
+    $q$;
+  end if;
+  if to_regclass('public.square_commission_audit') is not null then
+    execute $q$
+      insert into public.legacy_payment_records(source_table, source_record_id, payload)
+      select 'square_commission_audit', coalesce(to_jsonb(s)->>'id', md5(to_jsonb(s)::text)), to_jsonb(s)
+      from public.square_commission_audit s
+      on conflict (source_table, source_record_id) do nothing
+    $q$;
+  end if;
+  if to_regclass('public.square_payment_events') is not null then
+    execute $q$
+      insert into public.legacy_payment_records(source_table, source_record_id, payload)
+      select 'square_payment_events', coalesce(to_jsonb(s)->>'event_id', md5(to_jsonb(s)::text)), to_jsonb(s)
+      from public.square_payment_events s
+      on conflict (source_table, source_record_id) do nothing
+    $q$;
+  end if;
+  if to_regclass('public.square_refunds') is not null then
+    execute $q$
+      insert into public.legacy_payment_records(source_table, source_record_id, payload)
+      select 'square_refunds', coalesce(to_jsonb(s)->>'square_refund_id', md5(to_jsonb(s)::text)), to_jsonb(s)
+      from public.square_refunds s
+      on conflict (source_table, source_record_id) do nothing
+    $q$;
+  end if;
+  if to_regclass('public.square_disputes') is not null then
+    execute $q$
+      insert into public.legacy_payment_records(source_table, source_record_id, payload)
+      select 'square_disputes', coalesce(to_jsonb(s)->>'dispute_id', md5(to_jsonb(s)::text)), to_jsonb(s)
+      from public.square_disputes s
+      on conflict (source_table, source_record_id) do nothing
+    $q$;
+  end if;
+  if to_regclass('public.square_checkout_sessions') is not null then
+    execute $q$
+      insert into public.legacy_payment_records(source_table, source_record_id, payload)
+      select 'square_checkout_sessions', coalesce(to_jsonb(s)->>'token_hash', md5(to_jsonb(s)::text)), to_jsonb(s)
+      from public.square_checkout_sessions s
+      on conflict (source_table, source_record_id) do nothing
+    $q$;
+  end if;
+end;
+$archive_square$;
 
 insert into public.legacy_payment_records(source_table, source_record_id, payload)
 select 'contractor_earning_events', e.id::text, to_jsonb(e)
@@ -112,9 +142,9 @@ where p.order_id = o.id
   and p.payment_provider = 'square'
   and p.status = 'pending'
   and o.status = 'pending_payment'
-  and p.square_payment_id is null
-  and p.square_order_id is null
-  and p.square_payment_link_id is null
+  and to_jsonb(p)->>'square_payment_id' is null
+  and to_jsonb(p)->>'square_order_id' is null
+  and to_jsonb(p)->>'square_payment_link_id' is null
   and p.stripe_payment_intent_id is null
   and p.stripe_checkout_session_id is null
   and p.amount_cents = o.total_cents + greatest(coalesce(p.tip_cents, 0), 0);
@@ -127,8 +157,9 @@ alter table public.payments
   add constraint payments_payment_provider_check check (payment_provider in ('stripe','legacy'));
 
 alter table public.payment_webhook_events drop constraint if exists payment_webhook_events_provider_check;
-delete from public.payment_webhook_events
-where provider = 'square' or square_event_id is not null;
+delete from public.payment_webhook_events e
+where e.provider = 'square'
+   or nullif(to_jsonb(e)->>'square_event_id', '') is not null;
 alter table public.payment_webhook_events
   add constraint payment_webhook_events_provider_check check (provider in ('stripe','legacy'));
 
