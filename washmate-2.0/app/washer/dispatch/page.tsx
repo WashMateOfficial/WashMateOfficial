@@ -145,7 +145,7 @@ export default function WasherDispatchPage() {
     if (!userId) return;
     const rpcByStatus: Record<string, string> = {
       pickup_scheduled: "wm_mark_order_en_route_to_pickup",
-      en_route_to_pickup: "wm_mark_order_arrived_at_pickup",
+      en_route_to_pickup: "wm_mark_order_pickup_completed",
       arrived_at_pickup: "wm_mark_order_pickup_completed",
       picked_up: "wm_mark_order_processing",
       processing: "wm_mark_order_ready",
@@ -235,7 +235,7 @@ export default function WasherDispatchPage() {
                   ) : (
                     <button className="button button-light" type="button" disabled={busy} onClick={() => void advanceOrder(order.id, order.status)}>
                       {order.status === "pickup_scheduled" ? "In route" :
-                        order.status === "en_route_to_pickup" ? "I’ve arrived" :
+                        order.status === "en_route_to_pickup" ? "Pickup completed" :
                         order.status === "arrived_at_pickup" ? "Pickup completed" :
                         order.status === "picked_up" ? "Washing" :
                         order.status === "processing" ? "Mark ready" :
