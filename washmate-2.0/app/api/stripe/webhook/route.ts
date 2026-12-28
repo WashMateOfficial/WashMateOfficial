@@ -65,7 +65,7 @@ async function reverseEarningTransfer(db: ReturnType<typeof createAdminClient>, 
     updated_at: new Date().toISOString(),
   }).eq("id", earning.id);
   if (error) throw error;
-  await db.from("contractor_earning_events").insert({
+  const { error: eventError } = await db.from("contractor_earning_events").insert({
     earning_id: earning.id,
     event_type: "stripe_transfer_reversed",
     from_status: String(earning.status ?? ""),
@@ -76,6 +76,7 @@ async function reverseEarningTransfer(db: ReturnType<typeof createAdminClient>, 
     idempotency_key: `stripe-reversal-event:${idempotencyKey}`,
     metadata: { transfer_id: transferId },
   });
+  if (eventError && eventError.code !== "23505") throw eventError;
   return { reversed: amount, transferReversalId: reversal.id };
 }
 
@@ -141,12 +142,13 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
 
   const taxCents = Number((session.total_details as Record<string, unknown> | undefined)?.amount_tax ?? 0);
   if (["cancelled", "refunded"].includes(String(order.status))) {
-    await db.from("order_events").insert({
+    const { error: latePaymentEventError } = await db.from("order_events").insert({
       order_id: orderId,
       event_type: "stripe_payment_after_cancel",
       message: "Stripe confirmed payment after the WashMate order was cancelled or refunded; staff review is required.",
       metadata: { stripe_event_id: eventId, stripe_checkout_session_id: sessionId },
     });
+    if (latePaymentEventError) throw latePaymentEventError;
     return;
   }
   const { error: orderUpdateError } = await db.from("orders").update({
@@ -163,7 +165,9 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   if (holdError) throw holdError;
   const { error: earningError } = await db.rpc("wm_create_contractor_earning_for_paid_order", { p_order_id: orderId });
   if (earningError) throw earningError;
-  await db.from("payment_checkout_sessions").update({ used_at: now }).eq("order_id", orderId).is("used_at", null);
+  const { error: tokenUseError } = await db.from("payment_checkout_sessions")
+    .update({ used_at: now }).eq("order_id", orderId).is("used_at", null);
+  if (tokenUseError) throw tokenUseError;
 
   const booking = (order.booking_details ?? {}) as Record<string, unknown>;
   const contact = (booking.contact ?? {}) as Record<string, unknown>;
@@ -178,12 +182,13 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
     });
     if (!receipt.ok) console.error("WashMate Stripe receipt email failed:", receipt.error);
   }
-  await db.from("order_events").insert({
+  const { error: confirmedEventError } = await db.from("order_events").insert({
     order_id: orderId,
     event_type: "stripe_payment_confirmed",
     message: "Stripe confirmed customer payment; washer fulfillment is unlocked.",
     metadata: { stripe_event_id: eventId, stripe_checkout_session_id: sessionId, stripe_payment_intent_id: paymentIntentId },
   });
+  if (confirmedEventError) throw confirmedEventError;
 }
 
 async function processChargeRefund(db: ReturnType<typeof createAdminClient>, charge: StripeCharge, eventId: string) {
@@ -330,18 +335,20 @@ export async function POST(request: Request) {
   });
   if (insertError) {
     if (insertError.code !== "23505") return NextResponse.json({ error: "Webhook event could not be recorded." }, { status: 500 });
-    const { data: existing } = await db.from("payment_webhook_events")
+    const { data: existing, error: existingError } = await db.from("payment_webhook_events")
       .select("processing_status,processing_started_at,attempts").eq("stripe_event_id", event.id).maybeSingle();
+    if (existingError) return NextResponse.json({ error: "Webhook retry state could not be loaded." }, { status: 500 });
     if (existing?.processing_status === "processed") return NextResponse.json({ received: true, duplicate: true });
     const startedAt = existing?.processing_started_at ? new Date(existing.processing_started_at).getTime() : 0;
     const processingIsRecent = existing?.processing_status === "processing" && Date.now() - startedAt < 5 * 60 * 1000;
     if (processingIsRecent) return NextResponse.json({ received: true, duplicate: true });
-    await db.from("payment_webhook_events").update({
+    const { error: retryLeaseError } = await db.from("payment_webhook_events").update({
       processing_status: "processing",
       processing_started_at: new Date().toISOString(),
       attempts: Number(existing?.attempts ?? 0) + 1,
       error_message: null,
     }).eq("stripe_event_id", event.id);
+    if (retryLeaseError) return NextResponse.json({ error: "Webhook retry lease could not be acquired." }, { status: 500 });
   }
 
   try {
