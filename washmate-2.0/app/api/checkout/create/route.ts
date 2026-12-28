@@ -170,7 +170,15 @@ export async function POST(request: Request) {
     const dispatchWorkerSecret = process.env.DISPATCH_WORKER_SECRET;
     if (dispatchWorkerSecret) {
       try {
-        const fanoutResponse = await fetch(new URL("/api/internal/dispatch/fanout", request.url), {
+        // Call the same Render instance over its local HTTP listener. Calling
+        // request.url here sends a server-to-server request through Render's
+        // public TLS proxy and can fail with TLS "wrong version number".
+        const port = Number(process.env.PORT || 3000);
+        if (!Number.isInteger(port) || port < 1 || port > 65535) {
+          throw new Error("The application listener port is invalid.");
+        }
+        const fanoutUrl = new URL("/api/internal/dispatch/fanout", `http://127.0.0.1:${port}`);
+        const fanoutResponse = await fetch(fanoutUrl, {
           method: "POST",
           headers: { Authorization: `Bearer ${dispatchWorkerSecret}` },
           cache: "no-store",
