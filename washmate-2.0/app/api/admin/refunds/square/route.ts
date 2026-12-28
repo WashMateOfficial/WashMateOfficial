@@ -188,10 +188,10 @@ export async function POST(request: Request) {
       }
 
       if (nextStatus === "succeeded") {
-        const { data: completedRefunds, error: completedError } = await admin.from("square_refunds")
-          .select("amount_cents").eq("payment_id", payment.id).eq("status", "COMPLETED");
+        const { data: completedRefunds, error: completedError } = await admin.from("refund_requests")
+          .select("requested_amount_cents").eq("payment_id", payment.id).eq("status", "succeeded");
         if (completedError) return NextResponse.json({ error: "The refund succeeded, but payment totals need staff reconciliation." }, { status: 500 });
-        const refunded = (completedRefunds ?? []).reduce((sum, item) => sum + Number(item.amount_cents), 0);
+        const refunded = (completedRefunds ?? []).reduce((sum, item) => sum + Number(item.requested_amount_cents), 0);
         const paymentStatus = refunded >= Number(payment.amount_cents) ? "refunded" : "partially_refunded";
         const { error: paymentUpdateError } = await admin.from("payments").update({
           status: paymentStatus, square_refund_id: refund.id, updated_at: new Date().toISOString(),
