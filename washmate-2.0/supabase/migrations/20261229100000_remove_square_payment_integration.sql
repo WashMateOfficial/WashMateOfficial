@@ -559,11 +559,3 @@ where payout_provider = 'square_payroll';
 update public.contractor_earnings
 set payout_provider = 'legacy'
 where payout_provider = 'square_payroll';
-
-alter table public.contractor_payout_batches
-  add constraint contractor_payout_batches_no_square_payroll_check
-  check (payout_provider is null or payout_provider <> 'square_payroll');
-
-alter table public.contractor_earnings
-  add constraint contractor_earnings_no_square_payroll_check
-  check (payout_provider is null or payout_provider <> 'square_payroll');
