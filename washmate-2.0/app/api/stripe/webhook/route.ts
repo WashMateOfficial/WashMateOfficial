@@ -217,6 +217,35 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
   }
 }
 
+async function processTransferReversed(db: ReturnType<typeof createAdminClient>, transfer: Record<string, unknown>, eventId: string) {
+  const transferId = String(transfer.id ?? "");
+  if (!transferId) return;
+  const { data: earning, error } = await db.from("contractor_earnings")
+    .select("id,amount_cents,status,stripe_reversed_cents")
+    .eq("stripe_transfer_id", transferId).maybeSingle();
+  if (error) throw error;
+  if (!earning) return;
+  const reversed = Math.max(Number(earning.stripe_reversed_cents ?? 0), Number(transfer.amount_reversed ?? 0));
+  const full = reversed >= Number(earning.amount_cents ?? 0);
+  await db.from("contractor_earnings").update({
+    stripe_reversed_cents: reversed,
+    status: full ? "reversed" : "held",
+    held_reason: full ? "Stripe reports the washer transfer has been fully reversed." : "Stripe reports a partial washer transfer reversal; reconciliation is required.",
+    updated_at: new Date().toISOString(),
+  }).eq("id", earning.id);
+  await db.from("contractor_earning_events").insert({
+    earning_id: earning.id,
+    event_type: "stripe_transfer_reversed",
+    from_status: earning.status,
+    to_status: full ? "reversed" : "held",
+    amount_cents: reversed,
+    reason: "Stripe transfer reversal webhook reconciliation.",
+    provider_reference: transferId,
+    idempotency_key: `stripe-transfer-reversed-event:${eventId}`,
+    metadata: { stripe_transfer_id: transferId, amount_reversed: reversed },
+  });
+}
+
 async function processDispute(db: ReturnType<typeof createAdminClient>, dispute: Record<string, unknown>, eventType: string, eventId: string) {
   const chargeId = typeof dispute.charge === "string" ? dispute.charge : String((dispute.charge as Record<string, unknown> | undefined)?.id ?? "");
   if (!chargeId) return;
@@ -304,6 +333,8 @@ export async function POST(request: Request) {
       }
     } else if (event.type === "charge.refunded") {
       await processChargeRefund(db, object as StripeCharge, event.id);
+    } else if (event.type === "transfer.reversed") {
+      await processTransferReversed(db, object, event.id);
     } else if (event.type === "charge.dispute.created" || event.type === "charge.dispute.closed") {
       await processDispute(db, object, event.type, event.id);
     }
