@@ -1,6 +1,6 @@
 # WashMate Stripe sandbox checkout
 
-This is the only supported online payment flow for the WashMate app. Square is retired.
+This is the only supported online payment flow for the WashMate app.
 
 ## Flow
 
@@ -61,8 +61,8 @@ The endpoint verifies the raw request body and Stripe signature, rejects live-mo
 - [ ] Refund/dispute webhooks hold or reverse earnings safely.
 - [ ] Washer earnings are not transferred until the order is delivered and an administrator releases them.
 - [ ] Releasing an earning creates one idempotent Stripe Connect transfer to the assigned Express account.
-- [ ] Historical Square payment evidence remains archived for audit; it is not eligible for new checkout or washer earnings.
+- [ ] Historical non-Stripe payment evidence remains archived for audit; it is not eligible for new checkout or washer earnings.
 
 ## Deployment guardrails
 
-Do not merge this migration or enable auto-deploy until the app build/typecheck and SQL migration have been validated against a disposable staging database. Do not add live Stripe credentials, switch the live webhook, disable old Square environment values in production, or run the migration against production until sandbox acceptance is complete. Existing Square migration files remain immutable migration history; the forward migration archives historical records and removes Square from active schema and runtime code.
+Do not merge this migration or enable auto-deploy until the app build/typecheck and SQL migration have been validated against a disposable staging database. Do not add live Stripe credentials, switch the live webhook, or run the migration against production until sandbox acceptance is complete. Previously applied provider migrations remain immutable history; the forward migration archives legacy records and removes the retired processor from the active schema and runtime code.
