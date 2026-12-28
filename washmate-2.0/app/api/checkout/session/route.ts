@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No payment reservation is attached to this order. Contact WashMate support before attempting payment." }, { status: 409 });
   }
   if (payment.payment_provider !== "stripe") {
-    return NextResponse.json({ error: "This older order uses the retired Square payment flow and cannot be charged through Stripe. Contact WashMate support to review it; do not submit another payment." }, { status: 409 });
+    return NextResponse.json({ error: "This historical payment is not eligible for a new checkout. Contact WashMate support before making another payment." }, { status: 409 });
   }
   if (payment.status !== "pending" || payment.provider_id !== order.provider_id
     || payment.amount_cents !== order.total_cents + Number(payment.tip_cents ?? 0)) {
