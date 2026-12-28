@@ -99,7 +99,7 @@ export default function PayoutSettingsPage() {
         <span className="mini-label">ADMIN · STRIPE CONNECT PAYOUTS</span>
         <h1 style={{ fontSize: "clamp(34px, 6vw, 52px)", margin: "12px 0" }}>Contractor earnings & payouts</h1>
         <p style={{ color: "#637168", lineHeight: 1.6, maxWidth: 760 }}>
-          Customers pay WashMate through Stripe. Review each completed order and approve the washer's earning.
+          Customers pay WashMate through Stripe. Review each completed order and approve the washer&apos;s earning.
           A separate admin action releases the approved amount to the washer's Stripe Connect account.
           WashMate keeps 20% of the laundry subtotal, passes distance compensation separately, and sends 100% of tips to the washer.
         </p>
