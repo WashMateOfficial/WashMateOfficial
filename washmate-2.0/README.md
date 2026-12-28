@@ -75,7 +75,7 @@ The customer booking API fails closed until all required Stripe staging configur
 
 Before creating washer connected accounts, switch the Stripe Dashboard to test mode, enable Radar for Platforms, and accept the platform loss-liability terms. WashMate's selected separate-charges-and-transfers configuration makes WashMate responsible for processor fees, refunds, disputes, and negative balances.
 
-The Stripe sandbox webhook endpoint is registered at /api/stripe/webhook. It verifies Stripe signatures and accepts only sandbox events. Subscribe to Checkout completion/expiration/async outcomes, payment_intent.succeeded, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.created, refund.updated, refund.failed, and transfer.reversed. The handler also supports transfer.reversal.failed if Stripe enables that event for the sandbox account; the sandbox account currently denies access to that event.
+The Stripe sandbox webhook endpoint is registered at /api/stripe/webhook. It verifies Stripe signatures and accepts only sandbox events. Subscribe to Checkout completion/expiration/async outcomes, payment_intent.succeeded, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.created, refund.updated, refund.failed, and transfer.reversed. The handler also supports transfer.reversal.failed if Stripe enables that event later. The sandbox account currently denies access, so the payout and webhook code keep affected washer earnings on hold when a reversal call fails.
 
 Legacy Square webhook verification remains only for historical reconciliation. New customer checkout, washer onboarding, and washer payouts no longer use Square. The old Square checkout page and new Square OAuth start flow are retired.
 
