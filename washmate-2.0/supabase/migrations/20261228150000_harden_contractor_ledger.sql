@@ -37,8 +37,11 @@ begin
 
   if new.status = 'approved' and new.approved_at is null then
     new.approved_at := now();
-  elsif new.status = 'scheduled' and new.scheduled_at is null then
-    new.scheduled_at := now();
+  elsif new.status = 'scheduled' then
+    if new.payout_batch_id is null or coalesce(trim(new.payout_provider), '') = '' then
+      raise exception 'A payout batch and provider are required before scheduling contractor earnings';
+    end if;
+    new.scheduled_at := coalesce(new.scheduled_at, now());
   elsif new.status = 'paid' then
     if coalesce(trim(new.payout_reference), '') = '' or coalesce(trim(new.payout_provider), '') = '' then
       raise exception 'A confirmed payout provider and reference are required before marking an earning paid';
@@ -48,6 +51,10 @@ begin
     new.failed_at := coalesce(new.failed_at, now());
   elsif new.status = 'held' and coalesce(trim(new.held_reason), '') = '' then
     raise exception 'A documented reason is required to hold contractor earnings';
+  end if;
+
+  if new.status in ('pending','approved','scheduled','paid','failed') then
+    new.held_reason := null;
   end if;
 
   new.updated_at := now();
@@ -101,7 +108,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if old.status in ('completed','cancelled') then
+  if old.status in ('completed','partially_failed','failed','cancelled') then
     raise exception 'Completed or cancelled payout batches are immutable';
   end if;
 
