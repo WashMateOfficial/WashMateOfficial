@@ -101,8 +101,10 @@ export default function StripeCheckout({ token }: { token: string }) {
           return;
         }
         if (setupState === "cancelled") setMessage("Card setup was cancelled. No payment was taken.");
-        const result = await refreshCheckout();
-        if (active) setData(result);
+        const response = await fetch(`/api/checkout/stripe?token=${encodeURIComponent(token)}`, { cache: "no-store" });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Checkout could not be loaded.");
+        if (active) setData(result as CheckoutData);
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : "Checkout could not be loaded.");
       } finally {
@@ -117,6 +119,8 @@ export default function StripeCheckout({ token }: { token: string }) {
     setBusy(true);
     setError("");
     setMessage("");
+    setAuthorizationAccepted(false);
+    authorizationIdRef.current = "";
     try {
       const response = await fetch("/api/checkout/stripe", {
         method: "POST",
@@ -176,7 +180,6 @@ export default function StripeCheckout({ token }: { token: string }) {
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Your payment could not be completed.");
-      authorizationIdRef.current = "";
     } finally {
       setBusy(false);
     }
