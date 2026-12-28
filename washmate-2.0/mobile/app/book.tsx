@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Link } from "expo-router";
 import type { User } from "@supabase/supabase-js";
@@ -101,7 +101,6 @@ export default function BookingScreen() {
   const bags = Math.max(0, Math.min(20, Number(bagCount) || 0));
   const estimatedWeight = bags * WEIGHT_PER_BAG[bagFill];
   const laundryCents = bags === 1 ? 2500 : bags === 2 ? 3500 : bags === 3 ? 4500 : 0;
-  const estimatedTotal = useMemo(() => laundryCents > 0 ? (laundryCents + 599) / 100 : 0, [laundryCents]);
 
   async function startCheckout() {
     setError("");
