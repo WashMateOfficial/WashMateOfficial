@@ -11,11 +11,11 @@ export type ServiceAreaCheck =
 
 export function checkWashMateServiceArea(postalCode: unknown): ServiceAreaCheck {
   const zip = String(postalCode ?? "").trim();
-  if (!/^\\d{5}$/.test(zip)) return { ok: false, reason: "zip_not_covered" };
+  if (!/^\d{5}$/.test(zip)) return { ok: false, reason: "zip_not_covered" };
 
   const raw = process.env.WASHMATE_SERVICE_AREA_ZIPS ?? "";
-  const entries = raw.split(/[\\s,;]+/).filter(Boolean);
-  const approved = new Set(entries.filter((entry) => /^\\d{5}$/.test(entry)));
+  const entries = raw.split(/[\s,;]+/).filter(Boolean);
+  const approved = new Set(entries.filter((entry) => /^\d{5}$/.test(entry)));
 
   if (approved.size === 0 || approved.size !== entries.length) {
     return { ok: false, reason: "configuration_missing" };
