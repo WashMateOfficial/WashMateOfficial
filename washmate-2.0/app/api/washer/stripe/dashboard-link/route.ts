@@ -69,6 +69,9 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const { user } = await createRequestClient(request);
   if (!user) return NextResponse.redirect(new URL("/auth?mode=signin&next=%2Fwasher%2Fpayouts", request.url));
+  if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
+    return NextResponse.redirect(new URL("/washer/payouts?stripe_dashboard=unavailable", request.url), 303);
+  }
   try {
     const url = await createDashboardLink(request, user.id);
     return NextResponse.redirect(url, 303);
