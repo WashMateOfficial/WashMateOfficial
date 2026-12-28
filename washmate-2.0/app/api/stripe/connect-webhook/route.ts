@@ -91,16 +91,30 @@ export async function POST(request: Request) {
 
     const account = await stripeRequest<{
       id: string;
-      requirements?: { currently_due?: string[]; past_due?: string[]; disabled_reason?: string | null };
-      configuration?: { recipient?: { capabilities?: { stripe_balance?: { stripe_transfers?: { status?: string } } } } };
+      requirements?: { entries?: Array<{
+        id?: string;
+        status?: string;
+        awaiting_action_from?: string;
+        minimum_deadline?: { status?: string };
+      }> };
+      configuration?: { recipient?: { capabilities?: { stripe_balance?: { stripe_transfers?: {
+        status?: string;
+        status_details?: { code?: string };
+      } } } } };
     }>(`/v2/core/accounts/${encodeURIComponent(accountId)}?include%5B%5D=configuration.recipient&include%5B%5D=requirements`, {
       apiVersion: STRIPE_V2_API_VERSION,
     });
-    const transferStatus = account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status ?? "pending";
+    const transferCapability = account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers;
+    const transferStatus = transferCapability?.status ?? "pending";
+    const requirementEntries = account.requirements?.entries ?? [];
+    const currentlyDue = requirementEntries
+      .filter((entry) => ["currently_due", "past_due"].includes(entry.minimum_deadline?.status ?? entry.status ?? "")
+        || entry.awaiting_action_from === "account")
+      .map((entry) => entry.id ?? "required_information");
     const { error: updateError } = await db.from("stripe_connected_accounts").update({
       account_status: transferStatus === "active" ? "active" : "onboarding_required",
       transfers_status: transferStatus,
-      requirements_currently_due: account.requirements?.currently_due ?? [],
+      requirements_currently_due: currentlyDue,
       last_synced_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("provider_id", connected.provider_id);
