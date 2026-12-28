@@ -44,6 +44,9 @@ async function createDashboardLink(request: Request, userId: string) {
 export async function POST(request: Request) {
   const { user } = await createRequestClient(request);
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
+    return NextResponse.json({ error: "Stripe Connect staging is paused until the WashMate platform owner accepts the Connect loss-liability terms in the Stripe sandbox Dashboard." }, { status: 503 });
+  }
   try {
     const url = await createDashboardLink(request, user.id);
     return NextResponse.json({ url }, { headers: { "Cache-Control": "no-store" } });
