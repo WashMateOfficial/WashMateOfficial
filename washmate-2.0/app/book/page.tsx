@@ -137,7 +137,7 @@ export default function BookingPage() {
     setWindowsLoading(false);
     setPickupWindows([]);
     setSelectedPickupWindowStart("");
-    if (!/^\\d{5}$/.test(pickupZip)) {
+    if (!/^\d{5}$/.test(pickupZip)) {
       setWindowsError("Enter a five-digit pickup ZIP code to check washer availability.");
       return () => { active = false; };
     }
@@ -372,7 +372,7 @@ export default function BookingPage() {
               <label className="form-field full-field"><span>STREET ADDRESS *</span><input name="address" autoComplete="address-line1" placeholder="Street number and street name" maxLength={180} required /></label>
               <label className="form-field"><span>CITY *</span><input name="city" autoComplete="address-level2" placeholder="City" maxLength={100} required /></label>
               <label className="form-field"><span>STATE *</span><select name="state" autoComplete="address-level1" defaultValue="" required><option value="" disabled>Select state</option>{US_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
-              <label className="form-field"><span>ZIP CODE *</span><input name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} value={pickupZip} onChange={(event) => setPickupZip(event.target.value.replace(/\\D/g, "").slice(0, 5))} placeholder="5-digit ZIP" required /></label>
+              <label className="form-field"><span>ZIP CODE *</span><input name="zip" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} value={pickupZip} onChange={(event) => setPickupZip(event.target.value.replace(/\D/g, "").slice(0, 5))} placeholder="5-digit ZIP" required /></label>
               <label className="form-field"><span>APARTMENT / UNIT</span><input name="unit" autoComplete="address-line2" placeholder="Apt, suite, unit (optional)" /></label>
               <label className="form-field full-field"><span>PICKUP NOTES</span><textarea name="pickupNotes" rows={3} placeholder="Gate code, where to leave the laundry, or other helpful details (optional)" /></label>
             </div>
