@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getSquarePlatformAccessToken } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 
@@ -25,10 +26,11 @@ export async function GET(request: Request) {
   if (orderError || paymentError || !order || !payment || order.status !== "pending_payment" || !order.provider_id || payment.status !== "pending" || payment.payment_provider !== "square" || payment.provider_id !== order.provider_id) {
     return NextResponse.json({ error: "This booking is no longer ready for payment. Please contact WashMate." }, { status: 409 });
   }
-  const { data: seller, error: sellerError } = await admin.from("square_seller_connections")
-    .select("location_id,connection_status").eq("provider_id", order.provider_id).maybeSingle();
-  if (sellerError || !seller || seller.connection_status !== "active") {
-    return NextResponse.json({ error: "The assigned washer's Square connection needs attention. Please contact WashMate." }, { status: 409 });
+  let platformSquare: Awaited<ReturnType<typeof getSquarePlatformAccessToken>>;
+  try {
+    platformSquare = await getSquarePlatformAccessToken();
+  } catch {
+    return NextResponse.json({ error: "WashMate's secure Square checkout is not configured. Please contact WashMate." }, { status: 503 });
   }
 
   const details = (order.booking_details ?? {}) as { contact?: Record<string, unknown> };
@@ -43,7 +45,7 @@ export async function GET(request: Request) {
     commissionCents: order.commission_cents,
     commissionRateBps: order.commission_rate_bps,
     squareApplicationId: process.env.SQUARE_APPLICATION_ID ?? "",
-    squareLocationId: seller.location_id,
+    squareLocationId: platformSquare.locationId,
     squareEnvironment: process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox",
     billing: {
       firstName: String(contact.firstName ?? ""),
