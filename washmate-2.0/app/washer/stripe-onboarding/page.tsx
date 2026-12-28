@@ -1,5 +1,6 @@
 import Link from "next/link";
 import StripeOnboarding from "@/components/StripeOnboarding";
+import StripeDashboardLink from "@/components/StripeDashboardLink";
 
 export default function WasherStripeOnboardingPage() {
   return (
@@ -17,6 +18,7 @@ export default function WasherStripeOnboardingPage() {
         </p>
         <div style={{ marginTop: 24, padding: 22, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
           <StripeOnboarding />
+          <StripeDashboardLink />
         </div>
       </section>
     </main>
