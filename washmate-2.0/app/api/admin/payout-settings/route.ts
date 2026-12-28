@@ -15,12 +15,12 @@ export async function GET(request: Request) {
   const context = await adminContext(request);
   if ("error" in context) return context.error;
   return NextResponse.json({
-    commissionRateBps: 3500,
-    washMateGrossShareBps: 3500,
-    contractorShareBps: 6500,
+    commissionRateBps: 2000,
+    washMateGrossShareBps: 2000,
+    contractorShareBps: 8000,
     pickupFeeCents: 599,
-    pricingVersion: "washfold_bag_tiers_25_35_45_pickup_5_99_v3",
-    message: "Fixed bag pricing is active. WashMate retains 35% of the laundry subtotal; the contractor receives 65% plus the full $5.99 pickup/delivery fee.",
+    pricingVersion: "washmate_80_20_split_v1",
+    message: "The launch split is 80% of the laundry-service subtotal to the washer and 20% gross to WashMate. Separately disclosed distance compensation is passed through to the washer.",
   });
 }
 
@@ -28,6 +28,6 @@ export async function PUT(request: Request) {
   const context = await adminContext(request);
   if ("error" in context) return context.error;
   return NextResponse.json({
-    error: "Percentage-based commission settings are retired for new WashMate orders. New orders use fixed per-bag washer compensation.",
+    error: "The 80/20 launch split is fixed for the initial rollout. Any future rate change requires a reviewed pricing update.",
   }, { status: 409 });
 }

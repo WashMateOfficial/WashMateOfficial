@@ -1,5 +1,5 @@
 /**
- * WashMate's legacy laundry-subtotal revenue split calculation.
+ * WashMate's default laundry-subtotal revenue split calculation.
  *
  * The commission applies only to the laundry-service subtotal. Distance fees,
  * taxes, and tips are intentionally outside this calculation.
@@ -15,7 +15,7 @@ export type CommissionSplit = {
   washerShareCents: number;
 };
 
-export const DEFAULT_COMMISSION_RATE_BPS = 3_500; // 35% WashMate gross share of laundry subtotal
+export const DEFAULT_COMMISSION_RATE_BPS = 2_000; // 20% WashMate gross share; washer receives 80%
 
 /**
  * Calculates the service-subtotal split using basis points (100 bps = 1%).
@@ -29,8 +29,7 @@ export function calculateCommissionSplit(
     throw new RangeError("Service subtotal must be a non-negative safe integer in cents.");
   }
 
-  // Square limits an application fee to no more than 90% of the payment.
-  // WashMate's admin setting is constrained to 0–90% as a defensive ceiling.
+  // Keep the platform commission within a defensive 0–90% ceiling.
   if (!Number.isSafeInteger(commissionRateBps) || commissionRateBps < 0 || commissionRateBps > 9_000) {
     throw new RangeError("Commission rate must be an integer from 0 to 9000 basis points.");
   }

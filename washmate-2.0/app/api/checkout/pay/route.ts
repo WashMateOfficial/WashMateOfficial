@@ -81,7 +81,7 @@ export async function POST(request: Request) {
     const subtotalCents = Number(order.subtotal_cents);
     const taxCents = Number(order.tax_cents ?? 0);
     const distanceFeeCents = Number(order.distance_fee_cents ?? 0);
-    const expectedWasherEarningCents = Math.round(subtotalCents * 0.65) + distanceFeeCents;
+    const expectedWasherEarningCents = Math.round(subtotalCents * 0.8) + distanceFeeCents;
     if (![totalCents, subtotalCents, taxCents, distanceFeeCents, expectedWasherEarningCents].every(Number.isSafeInteger)
       || totalCents < 1 || subtotalCents < 0 || taxCents < 0 || distanceFeeCents < 0
       || totalCents !== subtotalCents + taxCents + distanceFeeCents

@@ -13,9 +13,8 @@ export default function PricingCalculatorPage() {
   const [weight, setWeight] = useState("15");
   const [pricePerPound, setPricePerPound] = useState("2.79");
   const [minimumOrder, setMinimumOrder] = useState("35");
-  const [bagCount, setBagCount] = useState("1");
   const [deliveryFee, setDeliveryFee] = useState("5.99");
-  const [driverPayout, setDriverPayout] = useState("5.99");
+  const [distanceCompensation, setDistanceCompensation] = useState("5.99");
   const [processingPercent, setProcessingPercent] = useState("2.9");
   const [processingFixed, setProcessingFixed] = useState("0.30");
   const [washerOperatingCost, setWasherOperatingCost] = useState("0");
@@ -26,18 +25,18 @@ export default function PricingCalculatorPage() {
     const calculatedLaundry = pounds * numeric(pricePerPound);
     const laundrySubtotal = Math.max(calculatedLaundry, numeric(minimumOrder));
     const delivery = numeric(deliveryFee);
+    const distancePaidToWasher = numeric(distanceCompensation);
     const customerTotal = laundrySubtotal + delivery;
-    const washerBagPayout = Math.floor(numeric(bagCount)) * 27;
-    const washerGross = washerBagPayout + numeric(driverPayout);
-    const platformGross = laundrySubtotal - washerBagPayout;
+    const washerServiceShare = Math.round(laundrySubtotal * 0.8 * 100) / 100;
+    const washerGross = washerServiceShare + distancePaidToWasher;
+    const platformGross = laundrySubtotal - washerServiceShare;
     const cardFee = customerTotal * numeric(processingPercent) / 100 + numeric(processingFixed);
     const washerCosts = numeric(washerOperatingCost);
     const washerEstimatedNet = washerGross - washerCosts;
-    const deliveryMargin = delivery - numeric(driverPayout);
-    const platformContribution = platformGross + deliveryMargin - cardFee - numeric(platformOtherCost);
+    const platformContribution = platformGross - cardFee - numeric(platformOtherCost);
     const effectiveRate = pounds > 0 ? laundrySubtotal / pounds : 0;
-    return { pounds, calculatedLaundry, laundrySubtotal, delivery, customerTotal, washerGross, platformGross, cardFee, washerCosts, washerEstimatedNet, platformContribution, deliveryMargin, effectiveRate };
-  }, [weight, pricePerPound, minimumOrder, bagCount, deliveryFee, driverPayout, processingPercent, processingFixed, washerOperatingCost, platformOtherCost]);
+    return { pounds, calculatedLaundry, laundrySubtotal, delivery, distancePaidToWasher, customerTotal, washerServiceShare, washerGross, platformGross, cardFee, washerCosts, washerEstimatedNet, platformContribution, effectiveRate };
+  }, [weight, pricePerPound, minimumOrder, deliveryFee, distanceCompensation, processingPercent, processingFixed, washerOperatingCost, platformOtherCost]);
 
   const inputStyle: React.CSSProperties = { width: "100%", border: "1px solid #dfe5dd", borderRadius: 6, padding: "11px 12px", color: "#19352f", background: "#fffefa", font: "inherit" };
   const field = (label: string, value: string, set: (v: string) => void, step = "0.01") => (
@@ -67,14 +66,13 @@ export default function PricingCalculatorPage() {
               {field("Laundry weight (lb)", weight, setWeight, "0.5")}
               {field("Price per pound ($)", pricePerPound, setPricePerPound)}
               {field("Minimum laundry order ($)", minimumOrder, setMinimumOrder)}
-              {field("Standard bag count", bagCount, setBagCount, "1")}
               {field("Customer pickup/delivery fee ($)", deliveryFee, setDeliveryFee)}
             </div>
-            <p style={{ color: "#7b8980", fontSize: 11, lineHeight: 1.6, margin: "14px 0 0" }}>Laundry subtotal is the greater of weight × price per pound or the $35 minimum. Pickup/delivery is modeled as a flat $5.99 per order and is paid in full to the washer. Bag compensation is $27 for each standard bag.</p>
+            <p style={{ color: "#7b8980", fontSize: 11, lineHeight: 1.6, margin: "14px 0 0" }}>Laundry subtotal is the greater of weight × price per pound or the $35 minimum. The washer receives 80% of the laundry subtotal. Distance compensation is a separate pass-through amount and is not included in the 80/20 split.</p>
             <div style={{ height: 1, background: "#e7ebe5", margin: "22px 0" }} />
             <h2 style={{ fontSize: 18, margin: "0 0 18px" }}>Estimated costs</h2>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-              {field("Washer pickup/delivery payment per order ($)", driverPayout, setDriverPayout)}
+              {field("Washer distance compensation ($)", distanceCompensation, setDistanceCompensation)}
               {field("Washer operating cost per order ($)", washerOperatingCost, setWasherOperatingCost)}
               {field("Card processing (%)", processingPercent, setProcessingPercent)}
               {field("Fixed processing fee ($)", processingFixed, setProcessingFixed)}
@@ -92,19 +90,18 @@ export default function PricingCalculatorPage() {
             </div>
             <div style={{ background: "#fffefa", border: "1px solid #dfe5dd", borderRadius: 10, padding: 22 }}>
               <h2 style={{ fontSize: 18, margin: "0 0 16px" }}>Who earns what?</h2>
-              <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid #e7ebe5" }}><span style={{ fontSize: 13 }}>Washer earnings ($27 per bag + pickup fee)</span><strong style={{ color: "#26734d" }}>{money(result.washerGross)}</strong></div>
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid #e7ebe5" }}><span style={{ fontSize: 13 }}>Washer earnings (80% service share + distance)</span><strong style={{ color: "#26734d" }}>{money(result.washerGross)}</strong></div>
               <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid #e7ebe5" }}><span style={{ fontSize: 13 }}>Washer estimated costs</span><strong>{money(result.washerCosts)}</strong></div>
               <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid #e7ebe5" }}><span style={{ fontSize: 13 }}>Washer after entered costs</span><strong>{money(result.washerEstimatedNet)}</strong></div>
-              <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 0" }}><span style={{ fontSize: 13 }}>WashMate amount before processing and costs</span><strong>{money(result.platformGross)}</strong></div>
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 0" }}><span style={{ fontSize: 13 }}>WashMate 20% service share</span><strong>{money(result.platformGross)}</strong></div>
             </div>
             <div style={{ background: "#fffefa", border: "1px solid #dfe5dd", borderRadius: 10, padding: 22 }}>
               <h2 style={{ fontSize: 18, margin: "0 0 8px" }}>WashMate contribution estimate</h2>
               <div style={{ fontSize: 34, fontWeight: 700, color: result.platformContribution >= 0 ? "#26734d" : "#b45339" }}>{money(result.platformContribution)}</div>
-              <p style={{ color: "#6d7c75", fontSize: 11, lineHeight: 1.6, margin: "6px 0 14px" }}>After estimated card processing, driver payout, and other per-order costs.</p>
+              <p style={{ color: "#6d7c75", fontSize: 11, lineHeight: 1.6, margin: "6px 0 14px" }}>After estimated card processing and other WashMate per-order costs. Distance compensation is passed through to the washer.</p>
               <div style={{ display: "grid", gap: 8, fontSize: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between" }}><span>Gross commission</span><strong>{money(result.platformGross)}</strong></div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}><span>Estimated card fee</span><strong>−{money(result.cardFee)}</strong></div>
-                <div style={{ display: "flex", justifyContent: "space-between" }}><span>Delivery fee margin</span><strong>{money(result.deliveryMargin)}</strong></div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}><span>Other WashMate cost</span><strong>−{money(numeric(platformOtherCost))}</strong></div>
               </div>
               <p style={{ color: "#7b8980", fontSize: 10, lineHeight: 1.5, margin: "14px 0 0" }}>This is not net profit. It excludes fixed overhead, insurance, refunds, taxes, chargebacks, marketing, and other operating expenses. Sales tax is not included and must be handled separately where applicable.</p>
@@ -116,7 +113,7 @@ export default function PricingCalculatorPage() {
             </div>
           </section>
         </div>
-        <footer style={{ marginTop: 22, color: "#7b8980", fontSize: 11, lineHeight: 1.7 }}>Planning only · No customer charges or provider payouts are triggered here · Changes are not saved · Proposed starting model: $2.79/lb, $35 minimum, $5.99 pickup/delivery fee, and $27 per standard bag plus one $5.99 washer pickup payment per order. Validate actual operating and route costs before enabling live checkout.</footer>
+        <footer style={{ marginTop: 22, color: "#7b8980", fontSize: 11, lineHeight: 1.7 }}>Planning only · No customer charges or provider payouts are triggered here · Changes are not saved · Proposed starting model: $2.79/lb, $35 minimum, 80% of the laundry subtotal to the washer, 20% to WashMate, and separately disclosed distance compensation passed through to the washer. Validate actual operating and route costs before enabling live checkout.</footer>
       </div>
     </main>
   );
