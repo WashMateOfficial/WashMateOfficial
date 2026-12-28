@@ -16,6 +16,7 @@ type CheckoutData = {
   subtotalCents: number;
   distanceFeeCents: number;
   taxCents: number;
+  platformFeeCents: number;
   baseCents: number;
   tipOptions: Array<{ percent: number; amountCents: number }>;
   paymentMethod: SavedPaymentMethod | null;
@@ -198,6 +199,7 @@ export default function StripeCheckout({ token }: { token: string }) {
             <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "12px 16px", marginTop: 24 }}>
               <span>Laundry service</span><strong>{money(data.subtotalCents)}</strong>
               {data.distanceFeeCents > 0 ? <><span>Pickup and delivery distance</span><strong>{money(data.distanceFeeCents)}</strong></> : null}
+              {data.platformFeeCents > 0 ? <><span>WashMate service fee</span><strong>{money(data.platformFeeCents)}</strong></> : null}
               {data.taxCents > 0 ? <><span>Tax</span><strong>{money(data.taxCents)}</strong></> : null}
             </div>
 
