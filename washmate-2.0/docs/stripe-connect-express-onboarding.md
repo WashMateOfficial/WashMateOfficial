@@ -28,7 +28,10 @@ The following remain separate:
 
 - `STRIPE_WEBHOOK_SECRET` signs the platform payment webhook.
 - `STRIPE_CONNECT_WEBHOOK_SECRET` signs Accounts v2 thin events.
-- `STRIPE_CONNECT_ENABLED=false` keeps customer booking paused. Do not change it as part of onboarding work.
+- `STRIPE_CONNECT_ENABLED=false` keeps customer booking paused.
+- `STRIPE_CONNECT_ONBOARDING_ENABLED=false` independently gates new washer account creation and embedded onboarding.
+- `STRIPE_CONNECT_PAYOUTS_ENABLED=false` independently gates admin-authorized washer transfers.
+- These separate switches allow sandbox onboarding and transfer acceptance testing without opening customer booking. Do not enable any switch until its corresponding acceptance checks and platform-owner approval are complete.
 
 Never put secret values in source control, client-side code, or chat.
 
