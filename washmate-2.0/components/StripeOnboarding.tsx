@@ -16,10 +16,10 @@ export default function StripeOnboarding() {
         const initial = await fetch("/api/washer/stripe/account-session", { method: "POST", cache: "no-store" });
         const initialData = await initial.json();
         if (!initial.ok) throw new Error(initialData.error || "Stripe onboarding is unavailable.");
+        let firstSecret = initialData.clientSecret as string;
         const connect = loadConnectAndInitialize({
           publishableKey: initialData.publishableKey,
-          let firstSecret = initialData.clientSecret as string;
-        fetchClientSecret: async () => {
+          fetchClientSecret: async () => {
             if (firstSecret) {
               const secret = firstSecret;
               firstSecret = "";
