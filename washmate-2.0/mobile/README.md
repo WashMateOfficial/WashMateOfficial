@@ -34,7 +34,7 @@ The app includes customer email/password sign-in and signup, secure persisted se
 - Session data is persisted using Expo SecureStore.
 - Email confirmation returns through the `washmate://auth/callback` deep link.
 - Password recovery UI and flow are not yet implemented.
-- Mobile booking submits the request without charging the customer. After an approved washer claims the order, WashMate emails the customer a secure Stripe Checkout link; card details are entered only on Stripe. The mobile order history shows the pending-payment state until the Stripe webhook confirms payment. The app retains a `washmate://checkout/success` return screen for authenticated order-status verification when a native deep link is used.
+- Mobile booking submits the request without charging the customer. After an approved washer claims the order, WashMate emails the customer a secure Stripe Checkout link; card details are entered only on Stripe. The mobile order history shows the pending-payment state and offers a checkout-recovery button after a washer claims the order, until the Stripe webhook confirms payment. The app retains a `washmate://checkout/success` return screen for authenticated order-status verification when a native deep link is used.
 
 ## EAS / TestFlight
 
