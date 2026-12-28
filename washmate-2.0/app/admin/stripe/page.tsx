@@ -31,7 +31,7 @@ export default function AdminStripePage() {
             Add the Stripe test secret key, test publishable key, and test webhook signing secret directly to the Render preview
             service environment. Do not paste secret keys into WashMate messages or source code. The server rejects live secret keys.
           </p>
-          <Link className="button button-light" href="https://dashboard.render.com/web/srv-dcdjuiek1f9s738saku0" target="_blank">
+          <Link className="button button-light" href="https://dashboard.render.com/web/srv-dcdjuiek1f9s738saku0" target="_blank" rel="noreferrer">
             Open Render preview environment
           </Link>
         </section>
