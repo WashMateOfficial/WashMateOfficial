@@ -311,10 +311,16 @@ export async function POST(request: Request) {
   });
   if (insertError) {
     if (insertError.code !== "23505") return NextResponse.json({ error: "Webhook event could not be recorded." }, { status: 500 });
-    const { data: existing } = await db.from("payment_webhook_events").select("processing_status").eq("stripe_event_id", event.id).maybeSingle();
-    if (existing?.processing_status === "processed" || existing?.processing_status === "processing") return NextResponse.json({ received: true, duplicate: true });
+    const { data: existing } = await db.from("payment_webhook_events")
+      .select("processing_status,processing_started_at,attempts").eq("stripe_event_id", event.id).maybeSingle();
+    if (existing?.processing_status === "processed") return NextResponse.json({ received: true, duplicate: true });
+    const startedAt = existing?.processing_started_at ? new Date(existing.processing_started_at).getTime() : 0;
+    const processingIsRecent = existing?.processing_status === "processing" && Date.now() - startedAt < 5 * 60 * 1000;
+    if (processingIsRecent) return NextResponse.json({ received: true, duplicate: true });
     await db.from("payment_webhook_events").update({
-      processing_status: "processing", processing_started_at: new Date().toISOString(), attempts: 1,
+      processing_status: "processing",
+      processing_started_at: new Date().toISOString(),
+      attempts: Number(existing?.attempts ?? 0) + 1,
       error_message: null,
     }).eq("stripe_event_id", event.id);
   }
