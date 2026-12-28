@@ -21,6 +21,7 @@ type Earning = {
   paid_at: string | null;
   held_reason: string | null;
   failure_reason: string | null;
+  refunds?: { id: string; status: string; requested_amount_cents: number }[];
   created_at: string;
 };
 type Batch = {
@@ -222,6 +223,7 @@ export default function PayoutSettingsPage() {
                   {row.held_reason ? <p style={{ margin: "5px 0", color: "#8a5b1d", fontSize: 12 }}>Hold reason: {row.held_reason}</p> : null}
                   {row.payout_reference ? <p style={{ margin: "5px 0", color: "#637168", fontSize: 12 }}>Payout reference: {row.payout_reference}</p> : null}
                   {row.failure_reason ? <p style={{ margin: "5px 0", color: "#8f3028", fontSize: 12 }}>Failure: {row.failure_reason}</p> : null}
+                  {row.refunds?.length ? <p style={{ margin: "5px 0", color: "#8a5b1d", fontSize: 12 }}>Refund requests: {row.refunds.map(refund => `${label(refund.status)} (${money(refund.requested_amount_cents)})`).join(" · ")}. Review contractor adjustments before releasing any held earning.</p> : null}
                 </article>
               ))}
           </section>
