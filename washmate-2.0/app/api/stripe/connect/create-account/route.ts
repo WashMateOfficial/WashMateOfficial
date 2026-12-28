@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { stripeRequest } from "@/lib/payments/stripe";
-import { STRIPE_V2_API_VERSION } from "@/lib/payments/stripe";
+import { stripeRequest, STRIPE_V2_API_VERSION } from "@/lib/payments/stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
