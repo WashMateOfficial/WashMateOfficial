@@ -8,10 +8,11 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    if (process.env.STRIPE_ENVIRONMENT !== "sandbox" ||
+    if (process.env.STRIPE_CONNECT_ENABLED !== "true" ||
+        process.env.STRIPE_ENVIRONMENT !== "sandbox" ||
         !process.env.STRIPE_SECRET_KEY?.trim().startsWith("sk_test_") ||
         !process.env.STRIPE_CONNECT_WEBHOOK_SECRET?.trim().startsWith("whsec_")) {
-      return NextResponse.json({ error: "Washer Stripe onboarding requires the configured sandbox API key and Connect webhook secret." }, { status: 503 });
+      return NextResponse.json({ error: "Washer Stripe onboarding is paused until sandbox Connect is explicitly enabled and its webhook is configured." }, { status: 503 });
     }
 
     const { supabase, user, error: authError } = await createRequestClient(request);
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
       {
         method: "POST",
         apiVersion: STRIPE_V2_API_VERSION,
-        idempotencyKey: `washmate-express-recipient-${user.id}`,
+        idempotencyKey: `washmate-connect-account-${user.id}`,
         json: {
           contact_email: user.email,
           display_name: displayName,
