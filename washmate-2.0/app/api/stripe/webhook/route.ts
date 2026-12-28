@@ -301,7 +301,7 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
   if (earningError) throw earningError;
   if (!earning) return;
 
-  if (earning.status === "reversed" && !fullRefund) return;
+  if (earning.status === "reversed") return;
 
   if (fullRefund && earning.stripe_transfer_id) {
     const { error: reversalHoldError } = await db.from("contractor_earnings").update({
