@@ -11,17 +11,13 @@ export async function GET(request: Request) {
   const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (profile?.role !== "admin") return NextResponse.json({ error: "Administrator access required." }, { status: 403 });
 
-  const { data: owners, error: ownersError } = await admin.from("profiles")
-    .select("id").eq("role", "admin").limit(100);
-  if (ownersError || !owners?.length) return NextResponse.json({ error: "Administrator accounts could not be checked." }, { status: 500 });
-  const ownerIds = owners.map(owner => owner.id);
   const [{ data: activeConnections, error: activeError }, { data: ownConnection, error: ownError }] = await Promise.all([
     admin.from("square_seller_connections")
       .select("provider_id,merchant_id,location_id,connection_status,token_expires_at,connected_at,last_refreshed_at")
-      .in("provider_id", ownerIds).eq("connection_status", "active").limit(2),
+      .eq("connection_kind", "washmate").eq("connection_status", "active").limit(2),
     admin.from("square_seller_connections")
       .select("merchant_id,location_id,connection_status,token_expires_at,connected_at,last_refreshed_at")
-      .eq("provider_id", user.id).maybeSingle(),
+      .eq("provider_id", user.id).eq("connection_kind", "washmate").maybeSingle(),
   ]);
   if (activeError || ownError) return NextResponse.json({ error: "Connection status is unavailable." }, { status: 500 });
   if ((activeConnections ?? []).length > 1) {
