@@ -30,10 +30,10 @@ export async function POST(request: Request) {
     }
 
     const { data: refundRequest, error: requestError } = await admin.from("refund_requests")
-      .select("id,ticket_id,payment_id,order_id,requested_amount_cents,reason,status,stripe_refund_id,square_refund_id")
+      .select("id,ticket_id,payment_id,order_id,requested_amount_cents,reason,status,stripe_refund_id")
       .eq("id", refundRequestId).maybeSingle();
     if (requestError || !refundRequest) return NextResponse.json({ error: "Refund request was not found." }, { status: 404 });
-    if (refundRequest.stripe_refund_id || refundRequest.square_refund_id) {
+    if (refundRequest.stripe_refund_id) {
       return NextResponse.json({ error: "A provider refund has already been created for this request." }, { status: 409 });
     }
     if (!["approved", "failed"].includes(refundRequest.status)) {
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       status: "processing", reviewed_by: user.id, reviewed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("id", refundRequest.id).eq("status", refundRequest.status)
-      .is("stripe_refund_id", null).is("square_refund_id", null)
+      .is("stripe_refund_id", null)
       .select("id").maybeSingle();
     if (lockError || !locked) {
       return NextResponse.json({ error: "Another staff action already changed this refund. Refresh the review queue." }, { status: 409 });
