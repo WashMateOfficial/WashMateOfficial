@@ -162,7 +162,7 @@ The current code audit confirms that the main payment path is still seller-conne
 
 ## Implementation branch progress — December 28, 2026
 
-The following work has been committed to `feat/washmate-merchant-checkout-contractor-ledger`, which remains 30 commits ahead of and zero commits behind the Render-connected `washmate-2.0-foundation` branch at the time of the latest comparison. The work has not been merged or deployed.
+The following work has been committed to `feat/washmate-merchant-checkout-contractor-ledger`, based directly on the Render-connected `washmate-2.0-foundation` branch. The work remains isolated in a draft pull request and has not been merged or deployed.
 
 ### Implemented in the branch
 
@@ -175,13 +175,17 @@ The following work has been committed to `feat/washmate-merchant-checkout-contra
 - Removed washer Square OAuth as a dispatch/claim eligibility requirement while preserving washer approval, training, screening, active-service, and first-claim-wins checks.
 - Replaced the washer Square seller-connection screen with a contractor earnings ledger view and added an administrator company-Square connection page.
 - Added database guards for contractor earning status transitions, immutable paid/reversed rows, payout-batch transitions, and audit events.
+- Added admin controls to approve delivered contractor earnings, create/approve payout batches, and record confirmed external payments or payout failures. Added a washer-facing earnings history page. These are ledger controls only; no money is transferred automatically.
+- Added refund safeguards to hold unpaid earnings before issuing a refund and block automatic refund issuance when a contractor earning is already paid or reversed.
+- Added a post-create Square refund status read to reconcile fast refund completion events that can race the initial database write.
+- Checkout links now use the originating request host so preview links do not accidentally point at the production customer domain.
 
 ### Still required before merge
 
 1. Run TypeScript, ESLint, production build, and SQL migration validation. No GitHub Actions workflow run was returned for the branch commit, and this environment could not run the repository build locally.
 2. Review and test the full refund lifecycle, including the race between Square refund creation and webhook reconciliation.
-3. Implement the admin workflow to review/approve earnings, create and approve payout batches, record external/manual payments, and safely retry failed payouts.
-4. Complete refund-to-contractor adjustment rules for earnings already paid. The current implementation holds unpaid earnings; it does not silently rewrite paid earnings.
+3. Test the admin workflow for approving delivered earnings, creating/approving payout batches, recording external/manual payments, and safely retrying failed payouts.
+4. Implement a separately reviewed adjustment workflow for customer refunds after contractor earnings have already been paid. The current refund route blocks automatic issuance in that case; it does not silently rewrite paid earnings.
 5. Review the remaining legacy seller-connected tables, routes, and helper references. Historical records must be retained; only washer-facing connection requirements should be retired.
 6. Apply migrations to preview/staging only after SQL review and explicit approval, then run end-to-end Sandbox tests. Production remains disabled.
 
