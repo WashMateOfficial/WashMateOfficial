@@ -18,7 +18,13 @@ export default function StripeOnboarding() {
         if (!initial.ok) throw new Error(initialData.error || "Stripe onboarding is unavailable.");
         const connect = loadConnectAndInitialize({
           publishableKey: initialData.publishableKey,
-          fetchClientSecret: async () => {
+          let firstSecret = initialData.clientSecret as string;
+        fetchClientSecret: async () => {
+            if (firstSecret) {
+              const secret = firstSecret;
+              firstSecret = "";
+              return secret;
+            }
             const response = await fetch("/api/washer/stripe/account-session", { method: "POST", cache: "no-store" });
             const data = await response.json();
             if (!response.ok || typeof data.clientSecret !== "string") throw new Error(data.error || "Could not refresh Stripe onboarding.");
