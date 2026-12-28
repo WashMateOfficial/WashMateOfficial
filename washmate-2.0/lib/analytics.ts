@@ -1,4 +1,4 @@
-import posthog from "posthog-js";
+import { getPosthog } from "./posthog";
 
 type EventProperties = Record<string, string | number | boolean | null | undefined>;
 
@@ -34,7 +34,9 @@ export function trackAnalyticsEvent(eventName: string, properties: EventProperti
   const safeProperties = safeAnalyticsProperties(properties);
   sendGA4Event(eventName, safeProperties);
 
-  if (posthog.__loaded) {
-    posthog.capture(eventName, safeProperties);
-  }
+  // GA4 receives the event immediately; PostHog loads asynchronously and shares
+  // its initialization promise so early interactions are not discarded.
+  void getPosthog().then((posthog) => {
+    if (posthog?.__loaded) posthog.capture(eventName, safeProperties);
+  });
 }
