@@ -7,13 +7,12 @@ import { stripeRequest, STRIPE_V2_API_VERSION } from "@/lib/payments/stripe";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function createOnboardingLink(request: Request) {
+async function createWasherAccountLink(request: Request) {
   if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
     throw new Error("Stripe Connect staging is paused until the WashMate platform owner accepts the Connect loss-liability terms in the Stripe sandbox Dashboard.");
   }
   const { user, error: authError } = await createRequestClient(request);
   if (authError || !user) throw new Error("Sign in to set up washer payouts.");
-
   const db = createAdminClient();
   const { data: profile, error: profileError } = await db.from("profiles")
     .select("role,full_name").eq("id", user.id).maybeSingle();
@@ -25,13 +24,13 @@ async function createOnboardingLink(request: Request) {
   let connected = existingConnected;
 
   if (!connected) {
-    const account = await stripeRequest<{ id: string; configuration?: { recipient?: { capabilities?: { stripe_balance?: { stripe_transfers?: { status?: string } } } } } }>("/v2/core/accounts", {
+    const account = await stripeRequest<{ id: string }>("/v2/core/accounts", {
       method: "POST",
       apiVersion: STRIPE_V2_API_VERSION,
       json: {
         contact_email: user.email,
         display_name: String(profile.full_name ?? "WashMate Washer").slice(0, 120),
-        identity: { country: "us", entity_type: "individual" },
+        identity: { country: "US", entity_type: "individual" },
         dashboard: "express",
         defaults: { currency: "usd", responsibilities: { fees_collector: "application", losses_collector: "application" } },
         configuration: {
@@ -47,7 +46,7 @@ async function createOnboardingLink(request: Request) {
       provider_id: user.id,
       stripe_account_id: account.id,
       account_status: "onboarding_required",
-      transfers_status: account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status ?? "pending",
+      transfers_status: "pending",
       last_synced_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }, { onConflict: "provider_id" });
@@ -56,12 +55,7 @@ async function createOnboardingLink(request: Request) {
   }
 
   const baseUrl = new URL(request.url).origin;
-  const refreshUrl = new URL("/api/washer/stripe/account-session?refresh=1", baseUrl).toString();
-  const returnUrl = new URL("/washer/payouts?stripe_onboarding=returned", baseUrl).toString();
-
-  // Accounts v2 Account Sessions are private preview. Use the generally
-  // available Accounts v2 hosted onboarding Account Link for this staging flow.
-  const link = await stripeRequest<{ url?: string }>("/v2/core/account_links", {
+  const accountLink = await stripeRequest<{ url?: string }>("/v2/core/account_links", {
     method: "POST",
     apiVersion: STRIPE_V2_API_VERSION,
     json: {
@@ -69,21 +63,21 @@ async function createOnboardingLink(request: Request) {
       use_case: {
         type: "account_onboarding",
         account_onboarding: {
-          refresh_url: refreshUrl,
-          return_url: returnUrl,
+          refresh_url: `${baseUrl}/api/washer/stripe/account-session?refresh=1`,
+          return_url: `${baseUrl}/account?stripe_onboarding=returned`,
           collection_options: { fields: "eventually_due" },
         },
       },
     },
-    idempotencyKey: `washmate-onboarding-link-${user.id}-${randomUUID()}`,
+    idempotencyKey: `washmate-connect-onboarding-link-${user.id}-${randomUUID()}`,
   });
-  if (!link.url) throw new Error("Stripe did not return a secure onboarding link.");
-  return link.url;
+  if (!accountLink.url) throw new Error("Stripe did not return a hosted onboarding link.");
+  return accountLink.url;
 }
 
 export async function POST(request: Request) {
   try {
-    const url = await createOnboardingLink(request);
+    const url = await createWasherAccountLink(request);
     return NextResponse.json({ url }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("WashMate Stripe Connect onboarding link failed:", error);
@@ -95,10 +89,15 @@ export async function POST(request: Request) {
 
 export async function GET(request: Request) {
   try {
-    const url = await createOnboardingLink(request);
-    return NextResponse.redirect(url, 303);
+    const url = await createWasherAccountLink(request);
+    return NextResponse.redirect(url, { status: 303 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Stripe onboarding could not be started.";
-    return NextResponse.redirect(new URL(`/washer/stripe-onboarding?stripe_onboarding=unavailable&reason=${encodeURIComponent(message)}`, request.url), 303);
+    console.error("WashMate Stripe Connect onboarding refresh failed:", error);
+    const baseUrl = new URL(request.url).origin;
+    const message = error instanceof Error ? error.message : "Stripe onboarding could not be refreshed.";
+    const destination = new URL("/account", baseUrl);
+    destination.searchParams.set("stripe_onboarding", "error");
+    destination.searchParams.set("message", message.slice(0, 180));
+    return NextResponse.redirect(destination, { status: 303 });
   }
 }
