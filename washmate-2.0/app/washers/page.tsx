@@ -4,6 +4,8 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import MapLinks from "../components/MapLinks";
+import { PolicyConsentSection } from "../components/PolicyConsentSection";
+import { usePolicyConsent } from "../components/usePolicyConsent";
 
 const requirements = [
   { name: "washerDryer", title: "Washer and dryer access", detail: "Do you have reliable access to a washer and dryer you can use for customer orders?" },
@@ -18,6 +20,7 @@ const availabilityOptions = [
 ];
 
 export default function WasherApplicationPage() {
+  const policyConsent = usePolicyConsent();
   const [submitted, setSubmitted] = useState(false);
   const [pickupDestination, setPickupDestination] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -26,14 +29,23 @@ export default function WasherApplicationPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitting(true);
     setSubmissionError("");
+    if (!policyConsent.ready) {
+      setSubmissionError("Please wait while WashMate verifies your policy acceptance, then try again.");
+      return;
+    }
+    if (policyConsent.enabled && !policyConsent.accepted) {
+      setSubmissionError("Please review and agree to the WashMate Terms of Service, Privacy Policy, and Refund & Cancellation Policy before submitting your application.");
+      return;
+    }
+    setSubmitting(true);
     const form = new FormData(event.currentTarget);
     const payload = {
       firstName: form.get("firstName"), lastName: form.get("lastName"), email: form.get("email"),
       phone: form.get("phone"), city: form.get("city"), state: form.get("state"), zip: form.get("zip"),
       availability: form.get("availability"), experience: form.get("experience"),
       backgroundCheckAgreement: form.get("backgroundCheckAgreement") === "on",
+      policyConsentAccepted: policyConsent.accepted,
       equipment: {
         washerDryer: form.get("washerDryer"), vehicle: form.get("vehicle"),
         mobileDevice: form.get("mobileDevice"), soap: form.get("soap"),
@@ -123,6 +135,7 @@ export default function WasherApplicationPage() {
             </label>
           </section>
 
+          <PolicyConsentSection enabled={policyConsent.enabled} ready={policyConsent.ready} accepted={policyConsent.accepted} alreadyAccepted={policyConsent.alreadyAccepted} onChange={policyConsent.setChecked} />
           <div className="form-submit-row"><p><span>🔒</span> Your application is submitted securely to WashMate for review. You must be signed in.</p><button className="button button-dark form-submit" type="submit" disabled={submitting}>{submitting ? "Submitting…" : "Submit washer application"} <span>→</span></button></div>
           {submissionError && <p className="dispatch-notice" role="alert">{submissionError}</p>}
       </form>
