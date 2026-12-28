@@ -56,6 +56,19 @@ export async function POST(request: Request) {
     if (earningError) throw earningError;
     if (!earning) return NextResponse.json({ error: "Washer earning not found." }, { status: 404 });
     if (earning.stripe_transfer_id) {
+      const { error: existingEventError } = await db.from("contractor_earning_events").insert({
+        earning_id: earning.id,
+        actor_id: auth.user.id,
+        event_type: "stripe_transfer_created",
+        from_status: "approved",
+        to_status: "paid",
+        amount_cents: earning.amount_cents,
+        reason: "Washer transfer release confirmed by idempotent retry.",
+        provider_reference: earning.stripe_transfer_id,
+        idempotency_key: `washmate-stripe-transfer-created-${earning.id}`,
+        metadata: { retry_reconciled: true },
+      });
+      if (existingEventError && existingEventError.code !== "23505") throw existingEventError;
       return NextResponse.json({ success: true, alreadyReleased: true, transferId: earning.stripe_transfer_id, status: earning.status });
     }
     if (earning.status !== "approved" || !Number.isInteger(earning.amount_cents) || earning.amount_cents <= 0) {
