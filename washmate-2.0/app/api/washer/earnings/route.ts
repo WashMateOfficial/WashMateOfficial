@@ -31,8 +31,8 @@ export async function GET(request: Request) {
   const customerById = new Map((customers ?? []).map((customer) => [customer.id, customer.full_name]));
   const rows = (earnings ?? []).map((earning) => {
     const order = earning.orders?.[0] ?? null;
-    const name = String(customerById.get(order?.customer_id ?? "") ?? "").trim().split(/\\s+/).filter(Boolean);
-    const customerLabel = !name.length ? "Customer" : name.length > 1 ? `${name[0]} ${name[name.length - 1][0].toUpperCase()}.` : name[0];
+    const name = String(customerById.get(order?.customer_id ?? "") ?? "").trim().split(/\s+/).filter(Boolean);
+    const customerLabel = !name.length ? "Customer" : name.length > 1 ? \`\${name[0]} \${name[name.length - 1][0].toUpperCase()}.\` : name[0];
     return {
       earningId: earning.id,
       orderId: earning.order_id,
