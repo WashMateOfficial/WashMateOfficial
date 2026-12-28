@@ -7,7 +7,7 @@ import { stripeRequest, stripeForm } from "@/lib/payments/stripe";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type StripeEvent = { id: string; type: string; data?: { object?: Record<string, unknown> } };
+type StripeEvent = { id: string; type: string; livemode?: boolean; data?: { object?: Record<string, unknown> } };
 type StripeCharge = { id: string; amount?: number; amount_refunded?: number; refunded?: boolean; balance_transaction?: string | { fee?: number } };
 type StripePaymentIntent = { id: string; latest_charge?: string | { id?: string } | null };
 
@@ -28,12 +28,20 @@ function verifySignature(rawBody: string, signature: string, secret: string) {
   });
 }
 
-async function getPaymentForCharge(db: ReturnType<typeof createAdminClient>, chargeId: string) {
+async function getPaymentForCharge(db: ReturnType<typeof createAdminClient>, chargeId: string, paymentIntentId?: string) {
   const { data, error } = await db.from("payments")
     .select("id,order_id,customer_id,provider_id,amount_cents,status,stripe_transfer_group")
     .eq("stripe_charge_id", chargeId).eq("payment_provider", "stripe").maybeSingle();
   if (error) throw error;
-  return data;
+  if (data) return data;
+  if (paymentIntentId) {
+    const fallback = await db.from("payments")
+      .select("id,order_id,customer_id,provider_id,amount_cents,status,stripe_transfer_group")
+      .eq("stripe_payment_intent_id", paymentIntentId).eq("payment_provider", "stripe").maybeSingle();
+    if (fallback.error) throw fallback.error;
+    return fallback.data;
+  }
+  return null;
 }
 
 async function reverseEarningTransfer(db: ReturnType<typeof createAdminClient>, earning: Record<string, unknown>, amountCents: number, idempotencyKey: string) {
@@ -71,6 +79,29 @@ async function reverseEarningTransfer(db: ReturnType<typeof createAdminClient>, 
   return { reversed: amount, transferReversalId: reversal.id };
 }
 
+async function processPaymentIntentSucceeded(db: ReturnType<typeof createAdminClient>, intent: Record<string, unknown>) {
+  const intentId = String(intent.id ?? "");
+  const metadata = (intent.metadata ?? {}) as Record<string, unknown>;
+  const orderId = String(metadata.order_id ?? "");
+  if (!intentId || !orderId) return;
+  const { data: payment, error } = await db.from("payments")
+    .select("id").eq("order_id", orderId).eq("payment_provider", "stripe").maybeSingle();
+  if (error) throw error;
+  if (!payment) throw new Error("Stripe PaymentIntent does not match a WashMate payment.");
+  const latestCharge = intent.latest_charge;
+  const chargeId = typeof latestCharge === "string" ? latestCharge : String((latestCharge as Record<string, unknown> | null)?.id ?? "");
+  if (!chargeId) throw new Error("Stripe PaymentIntent succeeded without a charge reference.");
+  const charge = await stripeRequest<StripeCharge>(`/v1/charges/${chargeId}?expand%5B%5D=balance_transaction`);
+  const processingFee = typeof charge.balance_transaction === "object" ? Number(charge.balance_transaction.fee ?? 0) : null;
+  const { error: updateError } = await db.from("payments").update({
+    stripe_payment_intent_id: intentId,
+    stripe_charge_id: chargeId,
+    stripe_processing_fee_actual_cents: processingFee,
+    updated_at: new Date().toISOString(),
+  }).eq("id", payment.id);
+  if (updateError) throw updateError;
+}
+
 async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, session: Record<string, unknown>, eventId: string) {
   const sessionId = String(session.id ?? "");
   const orderId = String((session.metadata as Record<string, unknown> | undefined)?.order_id ?? session.client_reference_id ?? "");
@@ -81,7 +112,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
     .eq("stripe_checkout_session_id", sessionId).maybeSingle();
   if (paymentError) throw paymentError;
   if (!payment || payment.order_id !== orderId || payment.payment_provider !== "stripe") throw new Error("Stripe Checkout Session does not match a WashMate payment record.");
-  if (payment.status === "succeeded") return;
+  if (payment.status === "succeeded" || payment.status === "refunded" || payment.status === "partially_refunded") return;
 
   const intent = await stripeRequest<StripePaymentIntent>(`/v1/payment_intents/${paymentIntentId}?expand%5B%5D=latest_charge`);
   const chargeId = typeof intent.latest_charge === "string" ? intent.latest_charge : intent.latest_charge?.id ?? "";
@@ -96,6 +127,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   const now = new Date().toISOString();
   const { error: updatePaymentError } = await db.from("payments").update({
     status: "succeeded",
+    amount_cents: paidAmount,
     stripe_payment_intent_id: paymentIntentId,
     stripe_charge_id: chargeId,
     stripe_processing_fee_actual_cents: processingFee,
@@ -146,8 +178,9 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
 }
 
 async function processChargeRefund(db: ReturnType<typeof createAdminClient>, charge: StripeCharge, eventId: string) {
-  const payment = await getPaymentForCharge(db, charge.id);
-  if (!payment) return;
+  const paymentIntentId = typeof (charge as Record<string, unknown>).payment_intent === "string" ? String((charge as Record<string, unknown>).payment_intent) : undefined;
+  const payment = await getPaymentForCharge(db, charge.id, paymentIntentId);
+  if (!payment) throw new Error("Stripe refund event arrived before its WashMate payment reference was recorded; retry required.");
   const chargeAmount = Math.max(1, Number(charge.amount ?? payment.amount_cents));
   const refunded = Math.max(0, Number(charge.amount_refunded ?? 0));
   const fullRefund = charge.refunded === true || refunded >= chargeAmount;
@@ -178,8 +211,9 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
 async function processDispute(db: ReturnType<typeof createAdminClient>, dispute: Record<string, unknown>, eventType: string, eventId: string) {
   const chargeId = typeof dispute.charge === "string" ? dispute.charge : String((dispute.charge as Record<string, unknown> | undefined)?.id ?? "");
   if (!chargeId) return;
-  const payment = await getPaymentForCharge(db, chargeId);
-  if (!payment) return;
+  const paymentIntentId = typeof dispute.payment_intent === "string" ? dispute.payment_intent : undefined;
+  const payment = await getPaymentForCharge(db, chargeId, paymentIntentId);
+  if (!payment) throw new Error("Stripe dispute event arrived before its WashMate payment reference was recorded; retry required.");
   const { data: earning, error } = await db.from("contractor_earnings")
     .select("id,amount_cents,status,held_reason,stripe_transfer_id,stripe_reversed_cents")
     .eq("order_id", payment.order_id).eq("contractor_id", payment.provider_id).is("adjustment_of", null).maybeSingle();
@@ -222,6 +256,10 @@ export async function POST(request: Request) {
   }
   if (!event.id || !event.type) return NextResponse.json({ error: "Stripe event is missing an ID or type." }, { status: 400 });
 
+  if (process.env.STRIPE_ENVIRONMENT !== "sandbox" || event.livemode !== false) {
+    return NextResponse.json({ error: "WashMate staging only accepts Stripe sandbox events." }, { status: 400 });
+  }
+
   const db = createAdminClient();
   const { error: insertError } = await db.from("payment_webhook_events").insert({
     provider: "stripe",
@@ -243,7 +281,9 @@ export async function POST(request: Request) {
 
   try {
     const object = event.data?.object ?? {};
-    if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
+    if (event.type === "payment_intent.succeeded") {
+      await processPaymentIntentSucceeded(db, object);
+    } else if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       await processPaidCheckout(db, object, event.id);
     } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
       const sessionId = String(object.id ?? "");
