@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { stripeRequest, stripeForm, STRIPE_V2_API_VERSION } from "@/lib/payments/stripe";
+import { stripeRequest, STRIPE_V2_API_VERSION } from "@/lib/payments/stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,15 +60,20 @@ export async function POST(request: Request) {
       connected = { stripe_account_id: account.id };
     }
 
-    const session = await stripeRequest<{ client_secret?: string }>("/v1/account_sessions", {
+    // Accounts v2 recipient accounts require the v2 Account Sessions endpoint.
+    // V2 sessions use JSON and component-level enablement; v1 feature flags such
+    // as external_account_collection are not valid in this request shape.
+    const session = await stripeRequest<{ client_secret?: string }>("/v2/core/account_sessions", {
       method: "POST",
-      form: stripeForm({
+      apiVersion: STRIPE_V2_API_VERSION,
+      json: {
         account: connected.stripe_account_id,
-        "components[account_onboarding][enabled]": true,
-        "components[account_management][enabled]": true,
-        "components[account_management][features][external_account_collection]": true,
-        "components[notification_banner][enabled]": true,
-      }),
+        components: {
+          account_onboarding: { enabled: true },
+          account_management: { enabled: true },
+          notification_banner: { enabled: true },
+        },
+      },
       idempotencyKey: `washmate-onboarding-session-${user.id}-${Math.floor(Date.now() / 60000)}`,
     });
     if (!session.client_secret) throw new Error("Stripe did not return an onboarding session secret.");
