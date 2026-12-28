@@ -34,7 +34,17 @@ export async function POST(request: Request) {
       .select("id,order_id,amount_cents,status,payment_provider,square_payment_id,square_merchant_id,square_location_id")
       .eq("id", refundRequest.payment_id).eq("order_id", refundRequest.order_id).maybeSingle();
     if (paymentError || !payment || payment.payment_provider !== "square" || !["succeeded", "partially_refunded"].includes(payment.status) || !payment.square_payment_id) {
-      return NextResponse.json({ error: "The original Square seller payment could not be verified. No refund was issued." }, { status: 409 });
+      return NextResponse.json({ error: "The original WashMate Square payment could not be verified. No refund was issued." }, { status: 409 });
+    }
+
+    let platformSquare: Awaited<ReturnType<typeof getSquarePlatformAccessToken>>;
+    try {
+      platformSquare = await getSquarePlatformAccessToken();
+    } catch {
+      return NextResponse.json({ error: "WashMate's Square merchant account is not configured. No refund was issued." }, { status: 503 });
+    }
+    if (payment.square_merchant_id !== platformSquare.merchantId || payment.square_location_id !== platformSquare.locationId) {
+      return NextResponse.json({ error: "The original payment does not belong to WashMate's configured Square merchant location." }, { status: 409 });
     }
 
     const { data: previousRefunds, error: refundsError } = await admin.from("square_refunds")
@@ -55,10 +65,6 @@ export async function POST(request: Request) {
     if (lockError || !locked) return NextResponse.json({ error: "Another staff action already changed this refund. Refresh the review queue." }, { status: 409 });
 
     try {
-      const platformSquare = await getSquarePlatformAccessToken();
-      if (payment.square_merchant_id !== platformSquare.merchantId || payment.square_location_id !== platformSquare.locationId) {
-        return NextResponse.json({ error: "The original payment does not belong to WashMate's configured Square merchant location." }, { status: 409 });
-      }
       const response = await fetch(`${squareApiBase()}/v2/refunds`, {
         method: "POST",
         headers: {
