@@ -35,15 +35,17 @@ export async function GET(request: Request) {
 
   const orderIds = [...new Set((earnings ?? []).map(row => row.order_id))];
   const contractorIds = [...new Set((earnings ?? []).map(row => row.contractor_id))];
-  const [{ data: orders, error: ordersError }, { data: contractors, error: contractorsError }, { data: refunds, error: refundsError }, { data: squareRefunds, error: squareRefundsError }] = await Promise.all([
+  const [{ data: orders, error: ordersError }, { data: contractors, error: contractorsError }, { data: refunds, error: refundsError }, { data: squareRefunds, error: squareRefundsError }, { data: payments, error: paymentsError }] = await Promise.all([
     orderIds.length ? db.from("orders").select("id,order_number,status").in("id", orderIds) : Promise.resolve({ data: [], error: null }),
     contractorIds.length ? db.from("profiles").select("id,full_name").in("id", contractorIds) : Promise.resolve({ data: [], error: null }),
     orderIds.length ? db.from("refund_requests").select("id,order_id,status,requested_amount_cents,square_refund_id").in("order_id", orderIds) : Promise.resolve({ data: [], error: null }),
     orderIds.length ? db.from("square_refunds").select("square_refund_id,order_id,status,amount_cents,refund_request_id").in("order_id", orderIds) : Promise.resolve({ data: [], error: null }),
+    orderIds.length ? db.from("payments").select("order_id,payment_provider").in("order_id", orderIds) : Promise.resolve({ data: [], error: null }),
   ]);
-  if (ordersError || contractorsError || refundsError || squareRefundsError) return NextResponse.json({ error: "Contractor, order, or refund details could not be loaded." }, { status: 500 });
+  if (ordersError || contractorsError || refundsError || squareRefundsError || paymentsError) return NextResponse.json({ error: "Contractor, order, payment, or refund details could not be loaded." }, { status: 500 });
 
   const orderById = new Map((orders ?? []).map(row => [row.id, row]));
+  const paymentProviderByOrderId = new Map((payments ?? []).map(row => [row.order_id, row.payment_provider]));
   const contractorById = new Map((contractors ?? []).map(row => [row.id, row.full_name]));
   const refundsByOrder = new Map<string, Array<{ id: string; status: string; amount_cents: number; source: string }>>();
   for (const refund of refunds ?? []) {
@@ -76,6 +78,7 @@ export async function GET(request: Request) {
         ...row,
         order_number: order?.order_number ?? null,
         order_status: order?.status ?? "unknown",
+        payment_provider: paymentProviderByOrderId.get(row.order_id) ?? "unknown",
         contractor_name: contractorById.get(row.contractor_id) || "Approved washer",
         refunds: refundsByOrder.get(row.order_id) ?? [],
       };
@@ -139,6 +142,14 @@ export async function POST(request: Request) {
     if (action === "mark_paid" || action === "mark_failed") {
       const earningId = String(body.earningId ?? "");
       if (!uuidPattern.test(earningId)) return NextResponse.json({ error: "A valid earning ID is required." }, { status: 400 });
+      const { data: earning, error: earningError } = await db.from("contractor_earnings")
+        .select("order_id,status,payout_provider").eq("id", earningId).maybeSingle();
+      if (earningError || !earning) return NextResponse.json({ error: "The scheduled payout record could not be verified." }, { status: 404 });
+      const { data: payment, error: paymentError } = await db.from("payments")
+        .select("payment_provider").eq("order_id", earning.order_id).maybeSingle();
+      if (paymentError || payment?.payment_provider !== "square") {
+        return NextResponse.json({ error: "Stripe earnings must be released through Stripe Connect. Manual payout records are reserved for historical Square payments." }, { status: 409 });
+      }
       const paid = action === "mark_paid";
       const payoutReference = String(body.payoutReference ?? "").trim().slice(0, 200);
       const failureReason = String(body.failureReason ?? "").trim().slice(0, 1000);
