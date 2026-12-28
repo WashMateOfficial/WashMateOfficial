@@ -38,6 +38,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order. WashMate support must prepare customer checkout before work begins." });
   }
 
+  const squareEnvironment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
+  if (squareEnvironment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
+    return NextResponse.json({
+      ok: true, assigned: true, checkoutReady: false,
+      message: "You claimed this order. WashMate live checkout is not enabled yet; support will prepare the customer payment link.",
+    });
+  }
+  if (squareEnvironment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED !== "true") {
+    return NextResponse.json({
+      ok: true, assigned: true, checkoutReady: false,
+      message: "You claimed this order. WashMate checkout is waiting for tax configuration verification; support will prepare the customer payment link.",
+    });
+  }
   try {
     await getSquarePlatformAccessToken();
   } catch {
