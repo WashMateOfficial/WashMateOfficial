@@ -71,7 +71,31 @@ export default function WasherPayoutsPage() {
     void refreshEarnings();
   }, [refreshStatus, refreshEarnings]);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    refresh();
+    const reason = new URLSearchParams(window.location.search).get("connection");
+    if (!reason) return;
+    const messages: Record<string, string> = {
+      connected: "Square seller account connected successfully.",
+      cancelled: "Square authorization was cancelled. You can try connecting again.",
+      invalid: "Square returned an incomplete authorization response. Please try again.",
+      expired: "This Square authorization link expired or was already used. Start a fresh connection.",
+      unauthorized: "The WashMate account used for this connection is not an approved washer or administrator.",
+      replayed: "This Square authorization was already processed. Start a fresh connection if needed.",
+      configuration: "WashMate's Square OAuth configuration is incomplete. The team needs to check the Render settings.",
+      token_exchange_failed: "Square did not accept the authorization code. Check that the Sandbox app ID and secret belong to the same Square application and that the callback URL matches exactly.",
+      token_status_failed: "WashMate received a token from Square but could not verify its permissions. Please retry; if it repeats, the integration needs investigation.",
+      token_identity_mismatch: "The authorization belongs to a different Square application than the one configured in WashMate. The Sandbox application credentials need to be checked.",
+      missing_permissions: "The Square account did not grant every permission WashMate needs. Reconnect and approve all requested permissions.",
+      merchant_lookup_failed: "Square did not return a seller account for this authorization.",
+      us_usd_location_required: "This Square seller account needs an active United States location using USD.",
+      save_failed: "Square authorization succeeded, but WashMate could not save the seller connection. The team needs to inspect the staging database.",
+      unexpected_error: "Square returned to WashMate, but an unexpected error interrupted setup. Please retry after the team reviews the logs.",
+    };
+    setMessage(messages[reason] ?? "Square connection returned an unrecognized status. Please contact WashMate support.");
+    if (reason === "connected") void refreshStatus();
+    window.history.replaceState({}, "", window.location.pathname);
+  }, [refresh, refreshStatus]);
 
   async function connect() {
     setWorking(true);
@@ -165,7 +189,7 @@ export default function WasherPayoutsPage() {
             </div>
           )}
         </section>
-        <p style={{ marginTop: 20, color: "#78857d", fontSize: 12, lineHeight: 1.6 }}>Washer compensation is $27 for each standard bag, including additional bags in the same order, plus one $5.99 pickup/delivery payment per order. Square processing fees are recorded separately; actual seller proceeds may vary from the target and are shown for reconciliation. Tips are assigned to the washer. This page does not promise instant bank transfers.</p>
+        <p style={{ marginTop: 20, color: "#78857d", fontSize: 12, lineHeight: 1.6 }}>Washer compensation is 65% of the laundry subtotal plus the full $5.99 pickup/delivery fee per order. Square processing fees are recorded separately, so actual seller proceeds may vary and are shown for reconciliation. Tips are assigned to the washer. This page does not promise instant bank transfers.</p>
       </section>
     </main>
   );
