@@ -24,6 +24,10 @@ export function RefundActions({ id, status, providerRefundId }: { id: string; st
     try {
       const response = await fetch(`/api/admin/refunds/${id}/issue`, { method:"POST" });
       const data = await response.json();
+      if (response.status === 202) {
+        setMessage(data.error ?? data.warning ?? "Stripe accepted the refund; WashMate needs a manual reconciliation check.");
+        return;
+      }
       if (!response.ok) throw new Error(data.error ?? "Could not issue refund.");
       setMessage(`Refund submitted: ${data.status}`);
       window.location.reload();
