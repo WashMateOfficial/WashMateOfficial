@@ -203,7 +203,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   if (confirmedEventError) throw confirmedEventError;
 }
 
-async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, refund: Record<string, unknown>, eventId: string) {
+async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, refund: Record<string, unknown>) {
   const refundId = String(refund.id ?? "");
   if (!refundId) return;
   const metadata = (refund.metadata ?? {}) as Record<string, unknown>;
@@ -225,11 +225,6 @@ async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, re
   }
   const { error } = await update;
   if (error) throw error;
-
-  const { error: eventError } = await db.from("payment_webhook_events").update({
-    error_message: null,
-  }).eq("stripe_event_id", eventId);
-  if (eventError) throw eventError;
 }
 
 async function processChargeRefund(db: ReturnType<typeof createAdminClient>, charge: StripeCharge, eventId: string) {
@@ -470,7 +465,7 @@ export async function POST(request: Request) {
     } else if (event.type === "charge.refunded") {
       await processChargeRefund(db, object as StripeCharge, event.id);
     } else if (event.type === "refund.updated") {
-      await processRefundUpdated(db, object, event.id);
+      await processRefundUpdated(db, object);
     } else if (event.type === "transfer.reversed") {
       await processTransferReversed(db, object, event.id);
     } else if (event.type === "transfer.reversal.failed") {
