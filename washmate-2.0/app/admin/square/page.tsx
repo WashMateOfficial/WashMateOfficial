@@ -106,7 +106,7 @@ export default function AdminSquarePage() {
             {status.connectedByCurrentUser ? <button className="button button-light" style={{ marginLeft: 8 }} type="button" disabled={working} onClick={() => void disconnect()}>Revoke company connection</button> : <p style={{ color: "#637168", fontSize: 12 }}>This company connection belongs to another WashMate administrator. Do not create a second active connection.</p>}
           </> : <>
             <strong>Company Square account not connected</strong>
-            <p style={{ color: "#637168", fontSize: 13 }}>Connect WashMate's own Square merchant account. Do not use a washer's personal Square account.</p>
+            <p style={{ color: "#637168", fontSize: 13 }}>Connect WashMate&apos;s own Square merchant account. Do not use a washer&apos;s personal Square account.</p>
             <button className="button button-dark" type="button" disabled={working} onClick={() => void connect()}>{working ? "Opening Square…" : "Connect WashMate Square"} <span>→</span></button>
           </>}
           {message && <p role="status" style={{ marginTop: 14, color: "#52685a" }}>{message}</p>}

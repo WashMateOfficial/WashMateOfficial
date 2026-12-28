@@ -82,12 +82,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "The original payment does not belong to WashMate's configured Square merchant location." }, { status: 409 });
     }
 
-    const { data: previousRefunds, error: refundsError } = await admin.from("refund_requests")
-      .select("requested_amount_cents")
-      .eq("payment_id", payment.id).neq("id", refundRequest.id)
-      .in("status", ["pending_review", "approved", "processing", "succeeded"]);
-    if (refundsError) return NextResponse.json({ error: "Existing refund requests could not be checked." }, { status: 500 });
-    const priorAmount = (previousRefunds ?? []).reduce((sum, item) => sum + Number(item.requested_amount_cents), 0);
+    const [{ data: previousRefunds, error: refundsError }, { data: previousSquareRefunds, error: squareRefundsError }] = await Promise.all([
+      admin.from("refund_requests").select("square_refund_id,requested_amount_cents")
+        .eq("payment_id", payment.id).neq("id", refundRequest.id)
+        .in("status", ["pending_review", "approved", "processing", "succeeded"]),
+      admin.from("square_refunds").select("square_refund_id,amount_cents")
+        .eq("payment_id", payment.id).in("status", ["PENDING", "COMPLETED"]),
+    ]);
+    if (refundsError || squareRefundsError) return NextResponse.json({ error: "Existing refund requests could not be checked." }, { status: 500 });
+    const squareRefundIds = new Set((previousSquareRefunds ?? []).map(item => item.square_refund_id));
+    const squareRefundTotal = (previousSquareRefunds ?? []).reduce((sum, item) => sum + Number(item.amount_cents), 0);
+    const requestOnlyTotal = (previousRefunds ?? [])
+      .filter(item => !item.square_refund_id || !squareRefundIds.has(item.square_refund_id))
+      .reduce((sum, item) => sum + Number(item.requested_amount_cents), 0);
+    const priorAmount = squareRefundTotal + requestOnlyTotal;
     const remaining = Number(payment.amount_cents) - priorAmount;
     const amount = Number(refundRequest.requested_amount_cents);
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > remaining) {

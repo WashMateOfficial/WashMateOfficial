@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 type SquareMoney = { amount?: number; currency?: string };
 type SquarePayment = { id: string; status: string; order_id?: string; reference_id?: string; location_id?: string; amount_money?: SquareMoney; processing_fee?: Array<{ amount_money?: SquareMoney }>; created_at?: string; updated_at?: string };
 type SquareOrder = { id: string; location_id?: string; reference_id?: string; total_money?: SquareMoney; total_tax_money?: SquareMoney };
-type SquareRefund = { id: string; status?: string; amount_money?: SquareMoney };
+type SquareRefund = { id: string; payment_id?: string; status?: string; amount_money?: SquareMoney; app_fee_money?: SquareMoney };
 type SquareWebhookEvent = {
   event_id?: string;
   merchant_id?: string;
@@ -163,35 +163,149 @@ async function createReceipts(
 
 async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refund: SquareRefund | undefined, eventId: string) {
   if (!refund?.id) return;
-  const squareStatus = refund.status ?? "";
+  const now = new Date().toISOString();
+  const { data: squareRefundRecord, error: squareRefundError } = await admin.from("square_refunds")
+    .select("refund_request_id,status").eq("square_refund_id", refund.id).maybeSingle();
+  if (squareRefundError) throw squareRefundError;
+  const terminalStatuses = ["COMPLETED", "FAILED", "REJECTED"];
+  const squareStatus = squareRefundRecord?.status && terminalStatuses.includes(squareRefundRecord.status)
+    ? squareRefundRecord.status
+    : (refund.status ?? "");
   const status = squareStatus === "COMPLETED" ? "succeeded"
     : ["FAILED", "REJECTED"].includes(squareStatus) ? "failed" : "processing";
-  const now = new Date().toISOString();
 
-  const { data: squareRefundRecord, error: squareRefundError } = await admin.from("square_refunds").update({
-    status: squareStatus,
-    updated_at: now,
-  }).eq("square_refund_id", refund.id)
-    .select("refund_request_id").maybeSingle();
-  if (squareRefundError) throw squareRefundError;
-
-  let refundRequest: { id: string; payment_id: string; order_id: string; ticket_id: string } | null = null;
+  let refundRequest: { id: string; payment_id: string; order_id: string; ticket_id: string; requested_amount_cents: number } | null = null;
   if (squareRefundRecord?.refund_request_id) {
     const { data, error } = await admin.from("refund_requests").update({
       status, square_refund_id: refund.id, updated_at: now,
     }).eq("id", squareRefundRecord.refund_request_id)
-      .select("id,payment_id,order_id,ticket_id").maybeSingle();
+      .select("id,payment_id,order_id,ticket_id,requested_amount_cents").maybeSingle();
     if (error) throw error;
     refundRequest = data;
   } else {
     const { data, error } = await admin.from("refund_requests").update({
       status, square_refund_id: refund.id, updated_at: now,
     }).eq("square_refund_id", refund.id)
-      .select("id,payment_id,order_id,ticket_id").maybeSingle();
+      .select("id,payment_id,order_id,ticket_id,requested_amount_cents").maybeSingle();
     if (error) throw error;
     refundRequest = data;
   }
-  if (!refundRequest) return;
+  if (refundRequest) {
+    const refundAmount = Number(refund.amount_money?.amount ?? 0);
+    if (!Number.isSafeInteger(refundAmount) || refundAmount <= 0
+        || refund.amount_money?.currency !== "USD"
+        || refundAmount !== Number(refundRequest.requested_amount_cents)) {
+      throw new Error("Square refund amount or currency does not match the approved WashMate refund request.");
+    }
+    const { error: refundUpsertError } = await admin.from("square_refunds").upsert({
+      square_refund_id: refund.id,
+      refund_request_id: refundRequest.id,
+      payment_id: refundRequest.payment_id,
+      order_id: refundRequest.order_id,
+      amount_cents: refundAmount,
+      app_fee_refunded_cents: Number(refund.app_fee_money?.amount ?? 0),
+      status: squareStatus,
+      reason: "Square refund reconciled from webhook.",
+      updated_at: now,
+    }, { onConflict: "square_refund_id" });
+    if (refundUpsertError) throw refundUpsertError;
+  }
+
+  if (!refundRequest) {
+    // A refund created directly in the Square Dashboard has no WashMate
+    // refund_request_id. Still reconcile it so contractor payouts are held.
+    if (!refund.payment_id) throw new Error("Square refund is not linked to a payment.");
+    const { data: externalPayment, error: externalPaymentError } = await admin.from("payments")
+      .select("id,order_id,customer_id,amount_cents,currency")
+      .eq("payment_provider", "square").eq("square_payment_id", refund.payment_id).maybeSingle();
+    if (externalPaymentError) throw externalPaymentError;
+    if (!externalPayment) return; // Refund belongs to another Square transaction, not a WashMate order.
+
+    const refundAmount = Number(refund.amount_money?.amount ?? 0);
+    if (!Number.isSafeInteger(refundAmount) || refundAmount <= 0 || refund.amount_money?.currency !== "USD") {
+      throw new Error("External Square refund amount or currency is invalid.");
+    }
+    const { error: externalUpsertError } = await admin.from("square_refunds").upsert({
+      square_refund_id: refund.id,
+      refund_request_id: null,
+      payment_id: externalPayment.id,
+      order_id: externalPayment.order_id,
+      amount_cents: refundAmount,
+      app_fee_refunded_cents: Number(refund.app_fee_money?.amount ?? 0),
+      status: squareStatus,
+      reason: "Square refund detected outside the WashMate refund workflow.",
+      updated_at: now,
+    }, { onConflict: "square_refund_id" });
+    if (externalUpsertError) throw externalUpsertError;
+
+    if (status === "processing" || status === "succeeded") {
+      const { error: holdError } = await admin.from("contractor_earnings").update({
+        status: "held",
+        held_reason: "External Square refund detected; staff reconciliation required before contractor payout.",
+        updated_at: now,
+      }).eq("order_id", externalPayment.order_id).in("status", ["pending", "approved", "scheduled"]);
+      if (holdError) throw holdError;
+    } else if (status === "failed") {
+      const [{ data: otherSquareRefunds, error: otherSquareError }, { data: otherRequests, error: otherRequestError }] = await Promise.all([
+        admin.from("square_refunds").select("square_refund_id")
+          .eq("payment_id", externalPayment.id).neq("square_refund_id", refund.id).in("status", ["PENDING", "COMPLETED"]).limit(1),
+        admin.from("refund_requests").select("id")
+          .eq("payment_id", externalPayment.id).in("status", ["pending_review", "approved", "processing", "succeeded"]).limit(1),
+      ]);
+      if (otherSquareError || otherRequestError) throw otherSquareError ?? otherRequestError;
+      if (!otherSquareRefunds?.length && !otherRequests?.length) {
+        const { error: releaseError } = await admin.from("contractor_earnings").update({
+          status: "pending", held_reason: null, updated_at: now,
+        }).eq("order_id", externalPayment.order_id).eq("status", "held").ilike("held_reason", "External Square refund%");
+        if (releaseError) throw releaseError;
+      }
+    }
+
+    if (status === "succeeded") {
+      const [{ data: completedRefunds, error: completedError }, { data: succeededRequests, error: requestsError }] = await Promise.all([
+        admin.from("square_refunds").select("square_refund_id,amount_cents")
+          .eq("payment_id", externalPayment.id).eq("status", "COMPLETED"),
+        admin.from("refund_requests").select("square_refund_id,requested_amount_cents")
+          .eq("payment_id", externalPayment.id).eq("status", "succeeded"),
+      ]);
+      if (completedError || requestsError) throw completedError ?? requestsError;
+      const completedIds = new Set((completedRefunds ?? []).map(row => row.square_refund_id));
+      const completedSquareTotal = (completedRefunds ?? []).reduce((sum, row) => sum + Number(row.amount_cents), 0);
+      const requestOnlyTotal = (succeededRequests ?? [])
+        .filter(row => !row.square_refund_id || !completedIds.has(row.square_refund_id))
+        .reduce((sum, row) => sum + Number(row.requested_amount_cents), 0);
+      const refunded = completedSquareTotal + requestOnlyTotal;
+      const paymentStatus = refunded >= Number(externalPayment.amount_cents) ? "refunded" : "partially_refunded";
+      const { error: paymentUpdateError } = await admin.from("payments").update({
+        status: paymentStatus, updated_at: now,
+      }).eq("id", externalPayment.id);
+      if (paymentUpdateError) throw paymentUpdateError;
+      if (paymentStatus === "refunded") {
+        const { error: orderUpdateError } = await admin.from("orders").update({
+          status: "refunded", updated_at: now,
+        }).eq("id", externalPayment.order_id).neq("status", "refunded");
+        if (orderUpdateError) throw orderUpdateError;
+      }
+    }
+
+    const { data: existingExternalEvent, error: externalEventLookupError } = await admin.from("order_events")
+      .select("id").eq("order_id", externalPayment.order_id)
+      .contains("metadata", { square_event_id: eventId }).maybeSingle();
+    if (externalEventLookupError) throw externalEventLookupError;
+    if (!existingExternalEvent) {
+      const { error: externalEventError } = await admin.from("order_events").insert({
+        order_id: externalPayment.order_id,
+        actor_id: null,
+        event_type: "external_square_refund_detected",
+        from_status: null,
+        to_status: null,
+        message: "A Square refund was detected outside WashMate's refund workflow. Contractor payout is held pending staff reconciliation.",
+        metadata: { square_event_id: eventId, square_refund_id: refund.id, square_payment_id: refund.payment_id, refund_status: squareStatus },
+      });
+      if (externalEventError) throw externalEventError;
+    }
+    return;
+  }
 
   if (status === "processing" || status === "succeeded") {
     // Keep unpaid contractor earnings out of payout batches while a customer
@@ -222,10 +336,19 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
     const { data: payment, error: paymentError } = await admin.from("payments")
       .select("amount_cents,customer_id").eq("id", refundRequest.payment_id).single();
     if (paymentError) throw paymentError;
-    const { data: completed, error: completedError } = await admin.from("refund_requests")
-      .select("requested_amount_cents").eq("payment_id", refundRequest.payment_id).eq("status", "succeeded");
-    if (completedError) throw completedError;
-    const refunded = (completed ?? []).reduce((sum, row) => sum + Number(row.requested_amount_cents), 0);
+    const [{ data: completedRefunds, error: completedError }, { data: succeededRequests, error: requestsError }] = await Promise.all([
+      admin.from("square_refunds").select("square_refund_id,amount_cents")
+        .eq("payment_id", refundRequest.payment_id).eq("status", "COMPLETED"),
+      admin.from("refund_requests").select("square_refund_id,requested_amount_cents")
+        .eq("payment_id", refundRequest.payment_id).eq("status", "succeeded"),
+    ]);
+    if (completedError || requestsError) throw completedError ?? requestsError;
+    const completedIds = new Set((completedRefunds ?? []).map(row => row.square_refund_id));
+    const completedSquareTotal = (completedRefunds ?? []).reduce((sum, row) => sum + Number(row.amount_cents), 0);
+    const requestOnlyTotal = (succeededRequests ?? [])
+      .filter(row => !row.square_refund_id || !completedIds.has(row.square_refund_id))
+      .reduce((sum, row) => sum + Number(row.requested_amount_cents), 0);
+    const refunded = completedSquareTotal + requestOnlyTotal;
     const paymentStatus = refunded >= payment.amount_cents ? "refunded" : "partially_refunded";
     const { error: updateError } = await admin.from("payments").update({
       status: paymentStatus, updated_at: now,

@@ -162,7 +162,7 @@ The current code audit confirms that the main payment path is still seller-conne
 
 ## Implementation branch progress — December 28, 2026
 
-The following work has been committed to `feat/washmate-merchant-checkout-contractor-ledger`, based directly on the Render-connected `washmate-2.0-foundation` branch. The work remains isolated in a draft pull request and has not been merged or deployed.
+PR #72 merged the merchant-checkout and contractor-ledger implementation into `washmate-2.0-foundation`. Render automatically attempted the merge commit and the build failed at ESLint. The follow-up branch `fix/washmate-post-merge-accounting-and-render-build` is based directly on the updated Render-connected branch and contains four focused follow-up changes; it has not been merged or deployed.
 
 ### Implemented in the branch
 
@@ -178,13 +178,19 @@ The following work has been committed to `feat/washmate-merchant-checkout-contra
 - Added admin controls to approve delivered contractor earnings, create/approve payout batches, record exact external payment references, mark payout failures, retry eligible failed earnings, and cancel unpaid batches. These are ledger controls only; no money is transferred automatically.
 - Added a recovery path for Square payment confirmations arriving after an order was cancelled or refunded; such payments are flagged for manual review and do not create contractor earnings.
 - Checkout sessions are safely refreshed per order, and customer checkout links use the originating request host so preview links do not point at the production customer domain.
+- Corrected the Render ESLint failures by escaping apostrophes in the dispatch and company Square pages.
+- Added gross-revenue accounting so the order records WashMate's 35% gross share separately from actual/estimated Square processing costs; Square application fees remain zero.
+- Added a database trigger that places unpaid contractor earnings on hold when an order is cancelled or refunded.
+- Corrected payout-batch retry eligibility so earnings from a cancelled batch can be placed into a new batch after review.
+- Hardened contractor earning creation to verify the paid Square payment matches the order, customer, assigned contractor, currency, and amount before recording an earning.
+- Reconciled Square Dashboard refunds as external refund events, held unpaid contractor earnings, and included external refunds in customer refund limits and payout approval checks.
 
-### Still required before merge
+### Still required before follow-up merge
 
-1. Run TypeScript, ESLint, production build, and SQL migration validation. GitHub returned no status checks or workflow runs for the latest branch commit, and this environment could not run the repository build locally.
+1. Run TypeScript, ESLint, production build, and SQL migration validation on the follow-up branch. The previous Render build compiled successfully but failed on the two JSX apostrophe lint errors; those two lines are now corrected.
 2. Exercise the full Sandbox lifecycle: washer claim, company checkout, duplicate/late webhooks, customer refund request, refund approval/rejection/failure, payout batch cancellation, payout success/failure, and retry.
 3. Complete a separately reviewed adjustment workflow for completed refunds after contractor earnings have already been paid. The current implementation deliberately holds unpaid earnings and does not silently rewrite paid rows.
 4. Review remaining legacy seller-connected tables, routes, and helper references. Historical records must be retained; only washer-facing connection requirements should be retired.
 5. After administrator OAuth is connected in preview, set `SQUARE_PLATFORM_MERCHANT_ID` and `SQUARE_PLATFORM_LOCATION_ID` to the exact merchant/location values shown on `/admin/square`. Do not copy access tokens into environment variables or browser code.
-6. Apply migrations to preview/staging only after SQL review and explicit approval, then run end-to-end Sandbox tests. Production remains disabled.
+6. The connected preview database currently stops at migration `20261227234414`; all 15 migrations dated `20261228` remain unapplied. Review and apply them to preview only after explicit approval, then run end-to-end Sandbox tests. Production remains untouched.
 
