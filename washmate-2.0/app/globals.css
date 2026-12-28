@@ -231,3 +231,31 @@
 .wm-address-status-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 .wm-address-selected-summary{margin:0;color:#3f5948;font-size:11px;font-weight:600;line-height:1.5}
+
+
+/* Homepage accessibility: meet WCAG AA contrast for supporting copy and labels */
+.hero-lede,
+.trust-row,
+.art-note small,
+.section-heading > p,
+.service-detail,
+.selection-note,
+.steps p,
+.steps b,
+.provider-card p,
+.provider-caption,
+.footer-inner {
+  color: #52645a;
+}
+
+.nav-links {
+  color: #52645a;
+}
+
+.art-note small {
+  color: #52645a;
+}
+
+.steps b {
+  color: #52645a;
+}
