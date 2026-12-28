@@ -116,8 +116,8 @@ export async function POST(request: Request) {
       const emailResult = await sendWashMateEmail({
         to: customerEmail,
         subject: `Washer assigned to WashMate order #${order.order_number}`,
-        text: `A WashMate washer has accepted your order. Open your secure Stripe checkout link within 30 minutes. Once opened, the Stripe checkout session remains available for up to 35 minutes: ${checkoutUrl.toString()}\n\nYou have not been charged until you complete checkout.`,
-        html: `<h2>Your WashMate washer is assigned</h2><p>Open your secure Stripe checkout link within 30 minutes. Once opened, the Stripe checkout session remains available for up to 35 minutes.</p><p><a href="${checkoutUrl.toString()}">Continue to secure checkout</a></p><p>You have not been charged until checkout is completed.</p>`,
+        text: `A WashMate washer has accepted your order. Open your secure Stripe checkout link within 35 minutes. Once opened, the Stripe checkout session remains available for up to 35 minutes: ${checkoutUrl.toString()}\n\nYou have not been charged until you complete checkout.`,
+        html: `<h2>Your WashMate washer is assigned</h2><p>Open your secure Stripe checkout link within 35 minutes. Once opened, the Stripe checkout session remains available for up to 35 minutes.</p><p><a href="${checkoutUrl.toString()}">Continue to secure checkout</a></p><p>You have not been charged until checkout is completed.</p>`,
         idempotencyKey: `customer-checkout-ready/${orderId}`,
       });
       customerNotified = emailResult.ok;
