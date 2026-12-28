@@ -226,18 +226,16 @@ async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, re
   const { error } = await update;
   if (error) throw error;
 
-  // Refunds can remain pending and later succeed or fail. Re-read the charge
-  // only after a final refund status so payment and washer-ledger state reflect
-  // settled refunds rather than the initial pending request.
-  if (["succeeded", "failed", "canceled"].includes(stripeStatus)) {
-    const chargeValue = refund.charge;
-    const chargeId = typeof chargeValue === "string"
-      ? chargeValue
-      : String((chargeValue as Record<string, unknown> | null)?.id ?? "");
-    if (chargeId) {
-      const charge = await stripeRequest<StripeCharge>(`/v1/charges/${encodeURIComponent(chargeId)}`);
-      await processChargeRefund(db, charge, eventId);
-    }
+  // Re-read the charge on every refund lifecycle event. Pending amounts are
+  // reserved and hold washer earnings, but only succeeded refunds count toward
+  // the customer's final refunded total or trigger a transfer reversal.
+  const chargeValue = refund.charge;
+  const chargeId = typeof chargeValue === "string"
+    ? chargeValue
+    : String((chargeValue as Record<string, unknown> | null)?.id ?? "");
+  if (chargeId) {
+    const charge = await stripeRequest<StripeCharge>(`/v1/charges/${encodeURIComponent(chargeId)}`);
+    await processChargeRefund(db, charge, eventId);
   }
 }
 
