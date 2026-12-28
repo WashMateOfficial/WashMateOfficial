@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 type SquareStatus = {
   connected: boolean;
+  connectedByCurrentUser: boolean;
   status: string;
   merchantId: string | null;
   locationId: string | null;
@@ -102,7 +103,7 @@ export default function AdminSquarePage() {
               Do not put access tokens in browser settings or client code.
             </p>
             <button className="button button-light" type="button" disabled={working} onClick={() => void refresh()}>Refresh status</button>
-            <button className="button button-light" style={{ marginLeft: 8 }} type="button" disabled={working} onClick={() => void disconnect()}>Revoke company connection</button>
+            {status.connectedByCurrentUser ? <button className="button button-light" style={{ marginLeft: 8 }} type="button" disabled={working} onClick={() => void disconnect()}>Revoke company connection</button> : <p style={{ color: "#637168", fontSize: 12 }}>This company connection belongs to another WashMate administrator. Do not create a second active connection.</p>}
           </> : <>
             <strong>Company Square account not connected</strong>
             <p style={{ color: "#637168", fontSize: 13 }}>Connect WashMate's own Square merchant account. Do not use a washer's personal Square account.</p>
