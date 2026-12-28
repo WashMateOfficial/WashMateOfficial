@@ -50,8 +50,11 @@ begin
     select 1 from public.refund_requests
     where order_id = v_earning.order_id
       and status in ('pending_review','approved','processing','succeeded')
+  ) or exists (
+    select 1 from public.square_refunds
+    where order_id = v_earning.order_id and status in ('PENDING','COMPLETED')
   ) then
-    raise exception 'A customer refund is pending or has completed; staff must reconcile it before approving contractor earnings';
+    raise exception 'A customer or Square refund is pending or has completed; staff must reconcile it before approving contractor earnings';
   end if;
 
   update public.contractor_earnings
