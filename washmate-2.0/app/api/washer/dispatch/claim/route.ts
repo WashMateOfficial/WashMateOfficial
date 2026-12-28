@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order. Checkout preparation needs administrator review." });
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+  const baseUrl = new URL(request.url).origin;
   const checkoutUrl = new URL("/checkout/square", baseUrl);
   checkoutUrl.searchParams.set("token", checkoutToken);
   const booking = (order.booking_details ?? {}) as Record<string, unknown>;
