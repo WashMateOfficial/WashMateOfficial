@@ -87,6 +87,9 @@ begin
   if not found or v_order.provider_id is null or not exists (select 1 from public.profiles where id = v_order.provider_id and role = 'provider') then
     raise exception 'Paid WashMate order with an assigned contractor was not found';
   end if;
+  if v_order.status in ('cancelled','refunded') then
+    raise exception 'A cancelled or refunded order cannot create a new contractor earning';
+  end if;
 
   select * into v_payment
   from public.payments
