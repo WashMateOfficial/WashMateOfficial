@@ -37,8 +37,8 @@ export async function POST(request: Request) {
   if (orderError || paymentError) {
     return NextResponse.json({ error: "WashMate could not verify this order. Please try again." }, { status: 500 });
   }
-  if (!order || order.status !== "pending_payment" || !order.provider_id) {
-    return NextResponse.json({ error: "This order is not yet assigned and ready for customer payment." }, { status: 409 });
+  if (!order || order.status !== "pending_payment" || order.provider_id) {
+    return NextResponse.json({ error: "This order is not awaiting customer payment. Only an unassigned order can enter checkout." }, { status: 409 });
   }
   if (!payment) {
     return NextResponse.json({ error: "No payment reservation is attached to this order. Contact WashMate support before attempting payment." }, { status: 409 });
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   if (payment.payment_provider !== "stripe") {
     return NextResponse.json({ error: "This payment reservation is not configured for Stripe checkout. Contact WashMate support to review the order; do not submit another payment." }, { status: 409 });
   }
-  if (payment.status !== "pending" || payment.provider_id !== order.provider_id
+  if (payment.status !== "pending" || payment.provider_id !== null
     || payment.amount_cents !== order.total_cents + Number(payment.tip_cents ?? 0)) {
     return NextResponse.json({ error: "The secure Stripe payment reservation is not ready. Please contact WashMate support." }, { status: 409 });
   }
