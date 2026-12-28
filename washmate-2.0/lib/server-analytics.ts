@@ -4,7 +4,7 @@ const privateProperty = /(^|_)(email|phone|first_name|last_name|full_name|name|a
 
 /**
  * Best-effort server-side PostHog capture. Analytics outages must never fail
- * payment confirmation or Square webhook processing.
+ * payment confirmation or Stripe webhook processing.
  */
 export async function captureServerAnalyticsEvent(
   event: string,
