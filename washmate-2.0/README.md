@@ -77,6 +77,8 @@ Before creating washer connected accounts, switch the Stripe Dashboard to test m
 
 The Stripe sandbox webhook endpoint is registered at /api/stripe/webhook. It verifies Stripe signatures and accepts only sandbox events. Subscribe to Checkout completion/expiration/async outcomes, payment_intent.succeeded, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.created, refund.updated, refund.failed, and transfer.reversed. The handler also supports transfer.reversal.failed if Stripe enables that event for the sandbox account; the sandbox account currently denies access to that event.
 
+Accounts v2 capability updates use a separate thin-event destination at /api/stripe/connect-webhook. Configure a Stripe Workbench event destination with payload format Thin and subscribe to v2.core.account[configuration.recipient].capability_status_updated, v2.core.account[requirements].updated, and v2.core.account.closed. Store that destination's signing secret in STRIPE_CONNECT_WEBHOOK_SECRET; do not reuse the snapshot webhook secret. The thin-event handler verifies the signature and retrieves the current recipient account state before updating WashMate.
+
 Legacy Square webhook verification remains only for historical reconciliation. New customer checkout, washer onboarding, and washer payouts no longer use Square. The old Square checkout page and new Square OAuth start flow are retired.
 
 Do not alter legacy Vercel hosting, production DNS, production payment settings, or production database records as part of preview work. Production release requires a separate production service, verified configuration, and completed end-to-end acceptance tests.
