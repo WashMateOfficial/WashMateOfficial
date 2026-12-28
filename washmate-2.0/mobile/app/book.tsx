@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Link } from "expo-router";
 import type { User } from "@supabase/supabase-js";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
@@ -67,6 +67,10 @@ export default function BookingScreen() {
   const [message, setMessage] = useState("");
   const [submittedOrderNumber, setSubmittedOrderNumber] = useState<string | null>(null);
   const [submittedAmountCents, setSubmittedAmountCents] = useState<number | null>(null);
+  const [policyConsentEnabled, setPolicyConsentEnabled] = useState(false);
+  const [policyConsentAccepted, setPolicyConsentAccepted] = useState(false);
+  const [policyConsentAlreadyAccepted, setPolicyConsentAlreadyAccepted] = useState(false);
+  const [policyConsentLoading, setPolicyConsentLoading] = useState(false);
 
   useEffect(() => {
     const client = supabase;
@@ -97,6 +101,47 @@ export default function BookingScreen() {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user || !supabase) return;
+    let active = true;
+    setPolicyConsentLoading(true);
+    void (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) throw new Error("Sign-in session unavailable.");
+        const response = await fetch(API_BASE_URL + "/api/policy-consent", {
+          headers: { Authorization: "Bearer " + session.access_token },
+          cache: "no-store",
+        });
+        if (response.status === 401) {
+          if (active) {
+            setPolicyConsentEnabled(false);
+            setPolicyConsentAccepted(false);
+            setPolicyConsentAlreadyAccepted(false);
+          }
+          return;
+        }
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Unable to verify policy acceptance.");
+        if (active) {
+          const accepted = result.accepted === true;
+          setPolicyConsentEnabled(result.enabled === true);
+          setPolicyConsentAccepted(accepted);
+          setPolicyConsentAlreadyAccepted(accepted);
+        }
+      } catch {
+        if (active) {
+          setPolicyConsentEnabled(true);
+          setPolicyConsentAccepted(false);
+          setPolicyConsentAlreadyAccepted(false);
+        }
+      } finally {
+        if (active) setPolicyConsentLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [user]);
 
   const bags = Math.max(0, Math.min(20, Number(bagCount) || 0));
   const estimatedWeight = bags * WEIGHT_PER_BAG[bagFill];
@@ -130,6 +175,14 @@ export default function BookingScreen() {
       setError("Choose a pickup date within the next 7 days.");
       return;
     }
+    if (policyConsentLoading) {
+      setError("Please wait while WashMate verifies your policy acceptance, then try again.");
+      return;
+    }
+    if (policyConsentEnabled && !policyConsentAccepted) {
+      setError("Review and agree to the WashMate Terms of Service, Privacy Policy, and Refund & Cancellation Policy before submitting your booking.");
+      return;
+    }
     if (!fulfillmentDelayAccepted) {
       setError("Please acknowledge the launch-period fulfillment notice before submitting your booking.");
       return;
@@ -161,6 +214,7 @@ export default function BookingScreen() {
           pickupDate,
           pickupWindowStart,
           fulfillmentDelayAccepted,
+          policyConsentAccepted,
           serviceType,
           bagCount: bags,
           bagFill,
@@ -311,6 +365,30 @@ export default function BookingScreen() {
           </View>
         </View>
 
+        {policyConsentEnabled && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>WashMate policies</Text>
+            <Text style={styles.helper}>Review the policies before submitting your order.</Text>
+            <Text style={styles.policyLink} onPress={() => void Linking.openURL(API_BASE_URL + "/policies/terms")}>Terms of Service ↗</Text>
+            <Text style={styles.policyLink} onPress={() => void Linking.openURL(API_BASE_URL + "/policies/privacy")}>Privacy Policy ↗</Text>
+            <Text style={styles.policyLink} onPress={() => void Linking.openURL(API_BASE_URL + "/policies/refunds")}>Refund & Cancellation Policy ↗</Text>
+            {policyConsentAlreadyAccepted ? (
+              <Text style={styles.success}>Your account has already accepted the current versions of these policies.</Text>
+            ) : (
+              <View style={styles.checkRow}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: policyConsentAccepted }}
+                  onPress={() => setPolicyConsentAccepted((value) => !value)}
+                  style={[styles.check, policyConsentAccepted && styles.checkActive]}
+                >
+                  <Text style={styles.checkText}>{policyConsentAccepted ? "✓" : ""}</Text>
+                </Pressable>
+                <Text style={styles.body}>I have reviewed and agree to the WashMate Terms of Service, Privacy Policy, and Refund & Cancellation Policy.</Text>
+              </View>
+            )}
+          </View>
+        )}
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {!!message && <Text accessibilityRole="summary" style={styles.success}>{message}</Text>}
         <Pressable onPress={() => void startCheckout()} disabled={busy} style={[styles.primaryButton, busy && styles.disabled]}>
@@ -352,6 +430,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   error: { color: "#A12C25", fontSize: 13, lineHeight: 19 },
   success: { color: "#24634B", fontSize: 13, lineHeight: 19 },
+  policyLink: { color: "#2878C8", fontSize: 13, fontWeight: "700", textDecorationLine: "underline" },
   amount: { color: "#142A43", fontSize: 20, fontWeight: "800" },
   cardTitle: { color: "#142A43", fontSize: 17, fontWeight: "800" },
   secondaryButton: { borderWidth: 1, borderColor: "#DCE4EB", paddingVertical: 13, borderRadius: 11, alignItems: "center" },
