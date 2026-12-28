@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
+import { getSquarePlatformAccessToken } from "../../../../lib/payments/square";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,17 +74,11 @@ export async function GET(request: Request) {
         : !!row.machine_photo_object_path;
       return (standardClearance || provisionalClearance) && onboardingComplete && worksiteReady;
     }).map(row => row.user_id);
-    const { data: squareRows, error: squareRowsError } = eligibleWasherIds.length
-      ? await db.from("square_seller_connections").select("provider_id").in("provider_id", eligibleWasherIds).eq("connection_status", "active")
-      : { data: [], error: null };
-    if (squareRowsError) throw squareRowsError;
-    const squareConnectedIds = [...new Set((squareRows ?? []).map(row => row.provider_id))];
-
     let providers: Array<{ id: string; name: string; services: string[]; zipCodes: string[]; clearance: string }> = [];
-    if (squareConnectedIds.length) {
+    if (eligibleWasherIds.length) {
       const [{ data: profiles, error: profilesError }, { data: services, error: servicesError }] = await Promise.all([
-        db.from("profiles").select("id,full_name").in("id", squareConnectedIds).eq("role", "provider"),
-        db.from("provider_services").select("id,provider_id,display_name,service_id").in("provider_id", squareConnectedIds).eq("active", true),
+        db.from("profiles").select("id,full_name").in("id", eligibleWasherIds).eq("role", "provider"),
+        db.from("provider_services").select("id,provider_id,display_name,service_id").in("provider_id", eligibleWasherIds).eq("active", true),
       ]);
       if (profilesError) throw profilesError;
       if (servicesError) throw servicesError;
@@ -136,11 +131,13 @@ export async function POST(request: Request) {
   try {
     const auth = await authorize(request);
     if ("response" in auth) return auth.response;
-    const appId = process.env.SQUARE_APPLICATION_ID;
-    const encryptionKey = process.env.SQUARE_TOKEN_ENCRYPTION_KEY;
     const environment = process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox";
     const host = new URL(request.url).hostname;
-    if (!appId || !encryptionKey) return NextResponse.json({ error: "Square checkout is not configured yet. No checkout link was created." }, { status: 503 });
+    try {
+      await getSquarePlatformAccessToken();
+    } catch {
+      return NextResponse.json({ error: "WashMate's company Square merchant account is not configured. No checkout link was created." }, { status: 503 });
+    }
     if (host === "washmate-2-0-preview-tpt9.onrender.com" && environment !== "sandbox") {
       return NextResponse.json({ error: "The WashMate preview can issue Sandbox checkout links only." }, { status: 503 });
     }
@@ -166,10 +163,6 @@ export async function POST(request: Request) {
       if (!order || order.status !== "pending_payment" || !order.provider_id || !payment || payment.status !== "pending" || payment.provider_id !== order.provider_id || payment.payment_provider !== "square") {
         return NextResponse.json({ error: "This order is not assigned and awaiting Square payment." }, { status: 409 });
       }
-      const { data: seller, error: sellerError } = await db.from("square_seller_connections")
-        .select("location_id,connection_status").eq("provider_id", order.provider_id).maybeSingle();
-      if (sellerError) throw sellerError;
-      if (!seller || seller.connection_status !== "active" || !seller.location_id) return NextResponse.json({ error: "The assigned washer's Square connection is not active." }, { status: 409 });
       if (!pickupHold || pickupHold.status !== "held" || new Date(pickupHold.expires_at).getTime() <= Date.now()) {
         return NextResponse.json({ error: "The pickup reservation has expired. The customer must submit a new request with a fresh pickup window." }, { status: 409 });
       }
@@ -196,17 +189,16 @@ export async function POST(request: Request) {
     const db = createAdminClient();
     const [{ data: order, error: orderError }, { data: payment, error: paymentError },
       { data: application, error: applicationError }, { data: provider, error: providerError },
-      { data: washerApplication, error: washerApplicationError }, { data: seller, error: sellerError },
+      { data: washerApplication, error: washerApplicationError },
       { data: pickupHold, error: holdError }] = await Promise.all([
       db.from("orders").select("id,order_number,customer_id,status,provider_id,pickup_address,minimum_washer_capacity_lbs,requires_bedding_support,requires_comforter_support,booking_details").eq("id", orderId).maybeSingle(),
       db.from("payments").select("id,status,provider_id,payment_provider").eq("order_id", orderId).maybeSingle(),
       db.from("provider_applications").select("id").eq("user_id", providerId).eq("status", "approved").limit(1).maybeSingle(),
       db.from("profiles").select("id").eq("id", providerId).eq("role", "provider").maybeSingle(),
       db.from("washer_applications").select("application_status,screening_status,authorized_at,authorization_revoked_at,provisional_clearance_until,provisional_clearance_approved_by,provisional_identity_reviewed_at,provisional_identity_reviewed_by,training_completed_at,quiz_passed_at,quiz_score,driver_license_object_path,machine_photo_object_path,uses_partner_laundromat,partner_laundromat_id").eq("user_id", providerId).maybeSingle(),
-      db.from("square_seller_connections").select("location_id,connection_status").eq("provider_id", providerId).maybeSingle(),
       db.from("pickup_window_holds").select("status,expires_at").eq("order_id", orderId).maybeSingle(),
     ]);
-    if (orderError || paymentError || applicationError || providerError || washerApplicationError || sellerError || holdError) throw orderError || paymentError || applicationError || providerError || washerApplicationError || sellerError || holdError;
+    if (orderError || paymentError || applicationError || providerError || washerApplicationError || holdError) throw orderError || paymentError || applicationError || providerError || washerApplicationError || holdError;
     if (!order || order.status !== "pending_payment" || order.provider_id) {
       return NextResponse.json({ error: "This order is no longer awaiting washer assignment." }, { status: 409 });
     }
@@ -238,9 +230,6 @@ export async function POST(request: Request) {
         .select("id").eq("provider_id", providerId).eq("partner_id", washerApplication.partner_laundromat_id).eq("status", "approved").maybeSingle();
       if (partnerAccessError) throw partnerAccessError;
       if (!partnerAccess) return NextResponse.json({ error: "The washer's partner laundromat access must be approved before assignment." }, { status: 409 });
-    }
-    if (!seller || seller.connection_status !== "active" || !seller.location_id) {
-      return NextResponse.json({ error: "The selected washer must connect an active Square account before assignment." }, { status: 409 });
     }
     if (!pickupHold || pickupHold.status !== "held" || new Date(pickupHold.expires_at).getTime() <= Date.now()) {
       return NextResponse.json({ error: "The pickup reservation has expired. Ask the customer to submit a new request with a fresh pickup window." }, { status: 409 });
@@ -325,7 +314,7 @@ export async function POST(request: Request) {
       event_type: "admin_provider_assigned",
       from_status: "pending_payment",
       to_status: "pending_payment",
-      message: "Administrator assigned an approved, Square-connected washer before customer payment.",
+      message: "Administrator assigned an approved washer before customer payment.",
       metadata: { provider_id: providerId, checkout_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString() },
     });
     if (eventError) console.error("WashMate dispatch audit event could not be recorded:", eventError.message);
