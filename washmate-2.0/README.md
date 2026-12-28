@@ -77,7 +77,7 @@ Before creating washer connected accounts, switch the Stripe Dashboard to test m
 
 The Stripe webhook endpoint is /api/stripe/webhook. It verifies Stripe signatures and accepts only sandbox events. Subscribe to Checkout completion/expiration/async outcomes, payment_intent.succeeded, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.updated, and transfer.reversed. The handler also supports transfer.reversal.failed if Stripe enables that event for the sandbox account.
 
-Square checkout, seller connections, webhook handlers, refund issuance, and environment configuration have been removed from the active application. Historical provider records are archived by the forward-only cleanup migration.
+Legacy processor checkout, seller connections, webhook handlers, refund issuance, and environment configuration have been removed from the active application. Historical provider records are archived by the forward-only cleanup migration.
 
 Do not alter legacy Vercel hosting, production DNS, production payment settings, or production database records as part of preview work. Production release requires a separate production service, verified configuration, and completed end-to-end acceptance tests.
 
