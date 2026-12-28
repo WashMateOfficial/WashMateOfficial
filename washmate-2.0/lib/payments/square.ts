@@ -123,8 +123,12 @@ export async function getSquarePlatformAccessToken(): Promise<{
   merchantId: string;
   locationId: string;
 }> {
+  const applicationId = process.env.SQUARE_APPLICATION_ID?.trim();
   const expectedMerchantId = process.env.SQUARE_PLATFORM_MERCHANT_ID?.trim();
   const expectedLocationId = process.env.SQUARE_PLATFORM_LOCATION_ID?.trim();
+  if (!applicationId) {
+    throw new Error("WashMate's Square application ID is not configured.");
+  }
   if (!expectedMerchantId || !expectedLocationId) {
     throw new Error("WashMate's Square merchant and location identity are not configured.");
   }
