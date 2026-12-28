@@ -155,7 +155,8 @@ export async function POST(request: Request) {
       updated_at: new Date().toISOString(),
     }).eq("id", order.id).eq("status", "pending_payment");
     if (orderUpdateError) throw orderUpdateError;
-    await db.from("payment_checkout_sessions").update({ expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }).eq("order_id", order.id);
+    const { error: tokenExtendError } = await db.from("payment_checkout_sessions").update({ expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }).eq("order_id", order.id);
+    if (tokenExtendError) throw tokenExtendError;
     return NextResponse.json({ url: session.url, sessionId: session.id, totalCents }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("WashMate Stripe checkout creation failed:", error);
