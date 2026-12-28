@@ -93,7 +93,12 @@ async function processSavedPaymentMethodSetup(db: ReturnType<typeof createAdminC
   const stripeCustomerId = typeof setupIntent.customer === "string"
     ? setupIntent.customer
     : String((setupIntent.customer as Record<string, unknown> | undefined)?.id ?? "");
-  if (!customerId || !paymentMethodId || !stripeCustomerId) throw new Error("Stripe SetupIntent is missing its WashMate customer or payment method reference.");
+  if (!customerId || !orderId || !paymentMethodId || !stripeCustomerId
+    || setupIntent.usage !== "on_session"
+    || metadata.consent_version !== "washmate-card-on-file-on-session-v1"
+    || typeof metadata.consented_at !== "string") {
+    throw new Error("Stripe SetupIntent is missing the required WashMate customer, order, or on-session card consent.");
+  }
 
   const { data: customer, error: customerError } = await db.from("stripe_customers")
     .select("stripe_customer_id").eq("customer_id", customerId).maybeSingle();
@@ -668,6 +673,15 @@ export async function POST(request: Request) {
     } else if (event.type === "payment_intent.succeeded") {
       const savedCardHandled = await processSavedCardPaymentIntentSucceeded(db, object, event.id);
       if (!savedCardHandled) await processPaymentIntentSucceeded(db, object);
+    } else if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
+      const metadata = (object.metadata ?? {}) as Record<string, unknown>;
+      const authorizationId = String(metadata.payment_authorization_id ?? "");
+      if (authorizationId) {
+        const { error: authorizationError } = await db.from("stripe_payment_authorizations")
+          .update({ status: "failed", updated_at: new Date().toISOString() })
+          .eq("authorization_id", authorizationId).neq("status", "succeeded");
+        if (authorizationError) throw authorizationError;
+      }
     } else if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       await processPaidCheckout(db, object, event.id);
     } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
