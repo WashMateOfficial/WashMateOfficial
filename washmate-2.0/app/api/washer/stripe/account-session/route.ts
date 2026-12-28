@@ -71,8 +71,6 @@ export async function POST(request: Request) {
       }),
       idempotencyKey: `washmate-onboarding-session-${user.id}-${Math.floor(Date.now() / 60000)}`,
     });
-    const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
-    if (!publishableKey?.startsWith("pk_test_")) throw new Error("WashMate staging Stripe publishable key is not configured.");
     if (!session.client_secret) throw new Error("Stripe did not return an onboarding session secret.");
     return NextResponse.json({ clientSecret: session.client_secret, publishableKey }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
