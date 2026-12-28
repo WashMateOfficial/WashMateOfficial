@@ -15,10 +15,6 @@ as $$
     join public.washer_applications wa on wa.user_id = p.id and wa.application_status = 'approved'
     where p.id = p_washer_id
       and p.role = 'provider'
-      and exists (
-        select 1 from public.provider_services ps
-        where ps.provider_id = p.id and ps.active = true
-      )
       and (
         (wa.screening_status = 'clear' and wa.authorized_at is not null
           and wa.authorization_revoked_at is null)
