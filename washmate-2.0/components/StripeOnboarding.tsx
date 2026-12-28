@@ -33,8 +33,9 @@ export default function StripeOnboarding() {
         });
         const banner = connect.create("notification-banner");
         const onboarding = connect.create("account-onboarding");
+        const management = connect.create("account-management");
         if (active && hostElement) {
-          hostElement.replaceChildren(banner, onboarding);
+          hostElement.replaceChildren(banner, onboarding, management);
           setLoading(false);
         }
       } catch (caught) {
