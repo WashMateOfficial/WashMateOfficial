@@ -14,34 +14,39 @@ type ThinStripeEvent = {
   related_object?: { id?: string; type?: string; url?: string };
 };
 
-function verifyThinEventSignature(rawBody: string, signature: string, secret: string) {
+function verifyThinEventSignature(rawBody: string, signature: string, secrets: string[]) {
   const parts = signature.split(",").map((part) => part.trim().split("="));
   const timestamp = parts.find(([key]) => key === "t")?.[1];
   const signatures = parts.filter(([key]) => key === "v1").map(([, value]) => value);
   const timestampSeconds = Number(timestamp);
   if (!timestamp || !/^[0-9]+$/.test(timestamp) || !Number.isSafeInteger(timestampSeconds)
     || !signatures.length || Math.abs(Date.now() / 1000 - timestampSeconds) > 300) return false;
-  const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
-  return signatures.some((candidate) => {
-    try {
-      const left = Buffer.from(expected, "hex");
-      const right = Buffer.from(candidate, "hex");
-      return left.length === right.length && timingSafeEqual(left, right);
-    } catch {
-      return false;
-    }
+  return secrets.some((secret) => {
+    const expected = createHmac("sha256", secret).update(timestamp + "." + rawBody).digest("hex");
+    return signatures.some((candidate) => {
+      try {
+        const left = Buffer.from(expected, "hex");
+        const right = Buffer.from(candidate, "hex");
+        return left.length === right.length && timingSafeEqual(left, right);
+      } catch {
+        return false;
+      }
+    });
   });
 }
 
 export async function POST(request: Request) {
-  const secret = process.env.STRIPE_CONNECT_WEBHOOK_SECRET?.trim();
-  if (process.env.STRIPE_ENVIRONMENT !== "sandbox" || !secret?.startsWith("whsec_")) {
+  const secrets = [
+    process.env.STRIPE_CONNECT_WEBHOOK_SECRET?.trim(),
+    process.env.STRIPE_CONNECT_WEBHOOK_SECRET_PREVIOUS?.trim(),
+  ].filter((value): value is string => Boolean(value?.startsWith("whsec_")));
+  if (process.env.STRIPE_ENVIRONMENT !== "sandbox" || secrets.length === 0) {
     return NextResponse.json({ error: "Stripe Connect sandbox webhook is not configured." }, { status: 503 });
   }
 
   const rawBody = await request.text();
   const signature = request.headers.get("stripe-signature") ?? "";
-  if (!verifyThinEventSignature(rawBody, signature, secret)) {
+  if (!verifyThinEventSignature(rawBody, signature, secrets)) {
     return NextResponse.json({ error: "Invalid Stripe Connect webhook signature." }, { status: 400 });
   }
 
