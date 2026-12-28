@@ -190,7 +190,7 @@ begin
   left join public.contractor_payout_batches prior_batch on prior_batch.id = e.payout_batch_id
   where e.id = any(p_earning_ids)
     and e.status in ('approved','failed')
-    and (e.payout_batch_id is null or prior_batch.status in ('failed','partially_failed'));
+    and (e.payout_batch_id is null or prior_batch.status in ('failed','partially_failed','cancelled'));
 
   if v_selected_count <> cardinality(p_earning_ids) or v_distinct_count <> cardinality(p_earning_ids) then
     raise exception 'One or more selected earnings are no longer eligible for a payout batch';
