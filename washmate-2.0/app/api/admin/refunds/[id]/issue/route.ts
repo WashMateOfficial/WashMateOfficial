@@ -21,7 +21,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     .select("payment_provider").eq("id", refundRequest.payment_id).maybeSingle();
   if (paymentError || !payment) return NextResponse.json({ error: "The original payment could not be verified." }, { status: 409 });
 
-  const headers = new Headers(request.headers);
+  const headers = new Headers();
+  for (const name of ["authorization", "cookie", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
   headers.set("content-type", "application/json");
   const forwarded = new Request(request.url, {
     method: "POST",
