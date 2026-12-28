@@ -199,7 +199,7 @@ export async function POST(request: Request) {
         body: nextStatus === "succeeded" ? "WashMate issued the approved refund. Square confirmed it succeeded."
           : nextStatus === "failed" ? "Square could not complete the approved refund. WashMate staff will review the result."
           : "WashMate submitted the approved refund to Square. It is processing and has not yet been confirmed complete.",
-        metadata: { refund_request_id: refundRequest.id, square_refund_id: refund.id },
+        metadata: { refund_request_id: refundRequest.id, square_refund_id: refund.id, refund_status: nextStatus },
       });
       return NextResponse.json({ success: true, squareRefundId: refund.id, status: nextStatus });
     } catch {
