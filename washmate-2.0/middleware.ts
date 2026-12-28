@@ -53,17 +53,23 @@ export async function middleware(request: NextRequest) {
     });
   };
 
+  const invalidRefreshCodes = new Set([
+    "refresh_token_not_found",
+    "refresh_token_already_used",
+    "invalid_refresh_token",
+  ]);
+
   try {
     const { error } = await supabase.auth.getUser();
-    if (error?.code === "refresh_token_not_found") {
+    if (error?.code && invalidRefreshCodes.has(error.code)) {
       clearStaleAuthCookies();
     }
-  } catch (error) {
-    const authError = error as { code?: string };
-    if (authError?.code !== "refresh_token_not_found") {
-      throw error;
-    }
-    clearStaleAuthCookies();
+    // Other auth errors can be transient (for example, a temporary Auth API
+    // outage). Do not turn an optional middleware refresh into a site-wide 500.
+    // Protected pages and API routes must still verify the user server-side.
+  } catch {
+    // Keep the existing cookie on transport/runtime failures and let the request
+    // continue. A subsequent server-side authorization check remains authoritative.
   }
 
   return response;
