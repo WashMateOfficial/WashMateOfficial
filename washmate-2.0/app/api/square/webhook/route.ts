@@ -187,7 +187,7 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
     const { data, error } = await admin.from("refund_requests").update({
       status, square_refund_id: refund.id, updated_at: now,
     }).eq("square_refund_id", refund.id)
-      .select("id,payment_id,order_id,ticket_id").maybeSingle();
+      .select("id,payment_id,order_id,ticket_id,requested_amount_cents").maybeSingle();
     if (error) throw error;
     refundRequest = data;
   }
