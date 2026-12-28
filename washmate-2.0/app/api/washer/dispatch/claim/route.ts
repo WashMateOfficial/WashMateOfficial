@@ -42,9 +42,9 @@ export async function POST(request: Request) {
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
   await db.from("square_checkout_sessions").update({ expires_at: new Date().toISOString() })
     .eq("order_id", orderId).is("used_at", null);
-  const { error: tokenError } = await db.from("square_checkout_sessions").insert({
-    token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt,
-  });
+  const { error: tokenError } = await db.from("square_checkout_sessions").upsert({
+    token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt, used_at: null,
+  }, { onConflict: "order_id" });
   if (tokenError) {
     return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order. Checkout preparation needs administrator review." });
   }
