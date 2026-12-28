@@ -14,7 +14,8 @@ security definer
 set search_path = ''
 as $$
 begin
-  if old.stripe_transfer_id is not null
+  if tg_op = 'UPDATE'
+     and old.stripe_transfer_id is not null
      and new.stripe_transfer_id is distinct from old.stripe_transfer_id then
     raise exception 'A recorded Stripe transfer ID is immutable';
   end if;
