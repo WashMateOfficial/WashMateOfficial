@@ -71,6 +71,8 @@ declare
   v_payment public.payments%rowtype;
   v_amount integer;
   v_pricing_version text;
+  v_initial_status text := 'pending';
+  v_hold_reason text;
   v_earning_id uuid;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
@@ -112,10 +114,19 @@ begin
     'washmate_contractor_split_65_percent_plus_pickup_fee_v1'
   );
 
+  if exists (
+    select 1 from public.refund_requests
+    where order_id = v_order.id
+      and status in ('pending_review','approved','processing','succeeded')
+  ) then
+    v_initial_status := 'held';
+    v_hold_reason := 'Customer refund request is pending or has completed; staff reconciliation required.';
+  end if;
+
   insert into public.contractor_earnings(
-    order_id, contractor_id, currency, amount_cents, status, pricing_version
+    order_id, contractor_id, currency, amount_cents, status, pricing_version, held_reason
   ) values (
-    v_order.id, v_order.provider_id, 'USD', v_amount, 'pending', v_pricing_version
+    v_order.id, v_order.provider_id, 'USD', v_amount, v_initial_status, v_pricing_version, v_hold_reason
   )
   on conflict (order_id, contractor_id) where adjustment_of is null
   do nothing
@@ -132,8 +143,8 @@ begin
       earning_id, event_type, from_status, to_status, amount_cents,
       reason, idempotency_key, metadata
     ) values (
-      v_earning_id, 'earning_created', null, 'pending', v_amount,
-      'Square payment verified for WashMate order',
+      v_earning_id, 'earning_created', null, v_initial_status, v_amount,
+      coalesce(v_hold_reason, 'Square payment verified for WashMate order'),
       'earning-created:' || v_earning_id::text,
       jsonb_build_object('square_payment_id', v_payment.square_payment_id)
     )
