@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSquareSellerAccessToken, squareApiBase } from "@/lib/payments/square";
+import { getSquarePlatformAccessToken, squareApiBase } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 
@@ -31,9 +31,9 @@ export async function POST(request: Request) {
     }
 
     const { data: payment, error: paymentError } = await admin.from("payments")
-      .select("id,order_id,provider_id,amount_cents,status,payment_provider,square_payment_id,square_application_fee_cents")
+      .select("id,order_id,amount_cents,status,payment_provider,square_payment_id,square_merchant_id,square_location_id")
       .eq("id", refundRequest.payment_id).eq("order_id", refundRequest.order_id).maybeSingle();
-    if (paymentError || !payment || payment.payment_provider !== "square" || !["succeeded", "partially_refunded"].includes(payment.status) || !payment.square_payment_id || !payment.provider_id) {
+    if (paymentError || !payment || payment.payment_provider !== "square" || !["succeeded", "partially_refunded"].includes(payment.status) || !payment.square_payment_id) {
       return NextResponse.json({ error: "The original Square seller payment could not be verified. No refund was issued." }, { status: 409 });
     }
 
@@ -42,7 +42,6 @@ export async function POST(request: Request) {
       .eq("payment_id", payment.id).in("status", ["PENDING", "COMPLETED"]);
     if (refundsError) return NextResponse.json({ error: "Existing refunds could not be checked." }, { status: 500 });
     const priorAmount = (previousRefunds ?? []).reduce((sum, item) => sum + Number(item.amount_cents), 0);
-    const priorAppFee = (previousRefunds ?? []).reduce((sum, item) => sum + Number(item.app_fee_refunded_cents), 0);
     const remaining = Number(payment.amount_cents) - priorAmount;
     const amount = Number(refundRequest.requested_amount_cents);
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > remaining) {
@@ -55,18 +54,15 @@ export async function POST(request: Request) {
       .select("id").maybeSingle();
     if (lockError || !locked) return NextResponse.json({ error: "Another staff action already changed this refund. Refresh the review queue." }, { status: 409 });
 
-    const originalAppFee = Number(payment.square_application_fee_cents ?? 0);
-    const remainingAppFee = Math.max(0, originalAppFee - priorAppFee);
-    const appFeeRefund = amount === remaining
-      ? remainingAppFee
-      : Math.min(remainingAppFee, Math.round(originalAppFee * amount / Number(payment.amount_cents)));
-
     try {
-      const seller = await getSquareSellerAccessToken(payment.provider_id);
+      const platformSquare = await getSquarePlatformAccessToken();
+      if (payment.square_merchant_id !== platformSquare.merchantId || payment.square_location_id !== platformSquare.locationId) {
+        return NextResponse.json({ error: "The original payment does not belong to WashMate's configured Square merchant location." }, { status: 409 });
+      }
       const response = await fetch(`${squareApiBase()}/v2/refunds`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${seller.accessToken}`,
+          Authorization: `Bearer ${platformSquare.accessToken}`,
           "Square-Version": "2026-11-18",
           "Content-Type": "application/json",
         },
@@ -74,7 +70,6 @@ export async function POST(request: Request) {
           idempotency_key: "wmr-" + refundRequest.id,
           payment_id: payment.square_payment_id,
           amount_money: { amount, currency: "USD" },
-          ...(appFeeRefund > 0 ? { app_fee_money: { amount: appFeeRefund, currency: "USD" } } : {}),
           reason: String(refundRequest.reason ?? "requested_by_customer").slice(0, 192),
         }),
         cache: "no-store",
@@ -89,7 +84,7 @@ export async function POST(request: Request) {
         payment_id: payment.id,
         order_id: payment.order_id,
         amount_cents: amount,
-        app_fee_refunded_cents: appFeeRefund,
+        app_fee_refunded_cents: 0,
         status: refund.status,
         reason: String(refundRequest.reason ?? "").slice(0, 192),
         updated_at: new Date().toISOString(),
