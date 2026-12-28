@@ -11,17 +11,17 @@ export default function StripeDashboardLink() {
     try {
       const response = await fetch("/api/washer/stripe/dashboard-link", { method: "POST", cache: "no-store" });
       const data = await response.json();
-      if (!response.ok || typeof data.url !== "string") throw new Error(data.error || "Stripe dashboard is not available yet.");
+      if (!response.ok || typeof data.url !== "string") throw new Error(data.error || "Stripe payout details are not available yet.");
       window.location.assign(data.url);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Stripe dashboard is not available yet.");
+      setError(caught instanceof Error ? caught.message : "Stripe payout details are not available yet.");
       setBusy(false);
     }
   }
   return (
     <div style={{ marginTop: 20 }}>
       <button className="button button-light" type="button" disabled={busy} onClick={() => void openDashboard()}>
-        {busy ? "Opening Stripe…" : "Open Stripe Express dashboard"}
+        {busy ? "Opening Stripe…" : "Update Stripe payout details"}
       </button>
       {error ? <p role="alert" style={{ color: "#a33b31", fontSize: 13 }}>{error}</p> : null}
     </div>
