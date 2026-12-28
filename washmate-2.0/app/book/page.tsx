@@ -62,9 +62,48 @@ export default function BookingPage() {
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [windowsError, setWindowsError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const reviewCloseRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const restoringDraft = useRef(false);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
 
+  useEffect(() => {
+    if (!submitted) return;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    reviewCloseRef.current?.focus();
+
+    function handleReviewKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setSubmitted(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const dialog = document.getElementById("review-dialog");
+      if (!dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter((element) => element.offsetParent !== null);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleReviewKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleReviewKeyDown);
+      previousFocusRef.current?.focus();
+      previousFocusRef.current = null;
+    };
+  }, [submitted]);
 
   useEffect(() => {
     fetch("/api/customer/profile", { cache: "no-store" }).then(async response => {
@@ -341,12 +380,13 @@ export default function BookingPage() {
 
   return (
     <main className="booking-page">
-      <nav className="nav wrap">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <nav className="nav wrap" aria-label="Main navigation">
         <Link className="brand" href="/" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></Link>
         <Link className="booking-back" href="/">← Back to home</Link>
       </nav>
 
-      <section className="booking-page-intro wrap">
+      <section className="booking-page-intro wrap" id="main-content" tabIndex={-1}>
         <span className="eyebrow"><span className="eyebrow-dot" /> YOUR FRESH START BEGINS HERE</span>
         <h1>Let’s make laundry<br /><em>the easy part.</em></h1>
         <p>Tell us a little about your load and where to find you. We’ll use these details to prepare your service request.</p>
@@ -415,8 +455,8 @@ export default function BookingPage() {
                 <span><strong>I understand and agree to continue.</strong> I acknowledge the possible launch-period delay and the 14-calendar-day maximum completion period.</span>
               </label>
             </div>
-            <div className="form-field">
-              <span>WHAT KIND OF LAUNDRY DO YOU HAVE? *</span>
+            <fieldset className="form-field form-fieldset">
+              <legend>WHAT KIND OF LAUNDRY DO YOU HAVE? *</legend>
               <div className="service-choice-grid">
                 {serviceOptions.map((option) => <label className={service === option.value ? "choice-card choice-selected" : "choice-card"} key={option.value}>
                   <input type="radio" name="service" value={option.value} checked={service === option.value} onChange={() => { setService(option.value); if (option.value === "bedding" || option.value === "bulky") setIncludesBedding(true); }} />
@@ -424,9 +464,9 @@ export default function BookingPage() {
                   <span className="choice-label">{option.label}</span>
                 </label>)}
               </div>
-            </div>
-            <div className="form-field" style={{ marginTop: 22, padding: 18, border: "1px solid #dfe8df", borderRadius: 14, background: "#fbfcf8" }}>
-              <span>PICTURE GUIDE · HOW MANY 13-GALLON BAGS?</span>
+            </fieldset>
+            <fieldset className="form-field form-fieldset" style={{ marginTop: 22, padding: 18, border: "1px solid #dfe8df", borderRadius: 14, background: "#fbfcf8" }}>
+              <legend>PICTURE GUIDE · HOW MANY 13-GALLON BAGS?</legend>
               <p style={{ margin: "7px 0 14px", color: "#66756c", fontSize: 13, lineHeight: 1.5 }}>Choose the closest fill level. These are visual estimates for dry laundry—not a guaranteed scale weight.</p>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 10 }}>
                 {BAG_ESTIMATES.map((estimate, index) => <label key={estimate.value} style={{ display: "grid", gap: 8, padding: 12, border: bagFill === estimate.value ? "2px solid #39765b" : "1px solid #dce5dc", borderRadius: 12, background: bagFill === estimate.value ? "#f0f7f0" : "white", cursor: "pointer" }}>
@@ -447,7 +487,7 @@ export default function BookingPage() {
                 <span style={{ color: "#3f5948", fontSize: 13 }}>Estimated dry laundry weight</span><strong style={{ color: "#244c35", fontSize: 18 }}>{estimatedPounds.toFixed(1)} lb</strong>
               </div>
               <small style={{ display: "block", marginTop: 9, color: "#748178", lineHeight: 1.5 }}>Research-based rule of thumb: a full 13-gallon bag commonly falls around 10–15 lb; fuller/heavier examples may reach about 15–16 lb. Actual weight varies by fabric and packing. We confirm the scale weight before final pricing.</small>
-            </div>
+            </fieldset>
             <div className="load-requirements">
               <span className="mini-label">BULKY ITEM CHECK</span>
               <p>Help us match your order with a washer that has enough room.</p>
@@ -475,8 +515,8 @@ export default function BookingPage() {
         </aside>
       </section>
 
-      {submitted && <div className="review-overlay" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div className="review-card"><button className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p>Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated bag count</span><strong>{bagCount} × 13-gallon</strong></div><div><span>Estimated weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `$${estimatedPrice.toFixed(2)}`}</strong></div><div><span>Pickup & delivery fee</span><strong>${estimatedDistanceFee.toFixed(2)}</strong></div><div><span>Estimated total</span><strong>{estimatedTotal === null ? "Custom quote + pickup/delivery fee" : `$${estimatedTotal.toFixed(2)}+`}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is an estimate, not a submitted order. Laundry weight is confirmed at pickup. The $5.99 pickup and delivery fee is included in the checkout estimate. WashMate’s commission is not an added customer fee. Any later price adjustment requires your approval. Payment is collected by Stripe; the order is confirmed after Stripe verifies payment.</p><p style={{ margin: "14px 0", color: "#53675a", fontSize: 13, lineHeight: 1.55 }}>You can view and adjust this estimate without an account. A WashMate account will be required before you submit an actual order.</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}><Link className="button button-dark" href="/auth?next=%2Fbook">Sign in to continue <span>→</span></Link><button className="button button-light" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div></div>
+      {submitted && <div className="review-overlay" id="review-dialog" role="dialog" aria-modal="true" aria-labelledby="review-title" aria-describedby="review-description">
+        <div className="review-card"><button ref={reviewCloseRef} className="review-close" type="button" onClick={() => setSubmitted(false)} aria-label="Close review">×</button><span className="mini-label">DETAILS READY TO REVIEW</span><h2 id="review-title">You’re one step closer.</h2><p id="review-description">Your information passed the required-field checks in this preview.</p><div className="review-summary"><div><span>Selected service</span><strong>{selectedService}</strong></div><div><span>Estimated bag count</span><strong>{bagCount} × 13-gallon</strong></div><div><span>Estimated weight</span><strong>{estimatedPounds.toFixed(1)} lb</strong></div><div><span>Estimated laundry price</span><strong>{estimatedPrice === null ? "Custom quote" : `$${estimatedPrice.toFixed(2)}`}</strong></div><div><span>Pickup & delivery fee</span><strong>${estimatedDistanceFee.toFixed(2)}</strong></div><div><span>Estimated total</span><strong>{estimatedTotal === null ? "Custom quote + pickup/delivery fee" : `$${estimatedTotal.toFixed(2)}+`}</strong></div><div><span>Bedding / bulky items</span><strong>{includesBedding ? "Included" : "Not selected"}</strong></div><div><span>Comforter capability needed</span><strong>{includesComforter ? "Yes" : "No"}</strong></div></div><p className="review-disclaimer">This is an estimate, not a submitted order. Laundry weight is confirmed at pickup. The $5.99 pickup and delivery fee is included in the checkout estimate. WashMate’s commission is not an added customer fee. Any later price adjustment requires your approval. Payment is collected by Stripe; the order is confirmed after Stripe verifies payment.</p><p style={{ margin: "14px 0", color: "#53675a", fontSize: 13, lineHeight: 1.55 }}>You can view and adjust this estimate without an account. A WashMate account will be required before you submit an actual order.</p><div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}><Link className="button button-dark" href="/auth?next=%2Fbook">Sign in to continue <span>→</span></Link><button className="button button-light" type="button" onClick={() => setSubmitted(false)}>Back to edit details</button></div></div>
       </div>}
     </main>
   );
