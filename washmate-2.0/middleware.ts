@@ -33,7 +33,33 @@ export async function middleware(request: NextRequest) {
   });
 
   // Refreshes the auth token when needed. Do not remove this call.
-  await supabase.auth.getUser();
+  try {
+    await supabase.auth.getUser();
+  } catch (error) {
+    // A revoked, expired, or otherwise missing refresh token should sign this
+    // browser out cleanly instead of turning every subsequent request into a 500.
+    // Do not hide unrelated auth/network errors.
+    const authError = error as { code?: string };
+    if (authError?.code !== "refresh_token_not_found") {
+      throw error;
+    }
+
+    const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
+    const authCookieName = `sb-${projectRef}-auth-token`;
+    const staleAuthCookies = request.cookies
+      .getAll()
+      .filter(({ name }) => name === authCookieName || name.startsWith(`${authCookieName}.`));
+
+    staleAuthCookies.forEach(({ name }) => {
+      request.cookies.delete(name);
+      response.cookies.set(name, "", {
+        maxAge: 0,
+        path: "/",
+        sameSite: "lax",
+        secure: request.nextUrl.protocol === "https:",
+      });
+    });
+  }
 
   return response;
 }
