@@ -165,10 +165,16 @@ export async function POST(request: Request) {
       }
 
       if (nextStatus === "failed") {
-        const { error: releaseError } = await admin.from("contractor_earnings").update({
-          status: "pending", held_reason: null, updated_at: new Date().toISOString(),
-        }).eq("order_id", payment.order_id).eq("status", "held").ilike("held_reason", "Customer refund%");
-        if (releaseError) return NextResponse.json({ error: "The refund failed, but the contractor hold needs staff reconciliation." }, { status: 500 });
+        const { data: otherOpenRefunds, error: otherRefundError } = await admin.from("refund_requests")
+          .select("id").eq("order_id", payment.order_id).neq("id", refundRequest.id)
+          .in("status", ["pending_review", "approved", "processing", "succeeded"]).limit(1);
+        if (otherRefundError) return NextResponse.json({ error: "The refund failed, but related refund requests need staff review." }, { status: 500 });
+        if (!otherOpenRefunds?.length) {
+          const { error: releaseError } = await admin.from("contractor_earnings").update({
+            status: "pending", held_reason: null, updated_at: new Date().toISOString(),
+          }).eq("order_id", payment.order_id).eq("status", "held").ilike("held_reason", "Customer refund%");
+          if (releaseError) return NextResponse.json({ error: "The refund failed, but the contractor hold needs staff reconciliation." }, { status: 500 });
+        }
       }
 
       if (nextStatus === "succeeded") {
