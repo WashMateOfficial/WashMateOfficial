@@ -294,6 +294,7 @@ as $$
 declare
   v_earning public.contractor_earnings%rowtype;
   v_batch public.contractor_payout_batches%rowtype;
+  v_batch_id uuid;
   v_scheduled integer;
   v_paid integer;
   v_failed integer;
@@ -318,17 +319,25 @@ begin
   end if;
   perform set_config('request.jwt.claim.sub', p_admin_id::text, true);
 
-  select * into v_earning from public.contractor_earnings
-  where id = p_earning_id and status = 'scheduled'
-  for update;
-  if not found or v_earning.payout_batch_id is null then
+  select payout_batch_id into v_batch_id
+  from public.contractor_earnings
+  where id = p_earning_id and status = 'scheduled';
+  if v_batch_id is null then
     raise exception 'This earning is not scheduled in an active payout batch';
   end if;
 
+  -- Lock the batch before the earning, matching the approval function's lock order.
   select * into v_batch from public.contractor_payout_batches
-  where id = v_earning.payout_batch_id for update;
+  where id = v_batch_id for update;
   if not found or v_batch.status not in ('approved','processing') then
     raise exception 'The payout batch is not approved for external payment';
+  end if;
+
+  select * into v_earning from public.contractor_earnings
+  where id = p_earning_id and status = 'scheduled' and payout_batch_id = v_batch.id
+  for update;
+  if not found then
+    raise exception 'This earning is no longer scheduled in the selected payout batch';
   end if;
 
   if p_result = 'paid' then
