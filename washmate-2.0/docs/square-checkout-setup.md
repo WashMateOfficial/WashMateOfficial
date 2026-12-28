@@ -8,12 +8,12 @@ The washer is the Square seller for the transaction. Square deducts its processi
 
 ## Payment and commission rules
 
-- Default WashMate application commission: 20% of the laundry-service subtotal.
-- Washer service share: the remaining 80% of the laundry-service subtotal.
+- Approved WashMate laundry-service split: **65% to the washer and 35% to WashMate**, calculated on the laundry subtotal only.
+- The washer also receives the full **$5.99 pickup/delivery fee**. It is separate from the laundry split.
+- Customer laundry subtotal tiers: 1 bag $25, 2 bags $35, 3 bags $45; 4 or more bags require a custom quote before payment.
 - Calculate all allocations in integer cents and save the commission rate and amounts with the order before checkout.
-- The 20% application fee is **not** a separate customer-facing surcharge.
-- Distance/pickup/delivery fees, taxes, and tips are not part of the 20% commission base. The recorded fulfillment arrangement determines which provider receives a distance/fulfillment fee; tips are assigned to the washer.
-- Square processing fees are deducted from the seller's proceeds in the current connected-seller design. The displayed gross washer service share is therefore before Square processing fees and adjustments.
+- The WashMate application fee is not a separate customer-facing surcharge. Square processing is accounted for separately; the target washer amount must not be silently reduced by an estimated processor fee.
+- Taxes and tips are not part of the 35% commission base. Do not enable live checkout until tax treatment and actual fee reconciliation are verified.
 - Refunds, disputes, chargebacks, and adjustments must be reflected in the order/payment ledger and the applicable customer/provider terms.
 
 ## Required server-only environment variables
@@ -26,7 +26,7 @@ Configure these on the WashMate server service. Never expose them in browser or 
 - `SQUARE_OAUTH_REDIRECT_URL` — exact registered OAuth callback URL, ending in `/api/square/connect/callback`.
 - `SQUARE_TOKEN_ENCRYPTION_KEY` — base64-encoded 32-byte key used for AES-256-GCM encryption of seller OAuth tokens at rest.
 - `SQUARE_WEBHOOK_SIGNATURE_KEY` — signature key for the webhook subscription in the matching environment.
-- `SQUARE_WEBHOOK_NOTIFICATION_URL` — exact public webhook URL registered in Square, ending in `/api/square/webhook`.
+- `SQUARE_WEBHOOK_NOTIFICATION_URL` — exact public webhook URL registered in Square, ending in `/api/square/webhook`. This must match the registered URL byte-for-byte because Square includes it in the HMAC signature.
 - `NEXT_PUBLIC_SITE_URL` — canonical WashMate site origin used to construct customer checkout links.
 
 Production-only release gates:
@@ -68,7 +68,7 @@ If no eligible, approved, connected washer can be assigned, WashMate must fail c
    `https://washmate-2-0-preview-tpt9.onrender.com/api/square/connect/callback`
 4. Register the exact webhook URL:
    `https://washmate-2-0-preview-tpt9.onrender.com/api/square/webhook`
-5. Subscribe to the payment, refund, dispute, and OAuth authorization-revoked events used by the application. Store the Sandbox webhook signature key in the preview service.
+5. Create one Sandbox webhook subscription using the canonical endpoint above. Subscribe to the payment, refund, dispute, and OAuth authorization-revoked events used by the application. Store that subscription's Sandbox signature key in the preview service. Do not register the legacy `/api/webhooks/square` path.
 6. Configure a base64-encoded 32-byte token-encryption key and set `SQUARE_ENVIRONMENT=sandbox`.
 7. Create or use a Square Sandbox seller account, complete the washer OAuth connection, and verify that its active US/USD location is saved.
 8. Complete washer approval/onboarding, set the washer online with an active service area, and assign a test order.
