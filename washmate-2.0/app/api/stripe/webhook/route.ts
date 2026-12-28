@@ -112,7 +112,11 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
     .eq("stripe_checkout_session_id", sessionId).maybeSingle();
   if (paymentError) throw paymentError;
   if (!payment || payment.order_id !== orderId || payment.payment_provider !== "stripe") throw new Error("Stripe Checkout Session does not match a WashMate payment record.");
-  if (payment.status === "succeeded" || payment.status === "refunded" || payment.status === "partially_refunded") return;
+  if (payment.status === "refunded" || payment.status === "partially_refunded") return;
+  const { data: order, error: orderError } = await db.from("orders").select("id,order_number,booking_details,customer_id,status")
+    .eq("id", orderId).maybeSingle();
+  if (orderError || !order) throw orderError ?? new Error("WashMate order was not found.");
+  if (payment.status === "succeeded" && order.status !== "pending_payment") return;
 
   const intent = await stripeRequest<StripePaymentIntent>(`/v1/payment_intents/${paymentIntentId}?expand%5B%5D=latest_charge`);
   const chargeId = typeof intent.latest_charge === "string" ? intent.latest_charge : intent.latest_charge?.id ?? "";
@@ -133,13 +137,19 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
     stripe_processing_fee_actual_cents: processingFee,
     tip_cents: tipCents,
     updated_at: now,
-  }).eq("id", payment.id).eq("status", "pending");
+  }).eq("id", payment.id);
   if (updatePaymentError) throw updatePaymentError;
 
   const taxCents = Number((session.total_details as Record<string, unknown> | undefined)?.amount_tax ?? 0);
-  const { data: order, error: orderError } = await db.from("orders").select("id,order_number,booking_details,customer_id")
-    .eq("id", orderId).maybeSingle();
-  if (orderError || !order) throw orderError ?? new Error("WashMate order was not found.");
+  if (["cancelled", "refunded"].includes(String(order.status))) {
+    await db.from("order_events").insert({
+      order_id: orderId,
+      event_type: "stripe_payment_after_cancel",
+      message: "Stripe confirmed payment after the WashMate order was cancelled or refunded; staff review is required.",
+      metadata: { stripe_event_id: eventId, stripe_checkout_session_id: sessionId },
+    });
+    return;
+  }
   const { error: orderUpdateError } = await db.from("orders").update({
     status: "pickup_scheduled",
     total_cents: paidAmount,
