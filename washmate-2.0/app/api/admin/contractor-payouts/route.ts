@@ -99,6 +99,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, status: "approved" });
     }
 
+    if (action === "cancel_batch") {
+      const batchId = String(body.batchId ?? "");
+      if (!uuidPattern.test(batchId)) return NextResponse.json({ error: "A valid payout batch ID is required." }, { status: 400 });
+      const { error } = await db.rpc("wm_cancel_contractor_payout_batch", {
+        p_batch_id: batchId, p_admin_id: auth.user.id,
+      });
+      if (error) throw error;
+      return NextResponse.json({ success: true, status: "cancelled" });
+    }
+
     if (action === "mark_paid" || action === "mark_failed") {
       const earningId = String(body.earningId ?? "");
       if (!uuidPattern.test(earningId)) return NextResponse.json({ error: "A valid earning ID is required." }, { status: 400 });
