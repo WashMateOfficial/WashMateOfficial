@@ -68,6 +68,7 @@ The existing release worker reserves each earning as scheduled, uses the source 
 - [ ] Build and typecheck the feature branch.
 - [ ] Apply the transfer guard migration only to a disposable/staging database.
 - [ ] Verify new washer account creation is idempotent under retries.
+- [ ] Confirm Radar for Platforms is enabled in the sandbox with Stripe defaults; do not add custom rules at launch.
 - [ ] Complete embedded onboarding using a Stripe test account and verify transfer capability becomes active.
 - [ ] Verify an unapproved washer cannot create an account or session.
 - [ ] Verify a washer without active transfer capability cannot receive a transfer.
