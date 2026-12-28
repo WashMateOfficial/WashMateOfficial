@@ -105,7 +105,7 @@ export default function OrdersScreen() {
       ) : orders.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>No orders yet</Text>
-          <Text style={styles.body}>When you submit a booking, it appears here. After a washer claims it, you can complete Stripe checkout from this page or use the secure link sent by email. Your washer can begin only after payment is confirmed.</Text>
+          <Text style={styles.body}>When you submit a booking, it appears here. After a washer claims it, you can complete secure checkout from this page or use the secure link sent by email. Your washer can begin only after payment is confirmed.</Text>
           <Link href="/book" asChild><Pressable style={styles.button}><Text style={styles.buttonText}>Start a booking</Text></Pressable></Link>
         </View>
       ) : (
@@ -114,13 +114,13 @@ export default function OrdersScreen() {
             <View key={order.id} style={styles.card}>
               <View style={styles.orderTop}>
                 <Text style={styles.cardTitle}>Order #{order.order_number ?? "—"}</Text>
-                <Text style={styles.status}>{order.status === "pending_payment" ? (order.provider_id ? "Washer claimed · awaiting Stripe payment" : "Waiting for washer claim") : order.status.replace(/_/g, " ")}</Text>
+                <Text style={styles.status}>{order.status === "pending_payment" ? (order.provider_id ? "Washer claimed · awaiting payment" : "Waiting for washer claim") : order.status.replace(/_/g, " ")}</Text>
               </View>
               <Text style={styles.body}>{new Date(order.created_at).toLocaleString()}</Text>
               <Text style={styles.amount}>{money(order.total_cents)}</Text>
               {order.status === "pending_payment" && order.provider_id ? (
                 <Pressable disabled={busyOrderId === order.id} onPress={() => void startStripeCheckout(order.id)} style={[styles.button, busyOrderId === order.id && { opacity: 0.55 }]}>
-                  <Text style={styles.buttonText}>{busyOrderId === order.id ? "Preparing Stripe…" : "Complete Stripe checkout"}</Text>
+                  <Text style={styles.buttonText}>{busyOrderId === order.id ? "Preparing checkout…" : "Continue to payment"}</Text>
                 </Pressable>
               ) : order.status === "pending_payment" ? (
                 <Text style={styles.body}>No charge yet. Checkout becomes available after a washer claims this request.</Text>
