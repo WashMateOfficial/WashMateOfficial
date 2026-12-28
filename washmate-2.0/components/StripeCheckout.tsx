@@ -229,10 +229,10 @@ export default function StripeCheckout({ token }: { token: string }) {
                 <p style={{ color: "#637168", fontSize: 12, lineHeight: 1.5, margin: "0 0 12px" }}>This card is saved to your WashMate account. You'll confirm each order before it is charged.</p>
               </> : <p style={{ color: "#637168", fontSize: 13, lineHeight: 1.5 }}>Add a card securely through Stripe before confirming your order.</p>}
               <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 12, lineHeight: 1.5, cursor: "pointer" }}>
-                <input type="checkbox" checked={saveCardConsent} onChange={(event) => setSaveCardConsent(event.target.checked)} disabled={busy} style={{ marginTop: 4, flex: "0 0 auto" }} />
+                <input type="checkbox" checked={saveCardConsent} onChange={(event) => setSaveCardConsent(event.target.checked)} disabled={busy || data.paymentStatus !== "pending"} style={{ marginTop: 4, flex: "0 0 auto" }} />
                 <span>Save this card to my WashMate account for future checkouts. I understand WashMate will ask me to confirm each order's exact total before charging it.</span>
               </label>
-              <button className="button button-light" type="button" disabled={busy || !saveCardConsent} onClick={() => void savePaymentMethod()} style={{ width: "100%", marginTop: 14 }}>
+              <button className="button button-light" type="button" disabled={busy || !saveCardConsent || data.paymentStatus !== "pending"} onClick={() => void savePaymentMethod()} style={{ width: "100%", marginTop: 14 }}>
                 {busy ? "Opening secure card setup…" : data.paymentMethod ? "Change saved card" : "Add card to WashMate"}
               </button>
             </div>
@@ -241,7 +241,7 @@ export default function StripeCheckout({ token }: { token: string }) {
             {message ? <p role="status" style={{ color: "#42634f", lineHeight: 1.5 }}>{message}</p> : null}
 
             <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 24, padding: 16, border: "1px solid #dce5de", borderRadius: 12, lineHeight: 1.5, cursor: "pointer" }}>
-              <input type="checkbox" checked={authorizationAccepted} onChange={(event) => setAuthorizationAccepted(event.target.checked)} disabled={busy || !data.paymentMethod} style={{ marginTop: 4, flex: "0 0 auto" }} />
+              <input type="checkbox" checked={authorizationAccepted} onChange={(event) => setAuthorizationAccepted(event.target.checked)} disabled={busy || !data.paymentMethod || data.paymentStatus !== "pending"} style={{ marginTop: 4, flex: "0 0 auto" }} />
               <span>I authorize WashMate to charge my saved card ending in <strong>{data.paymentMethod?.last4 ?? "••••"}</strong> exactly <strong>{money(data.baseCents + tipCents)}</strong> for this order. I have reviewed the itemized total above.</span>
             </label>
             <button className="button button-dark" type="button" disabled={busy || !authorizationAccepted || !data.paymentMethod || data.paymentStatus !== "pending"} onClick={() => void authorizeAndPay()} style={{ width: "100%", marginTop: 18 }}>
