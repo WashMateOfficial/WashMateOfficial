@@ -7,7 +7,7 @@ import { getSquarePlatformAccessToken, squareApiBase } from "@/lib/payments/squa
 export const runtime = "nodejs";
 
 type SquareMoney = { amount?: number; currency?: string };
-type SquarePayment = { id: string; status: string; order_id?: string; reference_id?: string; location_id?: string; amount_money?: SquareMoney; created_at?: string; updated_at?: string };
+type SquarePayment = { id: string; status: string; order_id?: string; reference_id?: string; location_id?: string; amount_money?: SquareMoney; processing_fee?: Array<{ amount_money?: SquareMoney }>; created_at?: string; updated_at?: string };
 type SquareOrder = { id: string; location_id?: string; reference_id?: string; total_money?: SquareMoney; total_tax_money?: SquareMoney };
 type SquareRefund = { id: string; status?: string; amount_money?: SquareMoney };
 type SquareWebhookEvent = {
@@ -333,6 +333,8 @@ export async function POST(request: Request) {
               square_merchant_id: platformSquare.merchantId,
               square_location_id: platformSquare.locationId,
               square_application_fee_cents: 0,
+              square_processing_fee_cents: (squarePayment.processing_fee ?? [])
+                .reduce((sum, fee) => sum + Number(fee.amount_money?.amount ?? 0), 0),
               updated_at: now,
             }).eq("id", localPayment.id).eq("payment_provider", "square");
             if (paymentUpdateError) throw paymentUpdateError;
