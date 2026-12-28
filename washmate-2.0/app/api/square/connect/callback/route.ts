@@ -69,7 +69,7 @@ export async function GET(request: Request) {
     if (tokenStatus.client_id !== clientId || tokenStatus.merchant_id !== token.merchant_id) {
       return fail("token_identity_mismatch");
     }
-    const required = ["PAYMENTS_READ", "PAYMENTS_WRITE", ...(isPlatformAccount ? [] : ["PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS"])];
+    const required = ["MERCHANT_PROFILE_READ", "PAYMENTS_READ", "PAYMENTS_WRITE", ...(isPlatformAccount ? [] : ["PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS"])];
     if (!required.every((scope) => scopes.includes(scope))) {
       await fetch(`${squareApiBase()}/oauth2/revoke`, {
         method: "POST",
