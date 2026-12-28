@@ -19,6 +19,7 @@ type SquareWebhookEvent = {
 type LocalPaymentRecord = { id: string; order_id: string; customer_id: string; provider_id: string | null; amount_cents: number; status: string; square_merchant_id: string | null; square_location_id: string | null };
 type LocalOrderReceipt = {
   order_number: number;
+  status: string;
   provider_id: string | null;
   subtotal_cents: number;
   distance_fee_cents: number | null;
@@ -357,7 +358,7 @@ export async function POST(request: Request) {
             }).eq("id", localPayment.id).eq("payment_provider", "square");
             if (paymentUpdateError) throw paymentUpdateError;
             const { data: orderDataLocal, error: orderLookupError } = await admin.from("orders")
-              .select("order_number,provider_id,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at,requested_pickup_window_start,requested_pickup_window_end")
+              .select("order_number,status,provider_id,subtotal_cents,distance_fee_cents,estimated_weight_lbs,estimated_bag_count,service_type,pickup_address,booking_details,created_at,requested_pickup_window_start,requested_pickup_window_end")
               .eq("id", localPayment.order_id).single();
             if (orderLookupError || !orderDataLocal) throw new Error("WashMate order was not found for the confirmed Square payment.");
             const localOrder = orderDataLocal as LocalOrderReceipt;
@@ -378,17 +379,36 @@ export async function POST(request: Request) {
               `washmate-purchase-${localPayment.id}`,
               squarePayment.created_at ?? localOrder.created_at,
             );
-            const { error: orderUpdateError } = await admin.from("orders").update({
-              status: "pickup_scheduled", pickup_window_start: orderDataLocal.requested_pickup_window_start, pickup_window_end: orderDataLocal.requested_pickup_window_end, tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
-            }).eq("id", localPayment.order_id).eq("status", "pending_payment");
-            if (orderUpdateError) throw orderUpdateError;
-            const { error: pickupHoldError } = await admin.from("pickup_window_holds").update({ status: "confirmed", confirmed_at: now, updated_at: now }).eq("order_id", localPayment.order_id).eq("status", "held");
-            if (pickupHoldError) throw pickupHoldError;
-            const { error: earningError } = await admin.rpc("wm_create_contractor_earning_for_paid_order", {
-              p_order_id: localPayment.order_id,
-            });
-            if (earningError) throw earningError;
-            await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
+            if (["cancelled", "refunded"].includes(localOrder.status)) {
+              const { data: existingOrderEvent, error: eventLookupError } = await admin.from("order_events")
+                .select("id").eq("order_id", localPayment.order_id)
+                .contains("metadata", { square_event_id: eventId }).maybeSingle();
+              if (eventLookupError) throw eventLookupError;
+              if (!existingOrderEvent) {
+                const { error: eventInsertError } = await admin.from("order_events").insert({
+                  order_id: localPayment.order_id,
+                  actor_id: null,
+                  event_type: "payment_captured_after_order_cancelled",
+                  from_status: localOrder.status,
+                  to_status: localOrder.status,
+                  message: "Square confirmed a customer payment after this order was cancelled or refunded. Staff refund reconciliation is required; no contractor earning was created.",
+                  metadata: { square_event_id: eventId, square_payment_id: squarePayment.id, payment_captured_after_cancellation: true },
+                });
+                if (eventInsertError) throw eventInsertError;
+              }
+            } else {
+              const { error: orderUpdateError } = await admin.from("orders").update({
+                status: "pickup_scheduled", pickup_window_start: orderDataLocal.requested_pickup_window_start, pickup_window_end: orderDataLocal.requested_pickup_window_end, tax_cents: taxAmount, total_cents: paidAmount, updated_at: now,
+              }).eq("id", localPayment.order_id).eq("status", "pending_payment");
+              if (orderUpdateError) throw orderUpdateError;
+              const { error: pickupHoldError } = await admin.from("pickup_window_holds").update({ status: "confirmed", confirmed_at: now, updated_at: now }).eq("order_id", localPayment.order_id).eq("status", "held");
+              if (pickupHoldError) throw pickupHoldError;
+              const { error: earningError } = await admin.rpc("wm_create_contractor_earning_for_paid_order", {
+                p_order_id: localPayment.order_id,
+              });
+              if (earningError) throw earningError;
+              await createReceipts(admin, localPayment, localOrder, eventId, squarePayment, squareOrder);
+            }
           }
         } else if (squarePayment && (squarePayment.status === "FAILED" || squarePayment.status === "CANCELED")) {
           const nextStatus = squarePayment.status === "CANCELED" ? "cancelled" : "failed";
