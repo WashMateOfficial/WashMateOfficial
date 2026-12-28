@@ -37,7 +37,7 @@ export async function GET(request: Request) {
 
   const [{ data: orders, error: orderError }, { data: payments, error: paymentError }] = await Promise.all([
     db.from("orders")
-      .select("id,status,provider_id,is_test,total_cents,subtotal_cents,distance_fee_cents,pickup_latitude,pickup_longitude")
+      .select("id,status,provider_id,is_test,total_cents,subtotal_cents,distance_fee_cents,washer_share_cents,tip_cents,pickup_latitude,pickup_longitude")
       .in("id", orderIds),
     db.from("payments")
       .select("order_id,status,payment_provider,provider_id,is_test")
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
       ...broadcast,
       orderTotalCents: order?.total_cents ?? null,
       washerPayoutCents: order
-        ? Math.round((order.subtotal_cents ?? 0) * 0.65) + (order.distance_fee_cents ?? 0)
+        ? Math.max(0, order.washer_share_cents ?? 0) + Math.max(0, order.tip_cents ?? 0)
         : null,
       distanceMiles: distanceMiles === null ? null : Math.round(distanceMiles * 10) / 10,
     };
