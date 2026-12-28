@@ -302,9 +302,13 @@ export default function BookingScreen() {
           <View style={styles.estimate}>
             <Text style={styles.estimateLabel}>ESTIMATED DRY WEIGHT</Text>
             <Text style={styles.estimateValue}>{estimatedWeight.toFixed(1)} lb</Text>
-            <Text style={styles.estimateLabel}>ESTIMATED SUBTOTAL + STARTING PICKUP FEE</Text>
-            <Text style={styles.estimateValue}>{"$" + estimatedTotal.toFixed(2)} + applicable tax</Text>
-            <Text style={styles.helper}>Current staging estimate: 1 bag $25, 2 bags $35, or 3 bags $45, plus a $5.99 distance fee. The final amount is confirmed in Stripe after a washer claims your request.</Text>
+            <Text style={styles.estimateLabel}>SERVICE SUBTOTAL</Text>
+            <Text style={styles.estimateValue}>{money(laundryCents)}</Text>
+            <Text style={styles.estimateLabel}>DISTANCE FEE (PASSED THROUGH TO WASHER)</Text>
+            <Text style={styles.estimateValue}>{money(599)}</Text>
+            <Text style={styles.estimateLabel}>ESTIMATED TOTAL</Text>
+            <Text style={styles.estimateValue}>{money(laundryCents + 599)} + applicable tax</Text>
+            <Text style={styles.helper}>Service pricing: 1 bag $25, 2 bags $35, or 3 bags $45. The final amount is confirmed in Stripe after a washer claims your request.</Text>
           </View>
         </View>
 
