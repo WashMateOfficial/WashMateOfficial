@@ -190,8 +190,9 @@ async function processSavedCardPaymentIntentSucceeded(db: ReturnType<typeof crea
   ]);
   if (paymentError || orderError || stripeCustomerError) throw paymentError ?? orderError ?? stripeCustomerError;
   if (!payment || !order || payment.order_id !== order.id || payment.customer_id !== order.customer_id
-    || payment.customer_id !== authorization.customer_id || !stripeCustomer
-    || String(intent.customer ?? "") !== stripeCustomer.stripe_customer_id
+    || payment.customer_id !== authorization.customer_id || payment.provider_id !== order.provider_id
+    || String(metadata.provider_id ?? "") !== String(payment.provider_id)
+    || !stripeCustomer || String(intent.customer ?? "") !== stripeCustomer.stripe_customer_id
     || String(intent.payment_method ?? "") !== authorization.stripe_payment_method_id) {
     throw new Error("Stripe PaymentIntent customer, card, or order does not match WashMate's records.");
   }
@@ -205,12 +206,6 @@ async function processSavedCardPaymentIntentSucceeded(db: ReturnType<typeof crea
   const charge = await stripeRequest<StripeCharge>(`/v1/charges/${chargeId}?expand%5B%5D=balance_transaction`);
   const processingFee = typeof charge.balance_transaction === "object" ? Number(charge.balance_transaction.fee ?? 0) : null;
   const now = new Date().toISOString();
-
-  if (payment.status === "succeeded") {
-    await db.from("stripe_payment_authorizations").update({ status: "succeeded", stripe_payment_intent_id: intentId, updated_at: now })
-      .eq("authorization_id", authorizationId);
-    return true;
-  }
 
   const { error: paymentUpdateError } = await db.from("payments").update({
     status: "succeeded",
