@@ -98,7 +98,7 @@ export async function getSquareSellerAccessToken(providerId: string): Promise<{
       connection_status: "reauthorization_required",
       updated_at: new Date().toISOString(),
     }).eq("provider_id", providerId);
-    throw new Error("Square authorization expired. The washer must reconnect Square.");
+    throw new Error("Square authorization expired. A WashMate administrator must reconnect the company Square account.");
   }
   const { error: saveError } = await admin.from("square_seller_connections").update({
     access_token_ciphertext: encryptSquareSecret(token.access_token),
