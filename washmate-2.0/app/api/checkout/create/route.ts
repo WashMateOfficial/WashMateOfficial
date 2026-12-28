@@ -188,7 +188,7 @@ export async function POST(request: Request) {
       status: "awaiting_washer_claim",
       awaitingWasherClaim: true,
       paymentRequired: false,
-      message: "Your request is saved and broadcast to every approved WashMate washer. The first washer to claim it will be assigned, then you will receive a secure Square checkout link. You have not been charged.",
+      message: "Your request is saved and broadcast to every approved WashMate washer. The first washer to claim it will be assigned, then you will receive a secure Stripe checkout link. You have not been charged.",
     });
   } catch (error) {
     console.error(JSON.stringify({
