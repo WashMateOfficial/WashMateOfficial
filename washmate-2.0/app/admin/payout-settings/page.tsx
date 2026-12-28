@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import StripePayoutRelease from "@/components/StripePayoutRelease";
 
 type Earning = {
   id: string;
@@ -39,7 +40,6 @@ type Data = { earnings: Earning[]; batches: Batch[] };
 
 const payoutMethods = [
   { value: "manual_ach", label: "Manual ACH / bank transfer" },
-  { value: "square_payroll", label: "Square Payroll (external processing)" },
   { value: "check", label: "Paper check" },
   { value: "other", label: "Other external method" },
 ];
@@ -116,7 +116,7 @@ export default function PayoutSettingsPage() {
         <Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
           <Link className="booking-back" href="/admin/dispatch">Operations</Link>
-          <Link className="booking-back" href="/admin/square">Company Square</Link>
+          <Link className="booking-back" href="/admin/stripe">Stripe Connect</Link>
         </div>
       </nav>
       <section className="wrap" style={{ maxWidth: 1040, padding: "48px 20px 100px" }}>
@@ -125,7 +125,7 @@ export default function PayoutSettingsPage() {
         <p style={{ color: "#637168", lineHeight: 1.6, maxWidth: 760 }}>
           WashMate collects customer payments. Review each completed order, approve the contractor earning,
           create an approved payout batch, then record the external payment only after it has actually been sent.
-          This screen does not move money or collect contractor bank details.
+          Stripe Connect transfers are handled in the sandbox-only section below. This manual batch area remains for legacy external payment records and does not collect contractor bank details.
         </p>
 
         <section style={{ marginTop: 24, padding: 22, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
@@ -147,6 +147,8 @@ export default function PayoutSettingsPage() {
         {notice ? <p role="status" style={{ marginTop: 18, color: "#286543" }}>{notice}</p> : null}
         {error ? <p role="alert" style={{ marginTop: 18, color: "#8f3028" }}>{error}</p> : null}
         {loading ? <p role="status" style={{ marginTop: 24 }}>Loading contractor records…</p> : <>
+          <StripePayoutRelease />
+
           <section style={{ marginTop: 24, padding: 22, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
             <h2 style={{ marginTop: 0 }}>Review pending earnings</h2>
             <p style={{ color: "#637168", fontSize: 13 }}>Only delivered orders without an active or completed refund can be approved. The database rechecks these rules.</p>
