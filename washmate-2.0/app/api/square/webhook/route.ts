@@ -167,18 +167,29 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
     : ["FAILED", "REJECTED"].includes(squareStatus) ? "failed" : "processing";
   const now = new Date().toISOString();
 
-  const { error: squareRefundError } = await admin.from("square_refunds").update({
+  const { data: squareRefundRecord, error: squareRefundError } = await admin.from("square_refunds").update({
     status: squareStatus,
     updated_at: now,
-  }).eq("square_refund_id", refund.id);
+  }).eq("square_refund_id", refund.id)
+    .select("refund_request_id").maybeSingle();
   if (squareRefundError) throw squareRefundError;
 
-  const { data: refundRequest, error } = await admin.from("refund_requests").update({
-    status,
-    square_refund_id: refund.id,
-    updated_at: now,
-  }).eq("square_refund_id", refund.id).select("id,payment_id,order_id,ticket_id").maybeSingle();
-  if (error) throw error;
+  let refundRequest: { id: string; payment_id: string; order_id: string; ticket_id: string } | null = null;
+  if (squareRefundRecord?.refund_request_id) {
+    const { data, error } = await admin.from("refund_requests").update({
+      status, square_refund_id: refund.id, updated_at: now,
+    }).eq("id", squareRefundRecord.refund_request_id)
+      .select("id,payment_id,order_id,ticket_id").maybeSingle();
+    if (error) throw error;
+    refundRequest = data;
+  } else {
+    const { data, error } = await admin.from("refund_requests").update({
+      status, square_refund_id: refund.id, updated_at: now,
+    }).eq("square_refund_id", refund.id)
+      .select("id,payment_id,order_id,ticket_id").maybeSingle();
+    if (error) throw error;
+    refundRequest = data;
+  }
   if (!refundRequest) return;
 
   if (status === "processing" || status === "succeeded") {
