@@ -241,7 +241,7 @@ async function processSavedCardPaymentIntentSucceeded(db: ReturnType<typeof crea
   if (order.status === "pending_payment") {
     const { data: updatedOrder, error: orderUpdateError } = await db.from("orders").update({
       status: "pickup_scheduled",
-      total_cents: amount,
+      total_cents: amount - Number(authorization.tip_cents),
       tip_cents: Number(authorization.tip_cents),
       updated_at: now,
     }).eq("id", order.id).eq("status", "pending_payment").select("id").maybeSingle();
@@ -374,7 +374,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   if (order.status === "pending_payment") {
     const { data: orderUpdated, error: orderUpdateError } = await db.from("orders").update({
       status: "pickup_scheduled",
-      total_cents: paidAmount,
+      total_cents: paidAmount - tipCents,
       tax_cents: taxCents,
       tip_cents: tipCents,
       updated_at: now,
