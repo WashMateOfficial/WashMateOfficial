@@ -227,24 +227,6 @@ async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, re
   if (error) throw error;
 }
 
-async function processStripeRefundEvent(db: ReturnType<typeof createAdminClient>, refund: Record<string, unknown>) {
-  const refundId = typeof refund.id === "string" ? refund.id : "";
-  if (!refundId) return;
-  const metadata = refund.metadata as Record<string, unknown> | undefined;
-  const requestId = typeof metadata?.washmate_refund_request_id === "string"
-    ? metadata.washmate_refund_request_id : null;
-  const status = refund.status === "succeeded" ? "succeeded"
-    : ["failed", "canceled"].includes(String(refund.status)) ? "failed" : "processing";
-  let query = db.from("refund_requests").update({
-    stripe_refund_id: refundId,
-    status,
-    updated_at: new Date().toISOString(),
-  });
-  query = requestId ? query.eq("id", requestId) : query.eq("stripe_refund_id", refundId);
-  const { error } = await query;
-  if (error) throw error;
-}
-
 async function processChargeRefund(db: ReturnType<typeof createAdminClient>, charge: StripeCharge, eventId: string) {
   const paymentIntentId = typeof (charge as Record<string, unknown>).payment_intent === "string" ? String((charge as Record<string, unknown>).payment_intent) : undefined;
   const payment = await getPaymentForCharge(db, charge.id, paymentIntentId);
@@ -482,7 +464,7 @@ export async function POST(request: Request) {
       }
     } else if (event.type === "charge.refunded") {
       await processChargeRefund(db, object as StripeCharge, event.id);
-    } else if (event.type === "refund.updated") {
+    } else if (event.type === "refund.created" || event.type === "refund.updated" || event.type === "refund.failed") {
       await processRefundUpdated(db, object);
     } else if (event.type === "transfer.reversed") {
       await processTransferReversed(db, object, event.id);
