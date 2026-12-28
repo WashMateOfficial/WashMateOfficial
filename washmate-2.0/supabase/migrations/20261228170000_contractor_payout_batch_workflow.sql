@@ -287,7 +287,7 @@ create or replace function public.wm_cancel_contractor_payout_batch(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_batch public.contractor_payout_batches%rowtype;
 begin
@@ -328,7 +328,7 @@ begin
 
   return true;
 end;
-$;
+$$;
 
 create or replace function public.wm_record_contractor_payout_result(
   p_earning_id uuid,
