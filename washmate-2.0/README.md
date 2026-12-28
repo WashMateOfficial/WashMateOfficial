@@ -92,7 +92,7 @@ Do not alter legacy Vercel hosting, production DNS, production payment settings,
 - The application fee parameter is not used with this separate-charges-and-transfers design.
 - Actual Stripe processing fees are recorded from the charge balance transaction.
 - Admin refunds require human approval and route to the original payment provider (Stripe for new orders; Square only for historical Square payments). Stripe refund.created, refund.updated, refund.failed, and charge.refunded webhooks reconcile the refund queue. Pending and failed refunds keep washer earnings on hold until Stripe reports a final outcome. Only succeeded refunds count toward the refunded total; full refunds after a Stripe transfer trigger a separate transfer reversal, while partial refunds after payout require manual reconciliation. The Stripe refund flow does not use reverse_transfer.
-- Washer onboarding uses Stripe Connect embedded onboarding for recipient accounts. A hosted Accounts v2 account-update link is available as a fallback for payout-detail changes after transfers are active.
+- Washer onboarding uses Stripe-hosted Accounts v2 onboarding Account Links. Once transfers are active, washers can access their Stripe Express Dashboard through an Accounts v2 account_dashboard link to view earnings and manage payout bank details.
 
 ## Production blockers
 
