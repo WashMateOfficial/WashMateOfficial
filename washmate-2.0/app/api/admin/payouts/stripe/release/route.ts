@@ -71,6 +71,13 @@ export async function POST(request: Request) {
         results.push({ earningId: earning.id, status: "skipped", reason: "Stripe has not enabled transfers for this washer account." });
         continue;
       }
+      const { error: accountSyncError } = await db.from("stripe_connected_accounts").update({
+        account_status: "active",
+        transfers_status: "active",
+        last_synced_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("provider_id", earning.contractor_id);
+      if (accountSyncError) throw accountSyncError;
 
       // Atomically reserve this approved earning before creating a Stripe transfer.
       // Refund/dispute webhooks can still place it on hold while Stripe is processing;
