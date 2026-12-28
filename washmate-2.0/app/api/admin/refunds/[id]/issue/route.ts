@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { POST as issueSquareRefund } from "../../square/route";
 import { POST as issueStripeRefund } from "../../stripe/route";
 
 export const runtime = "nodejs";
@@ -32,7 +31,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     headers,
     body: JSON.stringify({ refundRequestId: id }),
   });
-  if (payment.payment_provider === "stripe") return issueStripeRefund(forwarded);
-  if (payment.payment_provider === "square") return issueSquareRefund(forwarded);
-  return NextResponse.json({ error: "This payment provider is not supported for refund issuance." }, { status: 409 });
+  if (payment.payment_provider !== "stripe") return NextResponse.json({ error: "Only Stripe payments can be refunded through WashMate checkout." }, { status: 409 });
+  return issueStripeRefund(forwarded);
 }
