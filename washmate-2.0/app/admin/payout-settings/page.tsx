@@ -95,16 +95,18 @@ export default function PayoutSettingsPage() {
       if (!response.ok) throw new Error(result.error || "The payout action could not be completed.");
       setNotice("Payout record updated successfully. No money was transferred by WashMate's app.");
       await refresh();
+      return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The payout action could not be completed.");
+      return false;
     } finally {
       setWorking(null);
     }
   }
 
   async function createBatch() {
-    await act("create-batch", "create_batch", { earningIds: selected, payoutProvider: method });
-    setSelected([]);
+    const created = await act("create-batch", "create_batch", { earningIds: selected, payoutProvider: method });
+    if (created) setSelected([]);
   }
 
   return (
