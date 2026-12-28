@@ -220,7 +220,7 @@ export default function BookingScreen() {
         <Text style={styles.title}>Your pickup request is in the WashMate queue.</Text>
         <Text style={styles.cardTitle}>Order #{submittedOrderNumber}</Text>
         {submittedAmountCents != null ? <Text style={styles.amount}>Estimated total: {money(submittedAmountCents)}</Text> : null}
-        <Text style={styles.body}>No charge has been made yet. After a washer claims your request, WashMate will email you a secure Stripe checkout link. Your order is confirmed after you complete payment.</Text>
+        <Text style={styles.body}>No charge has been made yet. After a washer claims your request, WashMate will email you a secure Stripe checkout link. You can also open Stripe checkout from your order history. Your order is confirmed after you complete payment.</Text>
         <Link href="/orders" asChild><Pressable style={styles.primaryButton}><Text style={styles.primaryButtonText}>View my orders</Text></Pressable></Link>
         <Pressable onPress={() => { setSubmittedOrderNumber(null); setSubmittedAmountCents(null); setMessage(""); setError(""); }} style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>Start another booking</Text>
