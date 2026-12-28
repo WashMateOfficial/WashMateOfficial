@@ -301,10 +301,18 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
   if (earningError) throw earningError;
   if (!earning) return;
 
+  if (earning.status === "reversed" && !fullRefund) return;
+
   if (fullRefund && earning.stripe_transfer_id) {
+    const { error: reversalHoldError } = await db.from("contractor_earnings").update({
+      status: "held",
+      held_reason: "Full customer refund succeeded; washer transfer reversal is in progress.",
+      updated_at: new Date().toISOString(),
+    }).eq("id", earning.id);
+    if (reversalHoldError) throw reversalHoldError;
     await reverseEarningTransfer(
       db,
-      earning as Record<string, unknown>,
+      { ...earning, status: "held" } as Record<string, unknown>,
       Number(earning.amount_cents),
       `washmate-refund-reversal-${earning.id}-${succeededRefundedCents}`,
     );
