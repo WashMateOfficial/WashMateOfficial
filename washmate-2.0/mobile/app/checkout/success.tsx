@@ -54,7 +54,7 @@ export default function CheckoutSuccessScreen() {
             value: Number(lastStatus.totalCents ?? 0) / 100,
             currency: "USD",
             platform: "mobile",
-            payment_provider: "square",
+            payment_provider: "stripe",
             $insert_id: `washmate-purchase-${lastStatus.orderNumber}`,
           });
           capturedOrder.current = String(lastStatus.orderNumber);
@@ -82,7 +82,7 @@ export default function CheckoutSuccessScreen() {
           {!!status?.orderNumber && <Text style={styles.order}>Order #{status.orderNumber}</Text>}
         </>
       ) : (
-        <Text style={styles.body}>{error || (status?.paymentStatus === "paid" ? "Square has received your payment, but WashMate is still recording the order. Do not pay again. Refresh your orders shortly." : "We do not have a confirmed payment yet. Do not retry payment unless Square shows that the previous checkout was cancelled or unpaid.")}</Text>
+        <Text style={styles.body}>{error || (status?.paymentStatus === "paid" ? "Stripe has received your payment, but WashMate is still recording the order. Do not pay again. Refresh your orders shortly." : "We do not have a confirmed payment yet. Do not retry payment unless Stripe shows that the previous checkout was cancelled or unpaid.")}</Text>
       )}
       <Link href="/orders" asChild><Pressable style={styles.button}><Text style={styles.buttonText}>View my orders</Text></Pressable></Link>
       <Link href="/book" asChild><Pressable style={styles.secondary}><Text style={styles.secondaryText}>Back to booking</Text></Pressable></Link>
