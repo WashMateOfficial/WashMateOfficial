@@ -324,7 +324,7 @@ begin
 
   update public.contractor_payout_batches
   set status = 'cancelled', updated_at = now()
-  where id = p_batch_id and status in ('draft','approved');
+  where id = p_batch_id and status in ('draft','approved','processing');
 
   return true;
 end;
