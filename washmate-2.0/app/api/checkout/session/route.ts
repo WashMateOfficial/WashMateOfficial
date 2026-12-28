@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The secure Stripe payment reservation is not ready. Please contact WashMate support." }, { status: 409 });
   }
 
-  // Keep the checkout token's lifetime shorter than the 30-minute pickup hold.
+  // Align the secure checkout token and the selected pickup hold to the agreed 30-minute window.
   const holdNow = new Date().toISOString();
   const holdExpiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
   const { data: activeHold, error: holdError } = await admin.from("pickup_window_holds")
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
 
   const checkoutToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
-  const expiresAt = new Date(Date.now() + 25 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
   const { error: expireError } = await admin.from("payment_checkout_sessions").update({
     expires_at: new Date().toISOString(),
