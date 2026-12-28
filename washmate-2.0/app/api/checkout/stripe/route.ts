@@ -21,7 +21,7 @@ async function getCheckoutContext(token: string) {
   const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
     db.from("orders").select("id,order_number,customer_id,provider_id,status,subtotal_cents,distance_fee_cents,tax_cents,total_cents,tip_cents,booking_details")
       .eq("id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
-    db.from("payments").select("id,status,provider_id,payment_provider,amount_cents,stripe_checkout_session_id")
+    db.from("payments").select("id,status,provider_id,payment_provider,amount_cents,tip_cents,stripe_checkout_session_id")
       .eq("order_id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
   ]);
   if (orderError || paymentError || !order || !payment) throw new Error("The order could not be found.");
