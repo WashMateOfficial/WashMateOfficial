@@ -84,10 +84,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "WashMate could not prepare secure checkout." }, { status: 500 });
   }
 
-  const checkoutUrl = new URL("/checkout/stripe", new URL(request.url).origin);
-  checkoutUrl.searchParams.set("token", checkoutToken);
+  // Return a same-origin relative path. Absolute URLs built from request.url can
+  // reflect an internal proxy host on staging, which the browser correctly rejects.
+  const checkoutPath = new URLSearchParams({ token: checkoutToken });
   return NextResponse.json({
-    checkoutUrl: checkoutUrl.toString(),
+    checkoutUrl: `/checkout/stripe?${checkoutPath.toString()}`,
     expiresAt,
     orderNumber: order.order_number,
   }, { headers: { "Cache-Control": "no-store" } });
