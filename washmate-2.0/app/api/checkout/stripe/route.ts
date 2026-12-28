@@ -115,6 +115,7 @@ export async function POST(request: Request) {
           id: string;
           status?: string;
           payment_status?: string;
+          amount_total?: number;
           url?: string;
           metadata?: Record<string, string>;
         }>(`/v1/checkout/sessions/${payment.stripe_checkout_session_id}`);
