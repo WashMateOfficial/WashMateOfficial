@@ -29,9 +29,9 @@ export async function POST(request: Request) {
         json: {
           contact_email: user.email,
           display_name: String(profile.full_name ?? "WashMate Washer").slice(0, 120),
-          identity: { country: "US", entity_type: "individual" },
+          identity: { country: "us", entity_type: "individual" },
           dashboard: "express",
-          defaults: { responsibilities: { fees_collector: "application", losses_collector: "application" } },
+          defaults: { currency: "usd", responsibilities: { fees_collector: "application", losses_collector: "application" } },
           configuration: {
             recipient: {
               capabilities: { stripe_balance: { stripe_transfers: { requested: true } } },
