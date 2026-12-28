@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -68,7 +69,7 @@ async function createWasherAccountLink(request: Request) {
         },
       },
     },
-    idempotencyKey: `washmate-connect-onboarding-link-${user.id}-${Math.floor(Date.now() / 60_000)}`,
+    idempotencyKey: `washmate-connect-onboarding-link-${user.id}-${randomUUID()}`,
   });
   if (!accountLink.url) throw new Error("Stripe did not return a hosted onboarding link.");
   return accountLink.url;
