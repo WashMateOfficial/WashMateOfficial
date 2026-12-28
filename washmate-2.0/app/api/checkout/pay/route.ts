@@ -98,6 +98,17 @@ export async function POST(request: Request) {
       checkoutSessionConsumed = true;
     }
 
+    // Persist the intended WashMate merchant/location before calling Square so
+    // a fast webhook can verify the event even if it arrives before this request
+    // receives and saves Square's payment response.
+    const { error: merchantContextError } = await admin.from("payments").update({
+      square_merchant_id: platformSquare.merchantId,
+      square_location_id: platformSquare.locationId,
+      square_application_fee_cents: 0,
+      updated_at: new Date().toISOString(),
+    }).eq("id", payment.id).eq("status", "pending");
+    if (merchantContextError) return fail("WashMate could not prepare the secure payment record. No payment was taken.", 500);
+
     let paymentResponse: Response;
     try {
       paymentResponse = await fetch(`${squareApiBase()}/v2/payments`, {
