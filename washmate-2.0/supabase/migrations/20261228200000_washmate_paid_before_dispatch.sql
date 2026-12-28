@@ -100,7 +100,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $wm_broadcast$
 begin
   if new.status <> 'pending_payment' or new.provider_id is not null then
     return new;
@@ -136,7 +136,7 @@ begin
 
   return new;
 end;
-$;
+$wm_broadcast$;
 revoke all on function private.wm_broadcast_new_order_to_washers() from public, anon, authenticated;
 
 create or replace function private.wm_claim_broadcast_order_impl(p_order_id uuid)
