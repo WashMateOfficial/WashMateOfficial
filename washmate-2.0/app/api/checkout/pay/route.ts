@@ -174,6 +174,10 @@ export async function POST(request: Request) {
         }).eq("order_id", orderId).eq("customer_id", customerId).eq("status", "held"),
       ]);
       if (orderUpdateError || holdError) return NextResponse.json({ processing: true, orderId, orderNumber: order.order_number }, { status: 202 });
+      const { error: earningError } = await admin.rpc("wm_create_contractor_earning_for_paid_order", {
+        p_order_id: orderId,
+      });
+      if (earningError) return NextResponse.json({ processing: true, orderId, orderNumber: order.order_number }, { status: 202 });
     }
     return NextResponse.json({ success: completed, processing: !completed, orderId, orderNumber: order.order_number, paymentStatus: squarePayment.status });
   } catch (error) {
