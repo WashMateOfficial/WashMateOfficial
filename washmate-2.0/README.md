@@ -92,12 +92,12 @@ Do not alter legacy Vercel hosting, production DNS, production payment settings,
 - The application fee parameter is not used with this separate-charges-and-transfers design.
 - Actual Stripe processing fees are recorded from the charge balance transaction.
 - Refunds and disputes place washer earnings on hold. Full refunds after a washer transfer trigger a transfer reversal; partial refunds require manual payout reconciliation.
-- Washer onboarding uses Stripe Connect embedded onboarding for recipient accounts. The Express dashboard shortcut is available once Stripe enables the washer's transfers capability.
+- Washer onboarding uses Stripe Connect embedded onboarding for recipient accounts. The Express dashboard shortcut uses the Accounts v2 Account Links API and is available once Stripe enables the washer's transfers capability.
 
 ## Production blockers
 
 - Stripe test secret and publishable keys are not yet configured on the Render preview service. The staging mode flag is set, but checkout remains fail-closed until the required credentials and webhook signing secret are present.
-- Accept the platform loss-liability terms and enable Radar for Platforms in the Stripe test-mode Dashboard before creating connected washer accounts.
+- Accept the platform loss-liability terms and enable Radar for Platforms in the Stripe test-mode Dashboard before creating connected washer accounts. Then set STRIPE_CONNECT_ENABLED=true on the Render preview service; the API defaults to blocked until this owner approval gate is explicitly enabled.
 - Register the Stripe test webhook endpoint and verify signature delivery.
 - Complete at least one end-to-end Sandbox order with a customer, an assigned washer, a successful Checkout payment, webhook confirmation, the 80/20 earnings ledger, a Connect transfer, and refund/dispute reconciliation.
 - Complete washer onboarding with an active stripe_transfers capability.
