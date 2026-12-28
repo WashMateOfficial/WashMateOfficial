@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 18, borderWidth: 1, borderColor: "#E8EDF2", gap: 9 },
   cardTitle: { color: "#142A43", fontSize: 16, fontWeight: "800" },
   orderTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  status: { color: "#24634B", fontSize: 11, fontWeight: "800", textTransform: "capitalize" },
+  status: { color: "#24634B", fontSize: 11, fontWeight: "800", textTransform: "capitalize", flexShrink: 1, textAlign: "right" },
   amount: { color: "#142A43", fontSize: 20, fontWeight: "800" },
   button: { backgroundColor: "#142A43", borderRadius: 11, paddingVertical: 14, alignItems: "center", marginTop: 6 },
   buttonText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
