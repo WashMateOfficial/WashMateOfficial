@@ -32,6 +32,7 @@ export default function AuthPage() {
     const requestedNext = params.get("next");
     if (requestedNext && requestedNext.startsWith("/") && !requestedNext.startsWith("//")) setNextPath(requestedNext);
     if (params.get("confirmed") === "1") setMessage("Email confirmed. You can sign in now.");
+    if (params.get("signed_out") === "1") setMessage("You have been signed out. You can now sign in with a different account.");
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -81,8 +82,10 @@ export default function AuthPage() {
           .maybeSingle();
         const params = new URLSearchParams(window.location.search);
         const hasExplicitNext = Boolean(params.get("next") && params.get("next")!.startsWith("/") && !params.get("next")!.startsWith("//"));
-        router.push(hasExplicitNext ? nextPath : dashboardForRole(profile?.role));
-        router.refresh();
+        const destination = hasExplicitNext ? nextPath : dashboardForRole(profile?.role);
+        // A full navigation makes the newly written Supabase cookies the source of truth
+        // and discards any client-side state left behind by the previous account.
+        window.location.replace(destination);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "We couldn’t complete that request. Please try again.");
