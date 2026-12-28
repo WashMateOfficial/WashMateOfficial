@@ -190,8 +190,8 @@ export default function WasherDispatchPage() {
                   <p>{order.pickup_zip ? `Pickup area ZIP ${order.pickup_zip}` : "Kansas City metro pickup"}</p>
                   <small>{order.estimated_bag_count ?? "—"} bags · {order.estimated_weight_lbs ? `${Number(order.estimated_weight_lbs).toFixed(1)} lb estimated` : "Weight pending"} · {order.service_type ?? "Laundry service"}</small>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "5px 12px", maxWidth: 360, marginTop: 10, fontSize: 13 }}>
-                    <span>Customer order total</span><strong>{order.orderTotalCents === null ? "Unavailable" : `${(order.orderTotalCents / 100).toFixed(2)}`}</strong>
-                    <span>Your estimated payout</span><strong>{order.washerPayoutCents === null ? "Pending" : `${(order.washerPayoutCents / 100).toFixed(2)}`}</strong>
+                    <span>Customer order total</span><strong>{order.orderTotalCents === null ? "Unavailable" : `$${(order.orderTotalCents / 100).toFixed(2)}`}</strong>
+                    <span>Your estimated payout</span><strong>{order.washerPayoutCents === null ? "Pending" : `$${(order.washerPayoutCents / 100).toFixed(2)}`}</strong>
                     <span>Approx. straight-line distance from your service address</span><strong>{order.distanceMiles === null ? "Unavailable" : `About ${order.distanceMiles.toFixed(1)} mi`}</strong>
                   </div>
                   {order.requested_pickup_window_start ? <small>Requested pickup: {new Date(order.requested_pickup_window_start).toLocaleString("en-US", { timeZone: "America/Chicago" })}</small> : null}
