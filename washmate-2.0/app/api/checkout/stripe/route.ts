@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { stripeRequest, stripeForm } from "@/lib/payments/stripe";
 
@@ -70,9 +70,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Choose one of the available tip amounts." }, { status: 400 });
     }
 
-    let checkoutAttemptKey = payment.stripe_checkout_session_id
-      ? `retry-${payment.stripe_checkout_session_id}`
-      : "initial";
+    // A unique key per request avoids reusing an idempotency key whose prior
+    // Checkout Session may have expired after a failed database reservation.
+    const checkoutAttemptKey = randomUUID();
     if (payment.stripe_checkout_session_id) {
       try {
         const oldSession = await stripeRequest<{
@@ -90,7 +90,6 @@ export async function POST(request: Request) {
         }
         if (oldSession.status === "open") {
           await stripeRequest(`/v1/checkout/sessions/${oldSession.id}/expire`, { method: "POST", form: new URLSearchParams() });
-          checkoutAttemptKey = `replace-${oldSession.id}`;
         }
       } catch (caught) {
         if (caught instanceof Error && caught.message.includes("already completed this checkout")) throw caught;
@@ -149,9 +148,10 @@ export async function POST(request: Request) {
     const session = await stripeRequest<{ id: string; url: string }>("/v1/checkout/sessions", {
       method: "POST",
       form,
-      // Same-tip concurrent requests share one Stripe session; different tip choices
-      // get distinct keys and are serialized by the payment-row compare-and-set below.
-      idempotencyKey: `washmate-checkout-${order.id}-${checkoutAttemptKey}-tip-${tipCents}`,
+      // Each request gets its own Stripe session key. The payment-row
+      // compare-and-set below allows only one session to remain payable;
+      // concurrent losers are explicitly expired.
+      idempotencyKey: `washmate-checkout-${order.id}-${checkoutAttemptKey}`,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout URL.");
 

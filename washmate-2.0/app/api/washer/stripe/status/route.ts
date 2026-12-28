@@ -20,28 +20,46 @@ export async function GET(request: Request) {
   try {
     const account = await stripeRequest<{
       id: string;
-      requirements?: { currently_due?: string[]; past_due?: string[]; disabled_reason?: string | null };
-      configuration?: { recipient?: { capabilities?: { stripe_balance?: { stripe_transfers?: { status?: string } } } } };
+      requirements?: { entries?: Array<{
+        id?: string;
+        status?: string;
+        awaiting_action_from?: string;
+        minimum_deadline?: { status?: string };
+      }> };
+      configuration?: { recipient?: { capabilities?: { stripe_balance?: { stripe_transfers?: {
+        status?: string;
+        status_details?: { code?: string };
+      } } } } };
     }>(`/v2/core/accounts/${connected.stripe_account_id}?include%5B%5D=configuration.recipient&include%5B%5D=requirements`, {
       apiVersion: STRIPE_V2_API_VERSION,
     });
     const transferStatus = account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status ?? "pending";
     const accountStatus = transferStatus === "active" ? "active" : "onboarding_required";
-    await db.from("stripe_connected_accounts").update({
+    const requirementEntries = account.requirements?.entries ?? [];
+    const currentlyDue = requirementEntries
+      .filter((entry) => ["currently_due", "past_due"].includes(entry.minimum_deadline?.status ?? entry.status ?? "")
+        || entry.awaiting_action_from === "account")
+      .map((entry) => entry.id ?? "required_information");
+    const pastDue = requirementEntries
+      .filter((entry) => entry.minimum_deadline?.status === "past_due" || entry.status === "past_due")
+      .map((entry) => entry.id ?? "required_information");
+    const disabledReason = account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status_details?.code ?? null;
+    const { error: updateError } = await db.from("stripe_connected_accounts").update({
       account_status: accountStatus,
       transfers_status: transferStatus,
-      requirements_currently_due: account.requirements?.currently_due ?? [],
+      requirements_currently_due: currentlyDue,
       last_synced_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("provider_id", user.id);
+    if (updateError) throw updateError;
     return NextResponse.json({
       connected: true,
       accountStatus,
       transfersStatus: transferStatus,
       transfersEnabled: transferStatus === "active",
-      currentlyDue: account.requirements?.currently_due ?? [],
-      pastDue: account.requirements?.past_due ?? [],
-      disabledReason: account.requirements?.disabled_reason ?? null,
+      currentlyDue,
+      pastDue,
+      disabledReason,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (caught) {
     return NextResponse.json({ error: caught instanceof Error ? caught.message : "Stripe account status could not be retrieved." }, { status: 503 });

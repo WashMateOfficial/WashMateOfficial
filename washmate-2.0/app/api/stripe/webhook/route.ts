@@ -15,9 +15,7 @@ function verifySignature(rawBody: string, signature: string, secret: string) {
   const parts = signature.split(",").map((part) => part.split("="));
   const timestamp = parts.find(([key]) => key === "t")?.[1];
   const signatures = parts.filter(([key]) => key === "v1").map(([, value]) => value);
-  const timestampSeconds = Number(timestamp);
-  if (!timestamp || !/^\\d+$/.test(timestamp) || !Number.isSafeInteger(timestampSeconds)
-    || !signatures.length || Math.abs(Date.now() / 1000 - timestampSeconds) > 300) return false;
+  if (!timestamp || !signatures.length || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
   const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
   return signatures.some((candidate) => {
     try {
@@ -227,66 +225,47 @@ async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, re
   }
   const { error } = await update;
   if (error) throw error;
-
-  // Re-read the charge on every refund lifecycle event. Pending amounts are
-  // reserved and hold washer earnings, but only succeeded refunds count toward
-  // the customer's final refunded total or trigger a transfer reversal.
-  const chargeValue = refund.charge;
-  const chargeId = typeof chargeValue === "string"
-    ? chargeValue
-    : String((chargeValue as Record<string, unknown> | null)?.id ?? "");
-  if (chargeId) {
-    const charge = await stripeRequest<StripeCharge>(`/v1/charges/${encodeURIComponent(chargeId)}`);
-    await processChargeRefund(db, charge);
-  }
 }
 
-async function processChargeRefund(db: ReturnType<typeof createAdminClient>, charge: StripeCharge) {
-  const paymentIntentId = typeof (charge as Record<string, unknown>).payment_intent === "string"
-    ? String((charge as Record<string, unknown>).payment_intent) : undefined;
+async function processStripeRefundEvent(db: ReturnType<typeof createAdminClient>, refund: Record<string, unknown>) {
+  const refundId = typeof refund.id === "string" ? refund.id : "";
+  if (!refundId) return;
+  const metadata = refund.metadata as Record<string, unknown> | undefined;
+  const requestId = typeof metadata?.washmate_refund_request_id === "string"
+    ? metadata.washmate_refund_request_id : null;
+  const status = refund.status === "succeeded" ? "succeeded"
+    : ["failed", "canceled"].includes(String(refund.status)) ? "failed" : "processing";
+  let query = db.from("refund_requests").update({
+    stripe_refund_id: refundId,
+    status,
+    updated_at: new Date().toISOString(),
+  });
+  query = requestId ? query.eq("id", requestId) : query.eq("stripe_refund_id", refundId);
+  const { error } = await query;
+  if (error) throw error;
+}
+
+async function processChargeRefund(db: ReturnType<typeof createAdminClient>, charge: StripeCharge, eventId: string) {
+  const paymentIntentId = typeof (charge as Record<string, unknown>).payment_intent === "string" ? String((charge as Record<string, unknown>).payment_intent) : undefined;
   const payment = await getPaymentForCharge(db, charge.id, paymentIntentId);
   if (!payment) throw new Error("Stripe refund event arrived before its WashMate payment reference was recorded; retry required.");
+  const chargeAmount = Math.max(1, Number(charge.amount ?? payment.amount_cents));
+  const refunded = Math.max(0, Number(charge.amount_refunded ?? 0));
+  const fullRefund = charge.refunded === true || refunded >= chargeAmount;
 
-  // Do not treat pending refunds as completed. Stripe can hold a refund while
-  // the platform balance is insufficient, and it can later fail asynchronously.
-  const refundList = await stripeRequest<{ data: Array<{
-    id: string;
-    amount: number;
-    status?: string;
-    metadata?: Record<string, unknown>;
-  }> }>(`/v1/charges/${encodeURIComponent(charge.id)}/refunds?limit=100`);
-  if (!Array.isArray(refundList.data) || refundList.data.length === 0) {
-    throw new Error("Stripe refund records were not available yet; retry reconciliation.");
-  }
-
-  let succeededRefundedCents = 0;
-  let hasPendingRefund = false;
-  for (const refund of refundList.data) {
-    if (refund.status === "succeeded") succeededRefundedCents += Number(refund.amount ?? 0);
-    if (refund.status === "pending") hasPendingRefund = true;
+  const refundCollection = (charge as Record<string, unknown>).refunds as { data?: Array<{ id?: string; status?: string }> } | undefined;
+  for (const refund of refundCollection?.data ?? []) {
     if (!refund.id) continue;
-
-    const requestId = String(refund.metadata?.washmate_refund_request_id ?? "");
     const refundStatus = refund.status === "succeeded" ? "succeeded"
       : ["failed", "canceled"].includes(String(refund.status)) ? "failed" : "processing";
-    let requestUpdate = db.from("refund_requests").update({
-      stripe_refund_id: refund.id,
+    const { error: refundRequestUpdateError } = await db.from("refund_requests").update({
       status: refundStatus,
       updated_at: new Date().toISOString(),
-    });
-    requestUpdate = requestId
-      ? requestUpdate.eq("id", requestId).in("status", ["approved", "processing", "failed", "succeeded"])
-      : requestUpdate.eq("stripe_refund_id", refund.id).in("status", ["approved", "processing", "failed", "succeeded"]);
-    const { error: refundRequestUpdateError } = await requestUpdate;
+    }).eq("stripe_refund_id", refund.id);
     if (refundRequestUpdateError) throw refundRequestUpdateError;
   }
-
-  const chargeAmount = Math.max(1, Number(charge.amount ?? payment.amount_cents));
-  const fullRefund = succeededRefundedCents >= chargeAmount;
-  const nextPaymentStatus = fullRefund ? "refunded"
-    : succeededRefundedCents > 0 ? "partially_refunded" : "succeeded";
   const { error: paymentError } = await db.from("payments").update({
-    status: nextPaymentStatus,
+    status: fullRefund ? "refunded" : "partially_refunded",
     updated_at: new Date().toISOString(),
   }).eq("id", payment.id);
   if (paymentError) throw paymentError;
@@ -302,31 +281,14 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
     .eq("order_id", payment.order_id).eq("contractor_id", payment.provider_id).is("adjustment_of", null).maybeSingle();
   if (earningError) throw earningError;
   if (!earning) return;
-
-  if (earning.status === "reversed") return;
-
   if (fullRefund && earning.stripe_transfer_id) {
-    const { error: reversalHoldError } = await db.from("contractor_earnings").update({
-      status: "held",
-      held_reason: "Full customer refund succeeded; washer transfer reversal is in progress.",
-      updated_at: new Date().toISOString(),
-    }).eq("id", earning.id);
-    if (reversalHoldError) throw reversalHoldError;
-    await reverseEarningTransfer(
-      db,
-      { ...earning, status: "held" } as Record<string, unknown>,
-      Number(earning.amount_cents),
-      `washmate-refund-reversal-${earning.id}-${succeededRefundedCents}`,
-    );
+    await reverseEarningTransfer(db, earning as Record<string, unknown>, Number(earning.amount_cents), `washmate-refund-reversal-${eventId}`);
   } else {
-    const holdReason = succeededRefundedCents > 0
-      ? "Customer payment was partially refunded; manual allocation and payout reconciliation are required."
-      : hasPendingRefund
-        ? "A Stripe refund is pending; washer payout is held until the refund reaches a final status."
-        : "A Stripe refund failed or was canceled; administrator review is required before releasing washer earnings.";
     const { error: holdError } = await db.from("contractor_earnings").update({
       status: "held",
-      held_reason: holdReason,
+      held_reason: fullRefund
+        ? "Customer payment was fully refunded; washer transfer blocked pending reconciliation."
+        : "Customer payment was partially refunded; manual allocation and payout reconciliation are required.",
       updated_at: new Date().toISOString(),
     }).eq("id", earning.id);
     if (holdError) throw holdError;
@@ -519,8 +481,8 @@ export async function POST(request: Request) {
         if (releaseError) throw releaseError;
       }
     } else if (event.type === "charge.refunded") {
-      await processChargeRefund(db, object as StripeCharge);
-    } else if (event.type === "refund.created" || event.type === "refund.updated" || event.type === "refund.failed") {
+      await processChargeRefund(db, object as StripeCharge, event.id);
+    } else if (event.type === "refund.updated") {
       await processRefundUpdated(db, object);
     } else if (event.type === "transfer.reversed") {
       await processTransferReversed(db, object, event.id);

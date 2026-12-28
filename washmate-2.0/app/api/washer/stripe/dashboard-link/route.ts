@@ -28,21 +28,27 @@ async function createDashboardLink(request: Request, userId: string) {
 
   const baseUrl = new URL(request.url).origin;
   const refreshUrl = new URL("/api/washer/stripe/dashboard-link?refresh=1", baseUrl).toString();
-  // Accounts v2 Express Dashboard access uses the account_dashboard use case.
-  // Washers can view earnings and update payout bank details in their dashboard.
+  const returnUrl = new URL("/washer/payouts?stripe_dashboard=returned", baseUrl).toString();
+  // Express-dashboard recipient accounts use account_onboarding links for
+  // outstanding or newly required information; account_update is not supported
+  // for accounts with Stripe-hosted Dashboard access.
   const link = await stripeRequest<{ url?: string }>("/v2/core/account_links", {
     method: "POST",
     json: {
       account: connected.stripe_account_id,
       use_case: {
-        type: "account_dashboard",
-        account_dashboard: { refresh_url: refreshUrl },
+        type: "account_onboarding",
+        account_onboarding: {
+          refresh_url: refreshUrl,
+          return_url: returnUrl,
+          collection_options: { fields: "currently_due" },
+        },
       },
     },
     apiVersion: STRIPE_V2_API_VERSION,
-    idempotencyKey: `washmate-payout-account-update-${userId}-${randomUUID()}`,
+    idempotencyKey: `washmate-payout-account-onboarding-${userId}-${randomUUID()}`,
   });
-  if (!link.url) throw new Error("Stripe did not return an Express Dashboard link.");
+  if (!link.url) throw new Error("Stripe did not return an account update link.");
   return link.url;
 }
 
@@ -61,9 +67,6 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
-    return NextResponse.redirect(new URL("/washer/payouts?stripe_dashboard=unavailable", request.url), 303);
-  }
   const { user } = await createRequestClient(request);
   if (!user) return NextResponse.redirect(new URL("/auth?mode=signin&next=%2Fwasher%2Fpayouts", request.url));
   try {
