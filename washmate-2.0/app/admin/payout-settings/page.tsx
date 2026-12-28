@@ -211,6 +211,22 @@ export default function PayoutSettingsPage() {
           </section>
 
           <section style={{ marginTop: 24, padding: 22, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
+            <h2 style={{ marginTop: 0 }}>Held and completed earnings</h2>
+            {data.earnings.filter(row => ["held", "paid", "reversed"].includes(row.status)).length === 0 ? <p style={{ color: "#637168" }}>No held or completed earnings to review.</p> :
+              data.earnings.filter(row => ["held", "paid", "reversed"].includes(row.status)).map(row => (
+                <article key={row.id} style={{ borderTop: "1px solid #edf0ec", padding: "12px 0" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                    <strong>Order #{row.order_number ?? "—"} · {row.contractor_name} · {label(row.status)}</strong>
+                    <strong>{money(row.amount_cents, row.currency)}</strong>
+                  </div>
+                  {row.held_reason ? <p style={{ margin: "5px 0", color: "#8a5b1d", fontSize: 12 }}>Hold reason: {row.held_reason}</p> : null}
+                  {row.payout_reference ? <p style={{ margin: "5px 0", color: "#637168", fontSize: 12 }}>Payout reference: {row.payout_reference}</p> : null}
+                  {row.failure_reason ? <p style={{ margin: "5px 0", color: "#8f3028", fontSize: 12 }}>Failure: {row.failure_reason}</p> : null}
+                </article>
+              ))}
+          </section>
+
+          <section style={{ marginTop: 24, padding: 22, border: "1px solid #d8e3d9", borderRadius: 18, background: "#fff" }}>
             <h2 style={{ marginTop: 0 }}>Record external payout results</h2>
             <p style={{ color: "#637168", fontSize: 13 }}>For each scheduled earning, first send the payment through your approved external method. Then enter its exact reference here.</p>
             {data.earnings.filter(row => row.status === "scheduled").length === 0 ? <p style={{ color: "#637168" }}>No contractor earnings are currently scheduled.</p> :
