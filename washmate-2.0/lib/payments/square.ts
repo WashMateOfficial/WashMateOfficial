@@ -115,8 +115,8 @@ export async function getSquareSellerAccessToken(providerId: string): Promise<{
 
 /**
  * Returns the WashMate-owned Square merchant connection.
- * The platform account is stored against the single active admin profile;
- * marketplace washer connections remain separate and are never used here.
+ * Exactly one administrator Square connection may be active; washer connections
+ * remain separate and are never considered for customer checkout or refunds.
  */
 export async function getSquarePlatformAccessToken(): Promise<{
   accessToken: string;
