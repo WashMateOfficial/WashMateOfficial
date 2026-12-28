@@ -19,6 +19,7 @@ function money(cents: number) {
 export default function StripeCheckout({ token }: { token: string }) {
   const [data, setData] = useState<CheckoutData | null>(null);
   const [tipCents, setTipCents] = useState(0);
+  const [authorizationAccepted, setAuthorizationAccepted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -43,7 +44,7 @@ export default function StripeCheckout({ token }: { token: string }) {
       const response = await fetch("/api/checkout/stripe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, tipCents }),
+        body: JSON.stringify({ token, tipCents, authorizationAccepted: true, authorizedAmountCents: data ? data.baseCents + tipCents : null }),
       });
       const result = await response.json();
       if (!response.ok || typeof result.url !== "string") throw new Error(result.error || "Stripe checkout could not be started.");
@@ -73,7 +74,7 @@ export default function StripeCheckout({ token }: { token: string }) {
               <p style={{ color: "#637168", fontSize: 13, lineHeight: 1.5 }}>Every dollar of your tip goes to the washer. WashMate does not keep any portion of it.</p>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 {data.tipOptions.map((option) => (
-                  <button key={option.percent} type="button" className={tipCents === option.amountCents ? "button button-dark" : "button button-light"} onClick={() => setTipCents(option.amountCents)} disabled={busy}>
+                  <button key={option.percent} type="button" className={tipCents === option.amountCents ? "button button-dark" : "button button-light"} onClick={() => { setTipCents(option.amountCents); setAuthorizationAccepted(false); }} disabled={busy}>
                     {option.percent === 0 ? "No tip" : `${option.percent}% · ${money(option.amountCents)}`}
                   </button>
                 ))}
@@ -83,10 +84,14 @@ export default function StripeCheckout({ token }: { token: string }) {
               <strong>Total</strong><strong>{money(data.baseCents + tipCents)}</strong>
             </div>
             {error ? <p role="alert" style={{ color: "#a33b31" }}>{error}</p> : null}
-            <button className="button button-dark" type="button" disabled={busy} onClick={() => void continueToStripe()} style={{ width: "100%", marginTop: 24 }}>
-              {busy ? "Opening secure checkout…" : "Continue to secure payment"}
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 24, padding: 16, border: "1px solid #dce5de", borderRadius: 12, lineHeight: 1.5, cursor: "pointer" }}>
+              <input type="checkbox" checked={authorizationAccepted} onChange={(event) => setAuthorizationAccepted(event.target.checked)} disabled={busy} style={{ marginTop: 4, flex: "0 0 auto" }} />
+              <span>I authorize WashMate to submit this order for payment of <strong>{money(data.baseCents + tipCents)}</strong> through Stripe. I have reviewed the amount above. I understand payment is not completed until I confirm the charge on Stripe&apos;s secure payment page.</span>
+            </label>
+            <button className="button button-dark" type="button" disabled={busy || !authorizationAccepted} onClick={() => void continueToStripe()} style={{ width: "100%", marginTop: 18 }}>
+              {busy ? "Opening secure checkout…" : `Authorize ${money(data.baseCents + tipCents)} & continue`}
             </button>
-            <p style={{ color: "#78857d", fontSize: 12, lineHeight: 1.5, marginTop: 16 }}>Your card details are entered directly on Stripe&apos;s secure checkout page. WashMate never receives or stores your full card number.</p>
+            <p style={{ color: "#78857d", fontSize: 12, lineHeight: 1.5, marginTop: 16 }}>Your authorization is recorded with the exact order total. Stripe will display the payment method and require its final payment confirmation. WashMate never receives or stores your full card number.</p>
           </> : null}
         </div>
       </section>
