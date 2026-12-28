@@ -19,6 +19,8 @@ type CheckoutData = {
   baseCents: number;
   tipOptions: Array<{ percent: number; amountCents: number }>;
   paymentMethod: SavedPaymentMethod | null;
+  paymentStatus: string;
+  orderStatus: string;
   publishableKey: string;
 };
 
@@ -82,6 +84,10 @@ export default function StripeCheckout({ token }: { token: string }) {
             if (!response.ok) throw new Error(result.error || "Checkout could not be loaded.");
             if (!active) return;
             setData(result as CheckoutData);
+            if (result.paymentStatus === "succeeded") {
+              setMessage("Payment has already been received for this order. No further payment action is needed.");
+              return;
+            }
             if (result.paymentMethod) {
               setMessage("Your card is saved to your WashMate account. Review the total below and confirm when you're ready.");
               setSaveCardConsent(false);
@@ -96,7 +102,10 @@ export default function StripeCheckout({ token }: { token: string }) {
         const response = await fetch(`/api/checkout/stripe?token=${encodeURIComponent(token)}`, { cache: "no-store" });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Checkout could not be loaded.");
-        if (active) setData(result as CheckoutData);
+        if (active) {
+          setData(result as CheckoutData);
+          if (result.paymentStatus === "succeeded") setMessage("Payment has already been received for this order. No further payment action is needed.");
+        }
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : "Checkout could not be loaded.");
       } finally {
@@ -233,8 +242,8 @@ export default function StripeCheckout({ token }: { token: string }) {
               <input type="checkbox" checked={authorizationAccepted} onChange={(event) => setAuthorizationAccepted(event.target.checked)} disabled={busy || !data.paymentMethod} style={{ marginTop: 4, flex: "0 0 auto" }} />
               <span>I authorize WashMate to charge my saved card ending in <strong>{data.paymentMethod?.last4 ?? "••••"}</strong> exactly <strong>{money(data.baseCents + tipCents)}</strong> for this order. I have reviewed the itemized total above.</span>
             </label>
-            <button className="button button-dark" type="button" disabled={busy || !authorizationAccepted || !data.paymentMethod} onClick={() => void authorizeAndPay()} style={{ width: "100%", marginTop: 18 }}>
-              {busy ? "Confirming securely…" : `Confirm and pay ${money(data.baseCents + tipCents)}`}
+            <button className="button button-dark" type="button" disabled={busy || !authorizationAccepted || !data.paymentMethod || data.paymentStatus !== "pending"} onClick={() => void authorizeAndPay()} style={{ width: "100%", marginTop: 18 }}>
+              {data.paymentStatus === "succeeded" ? "Payment received" : busy ? "Confirming securely…" : `Confirm and pay ${money(data.baseCents + tipCents)}`}
             </button>
             <p style={{ color: "#78857d", fontSize: 12, lineHeight: 1.5, marginTop: 16 }}>Your card is stored by Stripe, not by WashMate. Your exact amount and authorization time are recorded. Washer earnings remain on hold until the order is completed and approved.</p>
           </> : null}
