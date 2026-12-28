@@ -65,6 +65,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Choose one of the available tip amounts." }, { status: 400 });
     }
 
+    let checkoutAttemptKey = payment.stripe_checkout_session_id
+      ? `retry-${payment.stripe_checkout_session_id}`
+      : "initial";
     if (payment.stripe_checkout_session_id) {
       try {
         const oldSession = await stripeRequest<{
@@ -74,18 +77,20 @@ export async function POST(request: Request) {
           url?: string;
           metadata?: Record<string, string>;
         }>(`/v1/checkout/sessions/${payment.stripe_checkout_session_id}`);
-        if (oldSession.status === "complete" && oldSession.payment_status === "paid") {
-          return NextResponse.json({ error: "Stripe has already received this payment. Wait for WashMate to confirm the order." }, { status: 409 });
+        if (oldSession.status === "complete") {
+          return NextResponse.json({ error: "Stripe has already completed this checkout. Wait for WashMate to confirm the order; do not pay again." }, { status: 409 });
         }
         if (oldSession.status === "open" && Number(oldSession.metadata?.tip_cents ?? 0) === tipCents && oldSession.url) {
           return NextResponse.json({ url: oldSession.url, sessionId: oldSession.id, totalCents: order.total_cents + tipCents }, { headers: { "Cache-Control": "no-store" } });
         }
         if (oldSession.status === "open") {
           await stripeRequest(`/v1/checkout/sessions/${oldSession.id}/expire`, { method: "POST", form: new URLSearchParams() });
+          checkoutAttemptKey = `replace-${oldSession.id}`;
         }
       } catch (caught) {
-        if (caught instanceof Error && caught.message.includes("already received this payment")) throw caught;
-        // A previous session may already be expired or unavailable; create a fresh one.
+        if (caught instanceof Error && caught.message.includes("already completed this checkout")) throw caught;
+        // If the prior session is expired or unavailable, all concurrent retries
+        // still share a new idempotency key derived from that prior session ID.
       }
     }
 
@@ -141,7 +146,7 @@ export async function POST(request: Request) {
       form,
       // All concurrent attempts based on the same prior payment state share a key.
       // This prevents two tabs with different tip choices from creating two payable sessions.
-      idempotencyKey: `washmate-checkout-${order.id}-${payment.stripe_checkout_session_id ?? "initial"}`,
+      idempotencyKey: `washmate-checkout-${order.id}-${checkoutAttemptKey}`,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout URL.");
 
