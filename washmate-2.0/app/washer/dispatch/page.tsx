@@ -161,7 +161,7 @@ export default function WasherDispatchPage() {
     else {
       const messages: Record<string, string> = {
         pickup_scheduled: "You’re on your way. The customer has been notified.",
-        en_route_to_pickup: "Arrival recorded. The customer has been updated.",
+        en_route_to_pickup: "Pickup completed. The customer has been notified.",
         arrived_at_pickup: "Pickup completed. The customer has been notified.",
         picked_up: "Washing started. The customer has been updated.",
         processing: "Order marked ready. The customer has been updated.",
