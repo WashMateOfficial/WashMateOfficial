@@ -189,7 +189,7 @@ async function processSavedCardPaymentIntentSucceeded(db: ReturnType<typeof crea
   const [{ data: payment, error: paymentError }, { data: order, error: orderError }, { data: stripeCustomer, error: stripeCustomerError }] = await Promise.all([
     db.from("payments").select("id,order_id,customer_id,provider_id,status,amount_cents,is_test")
       .eq("id", authorization.payment_id).maybeSingle(),
-    db.from("orders").select("id,order_number,booking_details,customer_id,status,is_test")
+    db.from("orders").select("id,order_number,booking_details,customer_id,provider_id,status,is_test")
       .eq("id", authorization.order_id).maybeSingle(),
     db.from("stripe_customers").select("stripe_customer_id").eq("customer_id", authorization.customer_id).maybeSingle(),
   ]);
