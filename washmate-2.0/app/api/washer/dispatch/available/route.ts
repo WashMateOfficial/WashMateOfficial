@@ -35,16 +35,30 @@ export async function GET(request: Request) {
   const orderIds = (broadcasts ?? []).map((row) => row.order_id);
   if (!orderIds.length) return NextResponse.json({ orders: [], distanceAvailable: Boolean(locations?.some((x) => x.latitude != null && x.longitude != null)) });
 
-  const { data: orders, error: orderError } = await db.from("orders")
-    .select("id,total_cents,subtotal_cents,distance_fee_cents,pickup_latitude,pickup_longitude")
-    .in("id", orderIds);
-  if (orderError) return NextResponse.json({ error: "Order details could not be loaded." }, { status: 500 });
+  const [{ data: orders, error: orderError }, { data: payments, error: paymentError }] = await Promise.all([
+    db.from("orders")
+      .select("id,status,provider_id,is_test,total_cents,subtotal_cents,distance_fee_cents,pickup_latitude,pickup_longitude")
+      .in("id", orderIds),
+    db.from("payments")
+      .select("order_id,status,payment_provider,provider_id,is_test")
+      .in("order_id", orderIds),
+  ]);
+  if (orderError || paymentError) return NextResponse.json({ error: "Paid order details could not be loaded." }, { status: 500 });
 
   const validLocations = (locations ?? []).filter(
     (location) => Number.isFinite(location.latitude) && Number.isFinite(location.longitude),
   ) as Array<{ latitude: number; longitude: number }>;
   const orderById = new Map((orders ?? []).map((order) => [order.id, order]));
-  const available = (broadcasts ?? []).map((broadcast) => {
+  const paymentByOrderId = new Map((payments ?? []).map((payment) => [payment.order_id, payment]));
+  const available = (broadcasts ?? []).filter((broadcast) => {
+    const order = orderById.get(broadcast.order_id);
+    const payment = paymentByOrderId.get(broadcast.order_id);
+    return Boolean(order && payment
+      && order.status === "pickup_scheduled" && order.provider_id === null
+      && payment.status === "succeeded" && payment.payment_provider === "stripe"
+      && payment.provider_id === null
+      && Boolean(payment.is_test) === Boolean(order.is_test));
+  }).map((broadcast) => {
     const order = orderById.get(broadcast.order_id);
     const hasPickup = Number.isFinite(order?.pickup_latitude) && Number.isFinite(order?.pickup_longitude);
     const distanceMiles = hasPickup && validLocations.length
