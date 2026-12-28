@@ -77,7 +77,7 @@ Before creating washer connected accounts, switch the Stripe Dashboard to test m
 
 The Stripe webhook endpoint is /api/stripe/webhook. It verifies Stripe signatures and accepts only sandbox events. Subscribe to Checkout completion/expiration/async outcomes, payment_intent.succeeded, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.updated, and transfer.reversed. The handler also supports transfer.reversal.failed if Stripe enables that event for the sandbox account.
 
-Legacy Square webhook verification remains only for historical reconciliation. New customer checkout, washer onboarding, and washer payouts no longer use Square. The old Square checkout page and new Square OAuth start flow are retired.
+Square checkout, seller connections, webhook handlers, refund issuance, and environment configuration have been removed from the active application. Historical provider records are archived by the forward-only cleanup migration.
 
 Do not alter legacy Vercel hosting, production DNS, production payment settings, or production database records as part of preview work. Production release requires a separate production service, verified configuration, and completed end-to-end acceptance tests.
 
@@ -91,7 +91,7 @@ Do not alter legacy Vercel hosting, production DNS, production payment settings,
 - The transfer amount includes 80% of the service subtotal, the full distance fee, and the full optional tip. WashMate retains 20% of the service subtotal before platform-paid processing costs.
 - The application fee parameter is not used with this separate-charges-and-transfers design.
 - Actual Stripe processing fees are recorded from the charge balance transaction.
-- Admin refunds require human approval and route to the original payment provider (Stripe for new orders; Square only for historical Square payments). Stripe refund.created, refund.updated, refund.failed, and charge.refunded webhooks reconcile the refund queue. Refunds and disputes hold washer earnings; full refunds after a Stripe transfer trigger a separate transfer reversal, while partial refunds after payout require manual reconciliation. The Stripe refund flow does not use reverse_transfer.
+- Admin refunds require human approval and are issued through Stripe only. Historical non-Stripe payments remain archived for audit and are not eligible for new online refund issuance. Stripe refund.created, refund.updated, refund.failed, and charge.refunded webhooks reconcile the refund queue. Refunds and disputes hold washer earnings; full refunds after a Stripe transfer trigger a separate transfer reversal, while partial refunds after payout require manual reconciliation. The Stripe refund flow does not use reverse_transfer.
 - Washer onboarding uses single-use Stripe-hosted Accounts v2 account_onboarding links. The app checks the recipient transfer capability after the washer returns; returning from onboarding alone does not mean verification is complete.
 
 ## Production blockers
