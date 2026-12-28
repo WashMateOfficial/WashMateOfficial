@@ -92,7 +92,7 @@ export async function POST(request: Request) {
       order_id: order.id,
       actor_id: link.customer_id,
       event_type: "customer_payment_authorized",
-      message: `Customer explicitly authorized Stripe checkout for ${(totalCents / 100).toFixed(2)}. This records authorization to proceed; payment is not yet captured.`,
+      message: `Customer explicitly authorized Stripe checkout for $${(totalCents / 100).toFixed(2)}. This records authorization to proceed; payment is not yet captured.`,
       metadata: {
         authorization_version: "washmate-checkout-authorization-v1",
         authorized_at: authorizationTime,
@@ -122,7 +122,9 @@ export async function POST(request: Request) {
         if (oldSession.status === "complete") {
           return NextResponse.json({ error: "Stripe has already completed this checkout. Wait for WashMate to confirm the order; do not pay again." }, { status: 409 });
         }
-        if (oldSession.status === "open" && oldSession.metadata?.order_id === order.id\n          && Number(oldSession.metadata?.tip_cents ?? 0) === tipCents\n          && Number(oldSession.amount_total) === totalCents && oldSession.url) {
+        if (oldSession.status === "open" && oldSession.metadata?.order_id === order.id
+          && Number(oldSession.metadata?.tip_cents ?? 0) === tipCents
+          && Number(oldSession.amount_total) === totalCents && oldSession.url) {
           return NextResponse.json({ url: oldSession.url, sessionId: oldSession.id, totalCents: order.total_cents + tipCents }, { headers: { "Cache-Control": "no-store" } });
         }
         if (oldSession.status === "open") {
