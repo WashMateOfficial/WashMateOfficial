@@ -205,7 +205,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   if (confirmedEventError) throw confirmedEventError;
 }
 
-async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, refund: Record<string, unknown>, eventId: string) {
+async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, refund: Record<string, unknown>) {
   const refundId = String(refund.id ?? "");
   if (!refundId) return;
   const metadata = (refund.metadata ?? {}) as Record<string, unknown>;
@@ -237,11 +237,11 @@ async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, re
     : String((chargeValue as Record<string, unknown> | null)?.id ?? "");
   if (chargeId) {
     const charge = await stripeRequest<StripeCharge>(`/v1/charges/${encodeURIComponent(chargeId)}`);
-    await processChargeRefund(db, charge, eventId);
+    await processChargeRefund(db, charge);
   }
 }
 
-async function processChargeRefund(db: ReturnType<typeof createAdminClient>, charge: StripeCharge, eventId: string) {
+async function processChargeRefund(db: ReturnType<typeof createAdminClient>, charge: StripeCharge) {
   const paymentIntentId = typeof (charge as Record<string, unknown>).payment_intent === "string"
     ? String((charge as Record<string, unknown>).payment_intent) : undefined;
   const payment = await getPaymentForCharge(db, charge.id, paymentIntentId);
@@ -519,9 +519,9 @@ export async function POST(request: Request) {
         if (releaseError) throw releaseError;
       }
     } else if (event.type === "charge.refunded") {
-      await processChargeRefund(db, object as StripeCharge, event.id);
+      await processChargeRefund(db, object as StripeCharge);
     } else if (event.type === "refund.created" || event.type === "refund.updated" || event.type === "refund.failed") {
-      await processRefundUpdated(db, object, event.id);
+      await processRefundUpdated(db, object);
     } else if (event.type === "transfer.reversed") {
       await processTransferReversed(db, object, event.id);
     } else if (event.type === "transfer.reversal.failed") {
