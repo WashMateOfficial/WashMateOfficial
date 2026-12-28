@@ -34,7 +34,7 @@ The development application includes a responsive Next.js customer experience, S
 
 Customer orders are broadcast to approved washers. The first washer to claim an order is assigned; only then does WashMate email the customer a secure Stripe Checkout link. The customer is not charged when submitting the booking request.
 
-New washer payouts use Stripe Connect Accounts v2 recipient accounts with the stripe_transfers capability and embedded onboarding. WashMate charges the customer on its platform account and makes a separate transfer to the washer only after delivery and admin approval. The platform pays Stripe processing fees and is responsible for refunds, disputes, and negative balances in this selected configuration.
+New washer payouts use Stripe Connect Accounts v2 recipient accounts with the stripe_transfers capability and Stripe-hosted Accounts v2 onboarding links. WashMate charges the customer on its platform account and makes a separate transfer to the washer only after delivery and admin approval. The platform pays Stripe processing fees and is responsible for refunds, disputes, and negative balances in this selected configuration.
 
 The current staging compensation model is 80% of the laundry service subtotal to the washer and 20% gross commission to WashMate. The distance fee is passed through to the washer separately, and 100% of optional tips are added to washer earnings. Treat the 80/20 split as a launch-testing rate, not a validated permanent rate.
 
@@ -77,7 +77,7 @@ Before creating washer connected accounts, switch the Stripe Dashboard to test m
 
 The Stripe sandbox webhook endpoint is registered at /api/stripe/webhook. It verifies Stripe signatures and accepts only sandbox events. Subscribe to Checkout completion/expiration/async outcomes, payment_intent.succeeded, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.created, refund.updated, refund.failed, and transfer.reversed. The handler also supports transfer.reversal.failed if Stripe enables that event later. The sandbox account currently denies access, so the payout and webhook code keep affected washer earnings on hold when a reversal call fails.
 
-Legacy Square webhook verification remains only for historical reconciliation. New customer checkout, washer onboarding, and washer payouts no longer use Square. The old Square checkout page and new Square OAuth start flow are retired.
+Legacy Square webhook verification remains only for historical reconciliation. New customer checkout, washer onboarding, and washer payouts no longer use Square. The old Square checkout page and Square OAuth start and callback flows are retired.
 
 Do not alter legacy Vercel hosting, production DNS, production payment settings, or production database records as part of preview work. Production release requires a separate production service, verified configuration, and completed end-to-end acceptance tests.
 
