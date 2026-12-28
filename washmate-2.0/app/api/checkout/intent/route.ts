@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   }
 
   const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
-    admin.from("orders").select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,commission_cents,commission_rate_bps,booking_details,pickup_address")
+    admin.from("orders").select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,booking_details,pickup_address")
       .eq("id", session.order_id).eq("customer_id", session.customer_id).maybeSingle(),
     admin.from("payments").select("id,status,provider_id,payment_provider")
       .eq("order_id", session.order_id).eq("customer_id", session.customer_id).maybeSingle(),
@@ -42,8 +42,6 @@ export async function GET(request: Request) {
     paymentId: payment.id,
     amountCents: order.total_cents,
     serviceSubtotalCents: order.subtotal_cents,
-    commissionCents: order.commission_cents,
-    commissionRateBps: order.commission_rate_bps,
     squareApplicationId: process.env.SQUARE_APPLICATION_ID ?? "",
     squareLocationId: platformSquare.locationId,
     squareEnvironment: process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox",
