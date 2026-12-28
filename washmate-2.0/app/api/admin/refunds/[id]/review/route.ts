@@ -19,7 +19,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     status: decision, reviewed_by: user.id, reviewed_at: new Date().toISOString(),
     review_notes: notes || null, updated_at: new Date().toISOString(),
   }).eq("id", id).eq("status", "pending_review")
-    .select("id,ticket_id,status,requested_amount_cents").maybeSingle();
+    .select("id,ticket_id,order_id,status,requested_amount_cents").maybeSingle();
   if (error) return NextResponse.json({ error: "Could not update the refund review." }, { status: 500 });
   if (!refund) return NextResponse.json({ error: "This refund is no longer awaiting review." }, { status: 409 });
   if (decision === "approved") {
@@ -27,7 +27,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       status: "held",
       held_reason: "Customer refund approved for review; staff reconciliation required before contractor payout.",
       updated_at: new Date().toISOString(),
-    }).eq("order_id", (await admin.from("refund_requests").select("order_id").eq("id", refund.id).single()).data?.order_id ?? "")
+    }).eq("order_id", refund.order_id)
       .in("status", ["pending", "approved", "scheduled"]);
     if (holdError) return NextResponse.json({ error: "Refund was approved, but the contractor earning could not be placed on hold. Staff review is required." }, { status: 500 });
   }
