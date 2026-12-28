@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   const db = createAdminClient();
 
   const [{ data: earnings, error: earningsError }, { data: batches, error: batchesError }] = await Promise.all([
-    db.from("contractor_earnings")
+    db.from("wm_production_contractor_earnings")
       .select("id,order_id,contractor_id,amount_cents,currency,status,pricing_version,payout_batch_id,payout_provider,payout_reference,approved_at,scheduled_at,paid_at,failed_at,held_reason,failure_reason,created_at")
       .order("created_at", { ascending: false }).limit(250),
     db.from("contractor_payout_batches")
