@@ -9,8 +9,9 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     if (process.env.STRIPE_ENVIRONMENT !== "sandbox" ||
-        !process.env.STRIPE_SECRET_KEY?.trim().startsWith("sk_test_")) {
-      return NextResponse.json({ error: "Washer Stripe onboarding is available only on the configured sandbox environment." }, { status: 503 });
+        !process.env.STRIPE_SECRET_KEY?.trim().startsWith("sk_test_") ||
+        !process.env.STRIPE_CONNECT_WEBHOOK_SECRET?.trim().startsWith("whsec_")) {
+      return NextResponse.json({ error: "Washer Stripe onboarding requires the configured sandbox API key and Connect webhook secret." }, { status: 503 });
     }
 
     const { supabase, user, error: authError } = await createRequestClient(request);
