@@ -71,7 +71,11 @@ export async function POST(request: Request) {
       .eq("order_id", order.id).eq("status", "held").gt("expires_at", holdNow)
       .select("order_id").maybeSingle();
     if (holdError) throw holdError;
-    if (!activeHold) throw new Error("Your pickup reservation expired before payment could be started. Contact WashMate support; do not submit another payment.");
+    if (!activeHold) {
+      return NextResponse.json({
+        error: "Your pickup reservation expired before payment could be started. Contact WashMate support; do not submit another payment.",
+      }, { status: 409 });
+    }
     const allowedTips = [0, 10, 15, 20].map((percent) => percent === 0 ? 0 : Math.round(order.subtotal_cents * percent / 100));
     if (!Number.isInteger(tipCents) || !allowedTips.includes(tipCents)) {
       return NextResponse.json({ error: "Choose one of the available tip amounts." }, { status: 400 });
