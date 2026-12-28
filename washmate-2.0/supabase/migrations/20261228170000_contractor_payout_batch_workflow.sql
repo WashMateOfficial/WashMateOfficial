@@ -181,7 +181,7 @@ begin
   left join public.contractor_payout_batches prior_batch on prior_batch.id = e.payout_batch_id
   where e.id = any(p_earning_ids)
     and e.status in ('approved','failed')
-    and (e.payout_batch_id is null or prior_batch.status in ('failed','partially_failed'))
+    and (e.payout_batch_id is null or prior_batch.status in ('failed','partially_failed','cancelled'))
   for update of e;
 
   select count(*), count(distinct e.id), coalesce(sum(e.amount_cents), 0)
@@ -279,6 +279,50 @@ begin
   return true;
 end;
 $$;
+
+create or replace function public.wm_cancel_contractor_payout_batch(
+  p_batch_id uuid,
+  p_admin_id uuid
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_batch public.contractor_payout_batches%rowtype;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Trusted server role required';
+  end if;
+  if p_admin_id is null or not exists (
+    select 1 from public.profiles where id = p_admin_id and role = 'admin'
+  ) then
+    raise exception 'Administrator approval is required';
+  end if;
+  perform set_config('request.jwt.claim.sub', p_admin_id::text, true);
+
+  select * into v_batch from public.contractor_payout_batches
+  where id = p_batch_id for update;
+  if not found or v_batch.status not in ('draft','approved') then
+    raise exception 'Only a draft or approved batch can be cancelled before external payment begins';
+  end if;
+
+  if v_batch.status = 'approved' then
+    update public.contractor_earnings
+    set status = 'failed',
+        failure_reason = 'Payout batch cancelled by administrator before external payment.',
+        failed_at = now(),
+        updated_at = now()
+    where payout_batch_id = p_batch_id and status = 'scheduled';
+  end if;
+
+  update public.contractor_payout_batches
+  set status = 'cancelled', updated_at = now()
+  where id = p_batch_id and status in ('draft','approved');
+
+  return true;
+end;
+$;
 
 create or replace function public.wm_record_contractor_payout_result(
   p_earning_id uuid,
@@ -390,6 +434,8 @@ $$;
 revoke all on function public.wm_create_contractor_payout_batch(uuid[],text,uuid) from public, anon, authenticated;
 revoke all on function public.wm_approve_contractor_payout_batch(uuid,uuid) from public, anon, authenticated;
 revoke all on function public.wm_record_contractor_payout_result(uuid,text,text,text,uuid) from public, anon, authenticated;
+revoke all on function public.wm_cancel_contractor_payout_batch(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.wm_create_contractor_payout_batch(uuid[],text,uuid) to service_role;
 grant execute on function public.wm_approve_contractor_payout_batch(uuid,uuid) to service_role;
 grant execute on function public.wm_record_contractor_payout_result(uuid,text,text,text,uuid) to service_role;
+grant execute on function public.wm_cancel_contractor_payout_batch(uuid,uuid) to service_role;
