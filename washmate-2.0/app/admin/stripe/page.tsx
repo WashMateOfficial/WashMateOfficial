@@ -18,7 +18,7 @@ export default function AdminStripePage() {
           <h2>Required before washer onboarding</h2>
           <p style={{ color: "#637168", lineHeight: 1.6 }}>
             The selected marketplace configuration makes WashMate responsible for payment fees, fraud operations, refunds,
-            disputes, and negative balances. Enable Radar for Platforms and accept the platform loss-liability terms in the Stripe sandbox Dashboard before
+            disputes, and negative balances. Switch the Stripe Dashboard to test mode, enable Radar for Platforms, and accept the platform loss-liability terms before
             creating connected washer accounts.
           </p>
           <a className="button button-dark" href="https://dashboard.stripe.com/settings/connect/platform-profile" target="_blank" rel="noreferrer">
