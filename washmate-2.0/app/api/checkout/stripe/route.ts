@@ -67,12 +67,25 @@ export async function POST(request: Request) {
 
     if (payment.stripe_checkout_session_id) {
       try {
-        const oldSession = await stripeRequest<{ id: string; status?: string }>(`/v1/checkout/sessions/${payment.stripe_checkout_session_id}`);
+        const oldSession = await stripeRequest<{
+          id: string;
+          status?: string;
+          payment_status?: string;
+          url?: string;
+          metadata?: Record<string, string>;
+        }>(`/v1/checkout/sessions/${payment.stripe_checkout_session_id}`);
+        if (oldSession.status === "complete" && oldSession.payment_status === "paid") {
+          return NextResponse.json({ error: "Stripe has already received this payment. Wait for WashMate to confirm the order." }, { status: 409 });
+        }
+        if (oldSession.status === "open" && Number(oldSession.metadata?.tip_cents ?? 0) === tipCents && oldSession.url) {
+          return NextResponse.json({ url: oldSession.url, sessionId: oldSession.id, totalCents: order.total_cents + tipCents }, { headers: { "Cache-Control": "no-store" } });
+        }
         if (oldSession.status === "open") {
           await stripeRequest(`/v1/checkout/sessions/${oldSession.id}/expire`, { method: "POST", form: new URLSearchParams() });
         }
-      } catch {
-        // A previous session may already be complete or expired. The webhook remains authoritative.
+      } catch (caught) {
+        if (caught instanceof Error && caught.message.includes("already received this payment")) throw caught;
+        // A previous session may already be expired or unavailable; create a fresh one.
       }
     }
 
