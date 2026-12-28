@@ -21,7 +21,7 @@ const US_STATE_ENTRIES = [
   ["WV", "WEST VIRGINIA"], ["WI", "WISCONSIN"], ["WY", "WYOMING"],
 ] as const;
 const US_STATE_CODES = new Map<string, string>(
-  US_STATE_ENTRIES.flatMap(([code, name]) => [[code, code], [name, code]]),
+  US_STATE_ENTRIES.flatMap(([code, name]) => [[code, code] as const, [name, code] as const]),
 );
 
 function normalizeUsState(value: unknown): string {
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
       return fail("Enter the complete pickup address: street, city, state, and five-digit ZIP code.");
     }
 
-    if (!pickup.address || !pickup.city || !pickup.state || !/^\\d{5}$/.test(pickup.zip)) {
+    if (!pickup.address || !pickup.city || !pickup.state || !/^\d{5}$/.test(pickup.zip)) {
       return fail("Enter a valid U.S. pickup address with a five-digit ZIP code.");
     }
 
