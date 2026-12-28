@@ -49,18 +49,45 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "The original WashMate Stripe payment could not be verified. No refund was issued." }, { status: 409 });
     }
 
-    // Keep every unissued refund request reserved so concurrent staff approvals
-    // cannot over-refund the same Stripe charge.
-    const [{ data: previousRequests, error: previousRequestsError }, { data: stripeRefunds, error: stripeRefundsError }] = await Promise.all([
+    const { data: earning, error: earningError } = await admin.from("contractor_earnings")
+      .select("id,status,stripe_transfer_id").eq("order_id", refundRequest.order_id).is("adjustment_of", null).maybeSingle();
+    if (earningError) {
+      return NextResponse.json({ error: "The washer earning could not be checked. No refund was issued." }, { status: 409 });
+    }
+    if (!earning) {
+      const { data: orderForRefund, error: orderError } = await admin.from("orders")
+        .select("status").eq("id", refundRequest.order_id).maybeSingle();
+      if (orderError || !orderForRefund || !["cancelled", "refunded"].includes(orderForRefund.status)) {
+        return NextResponse.json({ error: "The washer earning record is missing. Staff must reconcile the order before issuing this refund." }, { status: 409 });
+      }
+    } else if (earning.status !== "held" && earning.status !== "reversed") {
+      if (!["pending", "approved", "scheduled", "failed", "paid"].includes(earning.status)) {
+        return NextResponse.json({ error: "The washer earning is in an unsupported state. Staff reconciliation is required before issuing this refund." }, { status: 409 });
+      }
+      const { data: heldEarning, error: holdError } = await admin.from("contractor_earnings").update({
+        status: "held",
+        held_reason: "Customer refund is approved or being issued; Stripe webhook reconciliation is required before any further payout.",
+        updated_at: new Date().toISOString(),
+      }).eq("id", earning.id).eq("status", earning.status).select("id").maybeSingle();
+      if (holdError || !heldEarning) {
+        return NextResponse.json({ error: "The washer earning could not be secured against payout. No refund was issued." }, { status: 409 });
+      }
+    }
+
+    // Count provider-side refunds plus any outstanding WashMate requests that
+    // have not yet been linked to a Stripe refund ID.
+    const [previousRequestResult, stripeRefundResult] = await Promise.all([
       admin.from("refund_requests").select("id,requested_amount_cents,stripe_refund_id,status")
         .eq("payment_id", payment.id).neq("id", refundRequest.id)
         .in("status", ["pending_review", "approved", "processing", "succeeded"]),
       stripeRequest<{ data: StripeRefund[] }>(`/v1/charges/${encodeURIComponent(payment.stripe_charge_id)}/refunds?limit=100`),
     ]);
-    if (previousRequestsError) return NextResponse.json({ error: "Existing refund requests could not be checked." }, { status: 500 });
-    if (stripeRefundsError) return NextResponse.json({ error: "Stripe's existing refunds could not be verified. No refund was issued." }, { status: 503 });
+    const previousRequests = previousRequestResult.data;
+    if (previousRequestResult.error) return NextResponse.json({ error: "Existing refund requests could not be checked." }, { status: 500 });
+    const stripeRefunds = stripeRefundResult.data;
+    if (!Array.isArray(stripeRefunds)) return NextResponse.json({ error: "Stripe's existing refunds could not be verified. No refund was issued." }, { status: 503 });
 
-    const providerRefundTotal = (stripeRefunds.data ?? [])
+    const providerRefundTotal = stripeRefunds
       .filter((refund) => ["pending", "succeeded"].includes(String(refund.status)))
       .reduce((sum, refund) => sum + Number(refund.amount ?? 0), 0);
     const unissuedRequestTotal = (previousRequests ?? [])
