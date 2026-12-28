@@ -106,7 +106,7 @@ export async function POST(request: Request) {
         cache: "no-store",
       });
       const result = await response.json().catch(() => ({}));
-      const refund = result.refund;
+      let refund = result.refund;
       if (!response.ok || !refund?.id) throw new Error("Square did not accept the refund.");
 
       const { error: saveRefundError } = await admin.from("square_refunds").upsert({
@@ -122,6 +122,33 @@ export async function POST(request: Request) {
       }, { onConflict: "square_refund_id" });
       if (saveRefundError) {
         return NextResponse.json({ error: "Square accepted the refund, but WashMate is still saving its record. Do not submit another refund." }, { status: 202 });
+      }
+
+      // A Square refund webhook can arrive before this request persists the
+      // refund row. Re-read Square after saving the local link so a fast
+      // completion event cannot be lost in that race.
+      try {
+        const latestResponse = await fetch(`${squareApiBase()}/v2/refunds/${encodeURIComponent(refund.id)}`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${platformSquare.accessToken}`,
+            "Square-Version": "2026-11-18",
+          },
+          cache: "no-store",
+        });
+        const latestResult = await latestResponse.json().catch(() => ({}));
+        if (latestResponse.ok && latestResult.refund?.id === refund.id) {
+          refund = latestResult.refund;
+          const { error: latestSaveError } = await admin.from("square_refunds").update({
+            status: refund.status, updated_at: new Date().toISOString(),
+          }).eq("square_refund_id", refund.id);
+          if (latestSaveError) {
+            return NextResponse.json({ error: "Square accepted the refund, but its latest status still needs reconciliation. Do not submit again.", refundId: refund.id }, { status: 202 });
+          }
+        }
+      } catch {
+        // Keep the original create response; the signed Square webhook remains
+        // the authoritative asynchronous reconciliation path.
       }
 
       const nextStatus = refund.status === "COMPLETED" ? "succeeded"
@@ -143,8 +170,20 @@ export async function POST(request: Request) {
         if (completedError) return NextResponse.json({ error: "The refund succeeded, but payment totals need staff reconciliation." }, { status: 500 });
         const refunded = (completedRefunds ?? []).reduce((sum, item) => sum + Number(item.amount_cents), 0);
         const paymentStatus = refunded >= Number(payment.amount_cents) ? "refunded" : "partially_refunded";
-        await admin.from("payments").update({ status: paymentStatus, square_refund_id: refund.id, updated_at: new Date().toISOString() }).eq("id", payment.id);
-        if (paymentStatus === "refunded") await admin.from("orders").update({ status: "refunded", updated_at: new Date().toISOString() }).eq("id", payment.order_id);
+        const { error: paymentUpdateError } = await admin.from("payments").update({
+          status: paymentStatus, square_refund_id: refund.id, updated_at: new Date().toISOString(),
+        }).eq("id", payment.id);
+        if (paymentUpdateError) {
+          return NextResponse.json({ error: "Square completed the refund, but WashMate payment totals still need reconciliation.", refundId: refund.id }, { status: 202 });
+        }
+        if (paymentStatus === "refunded") {
+          const { error: orderUpdateError } = await admin.from("orders").update({
+            status: "refunded", updated_at: new Date().toISOString(),
+          }).eq("id", payment.order_id);
+          if (orderUpdateError) {
+            return NextResponse.json({ error: "Square completed the refund, but WashMate order status still needs reconciliation.", refundId: refund.id }, { status: 202 });
+          }
+        }
       }
 
       await admin.from("support_messages").insert({
