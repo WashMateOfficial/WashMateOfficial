@@ -89,6 +89,11 @@ export async function POST(request: Request) {
       return fail("Enter the complete pickup address: street, city, state, and five-digit ZIP code.");
     }
 
+    const serviceArea = checkWashMateServiceArea(pickup.zip);
+    if (!serviceArea.ok) {
+      return fail(serviceArea.reason === "configuration_missing" ? "WashMate service-area ZIP codes are not configured yet. Please contact WashMate before placing an order." : "WashMate is not serving that pickup ZIP code yet.", serviceArea.reason === "configuration_missing" ? 503 : 422, serviceArea.reason);
+    }
+
     const admin = createAdminClient();
     const { data: availability, error: availabilityError } = await admin.rpc("wm_get_pickup_window_availability", {
       p_pickup_date: pickupDate,
