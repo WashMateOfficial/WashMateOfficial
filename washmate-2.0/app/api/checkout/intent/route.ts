@@ -26,6 +26,14 @@ export async function GET(request: Request) {
   if (orderError || paymentError || !order || !payment || order.status !== "pending_payment" || !order.provider_id || payment.status !== "pending" || payment.payment_provider !== "square" || payment.provider_id !== order.provider_id) {
     return NextResponse.json({ error: "This booking is no longer ready for payment. Please contact WashMate." }, { status: 409 });
   }
+  const squareEnvironment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
+  if (squareEnvironment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
+    return NextResponse.json({ error: "WashMate is not accepting live payments yet." }, { status: 503 });
+  }
+  if (squareEnvironment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED !== "true") {
+    return NextResponse.json({ error: "WashMate checkout is waiting for tax configuration verification." }, { status: 503 });
+  }
+
   let platformSquare: Awaited<ReturnType<typeof getSquarePlatformAccessToken>>;
   try {
     platformSquare = await getSquarePlatformAccessToken();
