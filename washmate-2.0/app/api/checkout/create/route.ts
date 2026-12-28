@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkWashMateServiceArea } from "@/lib/service-area";
+import { PolicyConsentRequiredError, requireCurrentPolicyConsent } from "@/lib/policy-consent";
 
 export const runtime = "nodejs";
 
@@ -36,6 +37,14 @@ export async function POST(request: Request) {
     if (authError || !user) return fail("Please sign in or create a WashMate account before submitting your order.", 401, "authentication_required");
 
     const body = await request.json();
+    try {
+      await requireCurrentPolicyConsent(user.id, body.policyConsentAccepted === true, "customer_order");
+    } catch (consentError) {
+      if (consentError instanceof PolicyConsentRequiredError) {
+        return fail(consentError.message, 428, "policy_consent_required");
+      }
+      throw consentError;
+    }
     const serviceType = String(body.serviceType ?? "");
     const bagCount = Number(body.bagCount);
     const bagFill = String(body.bagFill ?? "");
