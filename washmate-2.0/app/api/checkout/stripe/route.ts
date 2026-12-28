@@ -117,7 +117,9 @@ export async function POST(request: Request) {
       "payment_intent_data[metadata][customer_id]": order.customer_id,
       "payment_intent_data[metadata][provider_id]": order.provider_id,
       "payment_intent_data[metadata][tip_cents]": tipCents,
-      "expires_at": Math.floor(Date.now() / 1000) + 30 * 60,
+      // Stripe requires the expiry to be at least 30 minutes in the future.
+      // A 35-minute window leaves room for request transit and clock skew.
+      "expires_at": Math.floor(Date.now() / 1000) + 35 * 60,
     });
     let itemIndex = 1;
     if (order.distance_fee_cents > 0) {
@@ -137,7 +139,9 @@ export async function POST(request: Request) {
     const session = await stripeRequest<{ id: string; url: string }>("/v1/checkout/sessions", {
       method: "POST",
       form,
-      idempotencyKey: `washmate-checkout-${order.id}-${tipCents}-${Math.floor(Date.now() / 1000)}`,
+      // All concurrent attempts based on the same prior payment state share a key.
+      // This prevents two tabs with different tip choices from creating two payable sessions.
+      idempotencyKey: `washmate-checkout-${order.id}-${payment.stripe_checkout_session_id ?? "initial"}`,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout URL.");
     const { error: paymentUpdateError } = await db.from("payments").update({
