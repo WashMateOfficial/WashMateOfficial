@@ -81,6 +81,24 @@ export async function POST(request: Request) {
       }).select("id,application_status").single();
       if (washerInsertError) throw washerInsertError;
       washerApplication = insertedWasher;
+    } else {
+      // Keep the application record used by washer eligibility current on
+      // resubmission, without changing its review or screening decision.
+      const { error: washerUpdateError } = await admin.from("washer_applications")
+        .update({
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          phone,
+          city,
+          state,
+          postal_code: zip,
+          availability,
+          equipment,
+          experience: experience || null,
+        })
+        .eq("id", washerApplication.id);
+      if (washerUpdateError) throw washerUpdateError;
     }
 
     const { data: providerExisting, error: providerLookupError } = await admin.from("provider_applications")
