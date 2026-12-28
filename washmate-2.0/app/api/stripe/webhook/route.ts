@@ -116,12 +116,12 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   if (paymentError) throw paymentError;
   if (!payment || payment.order_id !== orderId || payment.payment_provider !== "stripe") throw new Error("Stripe Checkout Session does not match a WashMate payment record.");
   if (payment.status === "refunded" || payment.status === "partially_refunded") return;
-  if (Boolean(payment.is_test) !== Boolean(order?.is_test)) {
-    throw new Error("WashMate test-data classification mismatch; payment fulfillment is blocked.");
-  }
   const { data: order, error: orderError } = await db.from("orders").select("id,order_number,booking_details,customer_id,status,is_test")
     .eq("id", orderId).maybeSingle();
   if (orderError || !order) throw orderError ?? new Error("WashMate order was not found.");
+  if (Boolean(payment.is_test) !== Boolean(order.is_test)) {
+    throw new Error("WashMate test-data classification mismatch; payment fulfillment is blocked.");
+  }
 
   const intent = await stripeRequest<StripePaymentIntent>(`/v1/payment_intents/${paymentIntentId}?expand%5B%5D=latest_charge`);
   const chargeId = typeof intent.latest_charge === "string" ? intent.latest_charge : intent.latest_charge?.id ?? "";
