@@ -42,13 +42,14 @@ export async function POST(request: Request) {
         idempotencyKey: `washmate-connect-account-${user.id}`,
       });
       if (!account.id) throw new Error("Stripe did not return a connected account ID.");
-      const { error: insertError } = await db.from("stripe_connected_accounts").insert({
+      const { error: insertError } = await db.from("stripe_connected_accounts").upsert({
         provider_id: user.id,
         stripe_account_id: account.id,
         account_status: "onboarding_required",
         transfers_status: account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status ?? "pending",
         last_synced_at: new Date().toISOString(),
-      });
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "provider_id" });
       if (insertError) throw insertError;
       connected = { stripe_account_id: account.id };
     }
