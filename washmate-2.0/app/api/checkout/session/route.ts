@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     await getSquarePlatformAccessToken();
   } catch {
     return NextResponse.json({
-      error: "WashMate's secure Square merchant account is not connected yet. Please try again later or contact WashMate support.",
+      error: "WashMate's secure Square merchant account is not configured yet. Please try again later or contact WashMate support.",
     }, { status: 503 });
   }
 
