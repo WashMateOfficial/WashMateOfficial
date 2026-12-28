@@ -123,11 +123,24 @@ export async function getSquarePlatformAccessToken(): Promise<{
   merchantId: string;
   locationId: string;
 }> {
+  const expectedMerchantId = process.env.SQUARE_PLATFORM_MERCHANT_ID?.trim();
+  const expectedLocationId = process.env.SQUARE_PLATFORM_LOCATION_ID?.trim();
+  if (!expectedMerchantId || !expectedLocationId) {
+    throw new Error("WashMate's Square merchant and location identity are not configured.");
+  }
+
   const admin = createAdminClient();
   const { data: owners, error } = await admin.from("profiles")
     .select("id").eq("role", "admin").limit(2);
   if (error || !owners || owners.length !== 1) {
-    throw new Error("WashMate's owner Square account is not configured.");
+    throw new Error("WashMate must have exactly one designated admin account for Square authorization.");
   }
-  return getSquareSellerAccessToken(owners[0].id);
+
+  // The admin's OAuth connection represents WashMate as the merchant of record.
+  // Washer connections are deliberately never considered for customer checkout.
+  const platform = await getSquareSellerAccessToken(owners[0].id);
+  if (platform.merchantId !== expectedMerchantId || platform.locationId !== expectedLocationId) {
+    throw new Error("The connected Square account does not match WashMate's configured merchant and location.");
+  }
+  return platform;
 }
