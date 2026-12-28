@@ -60,7 +60,7 @@ function CustomerCheckoutAction({ orderId }: { orderId: string }) {
         <a className="button button-dark" href={checkoutUrl}>Continue to secure checkout <span>→</span></a>
       ) : (
         <button className="button button-dark" type="button" disabled={busy} onClick={() => void prepareCheckout()}>
-          {busy ? "Preparing secure checkout…" : "Complete customer payment"}
+          {busy ? "Preparing secure checkout…" : "Complete payment"}
         </button>
       )}
       <small style={{ display: "block", marginTop: 8 }}>Your washer has claimed this order. It is not confirmed until payment succeeds.</small>
