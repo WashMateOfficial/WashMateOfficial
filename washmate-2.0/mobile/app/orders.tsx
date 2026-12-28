@@ -55,7 +55,7 @@ export default function OrdersScreen() {
     <ScrollView contentContainerStyle={styles.page}>
       <Text style={styles.kicker}>YOUR WASHMATE ACCOUNT</Text>
       <Text style={styles.title}>Your orders</Text>
-      <Text style={styles.body}>View bookings and payment-confirmed order totals associated with your customer account.</Text>
+      <Text style={styles.body}>Track your bookings and payment status. The total may update when Stripe confirms payment.</Text>
 
       {!isSupabaseConfigured ? (
         <View style={styles.card}><Text style={styles.body}>The WashMate account connection is not configured on this build.</Text></View>
@@ -71,7 +71,7 @@ export default function OrdersScreen() {
       ) : orders.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>No orders yet</Text>
-          <Text style={styles.body}>When you complete a WashMate checkout, your order will appear here after Square confirms payment.</Text>
+          <Text style={styles.body}>When you submit a booking, it appears here. After a washer claims it, WashMate emails you a secure Stripe checkout link. Your washer can begin only after payment is confirmed.</Text>
           <Link href="/book" asChild><Pressable style={styles.button}><Text style={styles.buttonText}>Start a booking</Text></Pressable></Link>
         </View>
       ) : (
@@ -80,7 +80,7 @@ export default function OrdersScreen() {
             <View key={order.id} style={styles.card}>
               <View style={styles.orderTop}>
                 <Text style={styles.cardTitle}>Order #{order.order_number ?? "—"}</Text>
-                <Text style={styles.status}>{order.status.replace(/_/g, " ")}</Text>
+                <Text style={styles.status}>{order.status === "pending_payment" ? "Awaiting washer claim / Stripe checkout" : order.status.replace(/_/g, " ")}</Text>
               </View>
               <Text style={styles.body}>{new Date(order.created_at).toLocaleString()}</Text>
               <Text style={styles.amount}>{money(order.total_cents)}</Text>
