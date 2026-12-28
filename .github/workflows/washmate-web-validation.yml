@@ -4,11 +4,13 @@ on:
   pull_request:
     branches:
       - washmate-2.0-foundation
+      - fix/washmate-audit-remediation
   push:
     branches:
       - feature/automatic-dispatch-exact-location
       - feat/washmate-policy-consent-gate
       - fix/washmate-audit-remediation
+      - fix/washmate-financial-safety
 
 permissions:
   contents: read
