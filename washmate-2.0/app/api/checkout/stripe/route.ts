@@ -77,6 +77,7 @@ export async function POST(request: Request) {
     }
 
     const baseUrl = new URL(request.url).origin;
+    if (order.tax_cents > 0) throw new Error("Stripe tax collection is not enabled for this staging checkout yet.");
     const totalCents = order.total_cents + tipCents;
     const transferGroup = `washmate_order_${order.id}`;
     const form = stripeForm({
