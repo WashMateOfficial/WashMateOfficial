@@ -198,7 +198,12 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
     updated_at: new Date().toISOString(),
   }).eq("id", payment.id);
   if (paymentError) throw paymentError;
-  if (fullRefund) await db.from("orders").update({ status: "refunded", updated_at: new Date().toISOString() }).eq("id", payment.order_id);
+  if (fullRefund) {
+    const { error: orderError } = await db.from("orders").update({
+      status: "refunded", updated_at: new Date().toISOString(),
+    }).eq("id", payment.order_id);
+    if (orderError) throw orderError;
+  }
 
   const { data: earning, error: earningError } = await db.from("contractor_earnings")
     .select("id,amount_cents,status,held_reason,stripe_transfer_id,stripe_reversed_cents")
@@ -208,13 +213,14 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
   if (fullRefund && earning.stripe_transfer_id) {
     await reverseEarningTransfer(db, earning as Record<string, unknown>, Number(earning.amount_cents), `washmate-refund-reversal-${eventId}`);
   } else {
-    await db.from("contractor_earnings").update({
+    const { error: holdError } = await db.from("contractor_earnings").update({
       status: "held",
       held_reason: fullRefund
         ? "Customer payment was fully refunded; washer transfer blocked pending reconciliation."
         : "Customer payment was partially refunded; manual allocation and payout reconciliation are required.",
       updated_at: new Date().toISOString(),
     }).eq("id", earning.id);
+    if (holdError) throw holdError;
   }
 }
 
@@ -228,13 +234,14 @@ async function processTransferReversed(db: ReturnType<typeof createAdminClient>,
   if (!earning) return;
   const reversed = Math.max(Number(earning.stripe_reversed_cents ?? 0), Number(transfer.amount_reversed ?? 0));
   const full = reversed >= Number(earning.amount_cents ?? 0);
-  await db.from("contractor_earnings").update({
+  const { error: earningUpdateError } = await db.from("contractor_earnings").update({
     stripe_reversed_cents: reversed,
     status: full ? "reversed" : "held",
     held_reason: full ? "Stripe reports the washer transfer has been fully reversed." : "Stripe reports a partial washer transfer reversal; reconciliation is required.",
     updated_at: new Date().toISOString(),
   }).eq("id", earning.id);
-  await db.from("contractor_earning_events").insert({
+  if (earningUpdateError) throw earningUpdateError;
+  const { error: eventInsertError } = await db.from("contractor_earning_events").insert({
     earning_id: earning.id,
     event_type: "stripe_transfer_reversed",
     from_status: earning.status,
@@ -245,6 +252,7 @@ async function processTransferReversed(db: ReturnType<typeof createAdminClient>,
     idempotency_key: `stripe-transfer-reversed-event:${eventId}`,
     metadata: { stripe_transfer_id: transferId, amount_reversed: reversed },
   });
+  if (eventInsertError && eventInsertError.code !== "23505") throw eventInsertError;
 }
 
 async function processDispute(db: ReturnType<typeof createAdminClient>, dispute: Record<string, unknown>, eventType: string, eventId: string) {
@@ -259,23 +267,35 @@ async function processDispute(db: ReturnType<typeof createAdminClient>, dispute:
   if (error) throw error;
   if (!earning) return;
   if (eventType === "charge.dispute.created") {
-    await db.from("contractor_earnings").update({
+    const { error: holdError } = await db.from("contractor_earnings").update({
       status: "held",
       held_reason: "Stripe dispute opened; washer transfer is held pending the dispute outcome.",
       updated_at: new Date().toISOString(),
     }).eq("id", earning.id);
+    if (holdError) throw holdError;
     return;
   }
   const outcome = String(dispute.status ?? "");
   if (outcome === "lost") {
     await reverseEarningTransfer(db, earning as Record<string, unknown>, Number(earning.amount_cents), `washmate-dispute-reversal-${eventId}`);
   } else if (outcome === "won") {
-    const { data: order } = await db.from("orders").select("status").eq("id", payment.order_id).maybeSingle();
-    await db.from("contractor_earnings").update({
+    if (payment.status === "refunded" || payment.status === "partially_refunded") {
+      const { error: holdError } = await db.from("contractor_earnings").update({
+        status: "held",
+        held_reason: "Dispute was won, but a separate refund remains on the payment; manual reconciliation is required.",
+        updated_at: new Date().toISOString(),
+      }).eq("id", earning.id);
+      if (holdError) throw holdError;
+      return;
+    }
+    const { data: order, error: orderError } = await db.from("orders").select("status").eq("id", payment.order_id).maybeSingle();
+    if (orderError) throw orderError;
+    const { error: earningUpdateError } = await db.from("contractor_earnings").update({
       status: earning.stripe_transfer_id ? "paid" : order?.status === "delivered" ? "approved" : "pending",
       held_reason: null,
       updated_at: new Date().toISOString(),
     }).eq("id", earning.id);
+    if (earningUpdateError) throw earningUpdateError;
   }
 }
 
@@ -334,9 +354,16 @@ export async function POST(request: Request) {
       const sessionId = String(object.id ?? "");
       const { data: payment } = await db.from("payments").select("id,order_id").eq("stripe_checkout_session_id", sessionId).maybeSingle();
       if (payment) {
-        await db.from("payments").update({ status: "failed", updated_at: new Date().toISOString() }).eq("id", payment.id).eq("status", "pending");
-        await db.from("orders").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", payment.order_id).eq("status", "pending_payment");
-        await db.rpc("wm_release_pickup_window_hold", { p_order_id: payment.order_id });
+        const { error: paymentUpdateError } = await db.from("payments").update({
+          status: "failed", updated_at: new Date().toISOString(),
+        }).eq("id", payment.id).eq("status", "pending");
+        if (paymentUpdateError) throw paymentUpdateError;
+        const { error: orderUpdateError } = await db.from("orders").update({
+          status: "cancelled", updated_at: new Date().toISOString(),
+        }).eq("id", payment.order_id).eq("status", "pending_payment");
+        if (orderUpdateError) throw orderUpdateError;
+        const { error: releaseError } = await db.rpc("wm_release_pickup_window_hold", { p_order_id: payment.order_id });
+        if (releaseError) throw releaseError;
       }
     } else if (event.type === "charge.refunded") {
       await processChargeRefund(db, object as StripeCharge, event.id);
