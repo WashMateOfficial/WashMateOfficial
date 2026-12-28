@@ -376,7 +376,8 @@ begin
   select coalesce(sum(requested_amount_cents), 0) into v_reserved
   from public.refund_requests
   where payment_id = p_payment_id
-    and status in ('pending_review','approved','processing','succeeded');
+    and status in ('pending_review','approved','processing','succeeded')
+    and stripe_refund_id is null;
 
   if p_requested_amount_cents > v_payment.amount_cents - v_reserved then
     raise exception 'Requested refund exceeds the remaining refundable amount';
