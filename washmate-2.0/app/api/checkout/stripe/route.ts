@@ -19,15 +19,16 @@ async function getCheckoutContext(token: string) {
   if (linkError || !link || new Date(link.expires_at).getTime() <= Date.now()) throw new Error("This checkout link has expired.");
   if (link.used_at) throw new Error("This checkout link has already been used.");
   const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
-    db.from("orders").select("id,order_number,customer_id,provider_id,status,subtotal_cents,distance_fee_cents,tax_cents,total_cents,tip_cents,booking_details")
+    db.from("orders").select("id,order_number,customer_id,provider_id,status,subtotal_cents,distance_fee_cents,tax_cents,total_cents,tip_cents,booking_details,is_test")
       .eq("id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
-    db.from("payments").select("id,status,provider_id,payment_provider,amount_cents,tip_cents,stripe_checkout_session_id")
+    db.from("payments").select("id,status,provider_id,payment_provider,amount_cents,tip_cents,stripe_checkout_session_id,is_test")
       .eq("order_id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
   ]);
   if (orderError || paymentError || !order || !payment) throw new Error("The order could not be found.");
   if (order.status !== "pending_payment" || !order.provider_id || payment.provider_id !== order.provider_id || payment.status !== "pending" || payment.payment_provider !== "stripe") {
     throw new Error("This order is not ready for Stripe checkout.");
   }
+  if (Boolean(order.is_test) !== Boolean(payment.is_test)) throw new Error("This order has a test-payment classification mismatch. Checkout is blocked.");
   return { db, link, order, payment };
 }
 
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const token = typeof body?.token === "string" ? body.token : "";
     const tipCents = Number(body?.tipCents ?? 0);
-    const { db, order, payment } = await getCheckoutContext(token);
+    const { db, link, order, payment } = await getCheckoutContext(token);
     const holdNow = new Date().toISOString();
     const holdExpiry = new Date(Date.now() + 40 * 60 * 1000).toISOString();
     const { data: activeHold, error: holdError } = await db.from("pickup_window_holds")
@@ -79,6 +80,11 @@ export async function POST(request: Request) {
     const allowedTips = [0, 10, 15, 20].map((percent) => percent === 0 ? 0 : Math.round(order.subtotal_cents * percent / 100));
     if (!Number.isInteger(tipCents) || !allowedTips.includes(tipCents)) {
       return NextResponse.json({ error: "Choose one of the available tip amounts." }, { status: 400 });
+    }
+    const totalCents = order.total_cents + tipCents;
+    if (body?.authorizationAccepted !== true || !Number.isInteger(body?.authorizedAmountCents)
+      || body.authorizedAmountCents !== totalCents) {
+      return NextResponse.json({ error: "Review the exact total and explicitly authorize this payment before continuing." }, { status: 428 });
     }
 
     // A unique key per request avoids reusing an idempotency key whose prior
@@ -111,7 +117,6 @@ export async function POST(request: Request) {
 
     const baseUrl = new URL(request.url).origin;
     if (order.tax_cents > 0) throw new Error("Stripe tax collection is not enabled for this staging checkout yet.");
-    const totalCents = order.total_cents + tipCents;
     const transferGroup = `washmate_order_${order.id}`;
     const booking = (order.booking_details ?? {}) as Record<string, unknown>;
     const contact = (booking.contact ?? {}) as Record<string, unknown>;
@@ -165,6 +170,28 @@ export async function POST(request: Request) {
       idempotencyKey: `washmate-checkout-${order.id}-${checkoutAttemptKey}`,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout URL.");
+
+    const authorizationTime = new Date().toISOString();
+    const { error: authorizationEventError } = await db.from("order_events").insert({
+      order_id: order.id,
+      actor_id: link.customer_id,
+      event_type: "customer_payment_authorized",
+      message: `Customer explicitly authorized Stripe checkout for ${(totalCents / 100).toFixed(2)}. This records authorization to proceed; payment is not yet captured.`,
+      metadata: {
+        authorization_version: "washmate-checkout-authorization-v1",
+        authorized_at: authorizationTime,
+        authorized_amount_cents: totalCents,
+        currency: "usd",
+        tip_cents: tipCents,
+        stripe_checkout_session_id: session.id,
+        is_test: Boolean(order.is_test),
+      },
+      created_at: authorizationTime,
+    });
+    if (authorizationEventError) {
+      await stripeRequest(`/v1/checkout/sessions/${session.id}/expire`, { method: "POST", form: new URLSearchParams(), idempotencyKey: `washmate-expire-unlogged-authorization-${session.id}` });
+      throw authorizationEventError;
+    }
 
     const expireCreatedSession = async () => {
       try {
