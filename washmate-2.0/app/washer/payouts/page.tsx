@@ -122,7 +122,7 @@ export default function WasherPayoutsPage() {
             )}
           </section>
           <p style={{ marginTop: 20, color: "#78857d", fontSize: 12, lineHeight: 1.6 }}>
-            Standard compensation is 65% of the laundry subtotal plus the full $5.99 pickup/delivery fee per order.
+            Standard compensation is 80% of the laundry-service subtotal plus separately disclosed distance compensation. WashMate retains 20% of the service subtotal before processing fees and operating expenses.
             Earnings remain pending until WashMate reviews and approves them. A recorded earning is not a promise of an immediate transfer.
           </p>
         </> : null}
