@@ -125,3 +125,36 @@ The payment processor's acceptance of WashMate as merchant of record does not de
 ## Decision record
 
 This document supersedes the previous seller-connected washer payment design as the intended direction. The former design remains useful as historical context only. The new model is a proposed architecture supported by the Square guidance the owner shared; implementation and live activation remain gated by account-specific Square confirmation, legal/tax review, code/schema audit, and successful sandbox end-to-end tests.
+
+
+## Read-only code audit — current development branch
+
+The following findings are from the repository's `washmate-2.0-foundation` branch. They identify implementation work; they are not production observations and do not imply that a live payment or database has been changed.
+
+### Existing flow that can be preserved
+
+- `app/api/checkout/create/route.ts` already creates the booking, reserves a pickup window, broadcasts the order to approved washers, and returns an `awaiting_washer_claim` response without charging the customer. This matches the desired order-first, claim-first flow and should be preserved.
+- The existing dispatch/claim database functions should remain intact. The new payout model does not require changing the approved-washer broadcast or first-successful-claim rule.
+
+### Existing seller-connected assumptions that must change
+
+- `app/api/checkout/intent/route.ts` currently requires an active `square_seller_connections` row for the assigned washer and returns that washer's Square location ID to the client.
+- `app/api/checkout/pay/route.ts` currently calls `getSquareSellerAccessToken(order.provider_id)`, creates the charge using that washer's access token, and sends `app_fee_money`. It also reconciles payment proceeds against the washer target. This is the primary checkout change: the charge must use the single WashMate-owned merchant authorization, with no washer application fee or seller proceeds split.
+- `app/api/square/webhook/route.ts` currently imports `getSquareSellerAccessToken` and its `squareGet` helper fetches Square resources using the assigned provider's token. Payment and refund lookups must instead use the WashMate merchant authorization and validate the WashMate merchant/location identity.
+- `app/api/square/connect/start/route.ts`, `callback/route.ts`, `disconnect/route.ts`, and `status/route.ts` implement OAuth routes for provider/admin profiles. The provider-facing connect requirement should be removed from washer eligibility and payout UI. A single WashMate-owned merchant authorization may still be needed; `getSquarePlatformAccessToken()` already exists in `lib/payments/square.ts`, but it currently finds the one admin profile and delegates to that profile's stored Square seller connection. It is not currently used by checkout. Confirm the intended owner-account authorization and the exact merchant identity before using it.
+- `lib/payments/commission.ts` still declares a 20% default commission. Do not reuse that default for the new model. Audit all call sites and align or retire the helper so it cannot silently override the approved 65% contractor share / 35% WashMate gross share.
+- `supabase/migrations/20261227180000_approved_bag_tier_pricing_and_washer_split.sql` already snapshots the 65% contractor target plus the full $5.99 order fee and estimates processing fees. Its current comments and columns describe seller proceeds/application fees. Review the actual preview schema and existing rows before adapting this accounting to a company-revenue / contractor-liability ledger; do not blindly rename or delete columns.
+- `app/api/webhooks/square/route.ts` is a backward-compatible alias; the canonical webhook implementation is `app/api/square/webhook/route.ts`.
+
+### Required implementation changes after gates pass
+
+1. Keep booking creation, dispatch broadcast, first-claim-wins, and address privacy unchanged.
+2. Update checkout intent so it verifies the WashMate merchant configuration rather than a washer Square connection; do not expose access tokens to the browser.
+3. Update checkout payment creation to use the single WashMate merchant authorization and location. Remove `app_fee_money`, washer seller-proceeds assumptions, and per-washer token lookup. Keep server-side order total verification, idempotency, source/verification token handling, and no-charge-on-failure behavior.
+4. Update the canonical webhook to verify events against the WashMate webhook signature URL/key, resolve the WashMate merchant account, and update payment/order/refund records idempotently. Never select a seller token from `order.provider_id`.
+5. Implement the contractor ledger and admin payout batch/reconciliation workflow using a new additive migration only if the existing schema cannot safely support it. Establish RLS, audit history, unique order/contractor earning constraints, and payout provider references.
+6. Update washer earnings/payout screens to show WashMate-approved earnings and payout statuses, not instructions to connect a personal Square seller account.
+7. Remove washer Square OAuth as an eligibility or payout prerequisite. Retain existing OAuth data/routes until a separate deprecation migration and audit confirms they are no longer needed.
+8. Add sandbox tests for the entire customer payment → fulfillment → contractor earning → manual/Payroll payout → reconciliation lifecycle, including duplicate webhooks, refunds, chargebacks, failed payouts, and retry safety.
+
+The current code audit confirms that the main payment path is still seller-connected. The revised document alone does not switch the app to the new merchant-of-record model.
