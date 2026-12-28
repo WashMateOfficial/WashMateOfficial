@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Link } from "expo-router";
-import * as Linking from "expo-linking";
 import type { User } from "@supabase/supabase-js";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { posthog } from "../lib/posthog";
 
 const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-2-0-preview-tpt9.onrender.com").replace(/\/+$/, "");
 const WEIGHT_PER_BAG: Record<string, number> = { light: 11, typical: 13.5, heavy: 15.5 };
+function money(cents: number) { return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100); }
+
 function getTomorrowLocalDate() {
   const date = new Date();
   date.setDate(date.getDate() + 1);
@@ -64,6 +65,8 @@ export default function BookingScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [submittedOrderNumber, setSubmittedOrderNumber] = useState<string | null>(null);
+  const [submittedAmountCents, setSubmittedAmountCents] = useState<number | null>(null);
 
   useEffect(() => {
     const client = supabase;
@@ -97,8 +100,8 @@ export default function BookingScreen() {
 
   const bags = Math.max(0, Math.min(20, Number(bagCount) || 0));
   const estimatedWeight = bags * WEIGHT_PER_BAG[bagFill];
-  const laundryCents = Math.max(2500, Math.round(estimatedWeight * 189));
-  const estimatedTotal = useMemo(() => (laundryCents + 799) / 100, [laundryCents]);
+  const laundryCents = bags === 1 ? 2500 : bags === 2 ? 3500 : bags === 3 ? 4500 : 0;
+  const estimatedTotal = useMemo(() => laundryCents > 0 ? (laundryCents + 599) / 100 : 0, [laundryCents]);
 
   async function startCheckout() {
     setError("");
@@ -137,13 +140,13 @@ export default function BookingScreen() {
       return;
     }
 
-    if (!Number.isInteger(Number(bagCount)) || bags < 1 || bags > 20) {
-      setError("Choose between 1 and 20 bags.");
+    if (!Number.isInteger(Number(bagCount)) || bags < 1 || bags > 3) {
+      setError("Choose between 1 and 3 bags. Orders of 4 or more bags need a custom quote.");
       return;
     }
 
     setBusy(true);
-    posthog?.capture("checkout_attempted", { platform: "mobile", service_type: serviceType });
+    posthog?.capture("booking_submission_attempted", { platform: "mobile", service_type: serviceType });
     try {
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
@@ -172,14 +175,16 @@ export default function BookingScreen() {
       });
       const result = await response.json();
       if (response.status === 401) throw new Error("Your sign-in session expired. Open Account, sign in again, and retry.");
-      if (!response.ok || typeof result.url !== "string") throw new Error(result.error || "Secure checkout could not be started.");
-      const checkoutUrl = new URL(result.url);
-      if (checkoutUrl.protocol !== "https:" || !(checkoutUrl.hostname === new URL(API_BASE_URL).hostname || checkoutUrl.hostname === "square.link" || checkoutUrl.hostname.endsWith(".square.link") || checkoutUrl.hostname.endsWith(".squareup.com"))) throw new Error("WashMate received an unexpected checkout address. Please contact support.");
-      posthog?.capture("checkout_started", { platform: "mobile", payment_provider: "square" });
-      await Linking.openURL(result.url);
-      setMessage("Secure Square checkout opened. Complete payment there; your order will appear after WashMate verifies payment.");
+      if (!response.ok) throw new Error(result.error || "Your booking request could not be submitted.");
+      if (result.awaitingWasherClaim !== true || typeof result.orderId !== "string") {
+        throw new Error(result.error || "WashMate did not return a valid booking confirmation.");
+      }
+      setSubmittedOrderNumber(String(result.orderNumber ?? result.orderId));
+      setSubmittedAmountCents(Number(result.amountCents ?? 0));
+      setMessage(String(result.message ?? "Your request was submitted. WashMate will email you a secure Stripe checkout link after a washer claims it."));
+      posthog?.capture("booking_submitted", { platform: "mobile", payment_provider: "stripe" });
     } catch (caught) {
-      posthog?.capture("checkout_failed", { platform: "mobile", failure_code: "checkout_request_failed" });
+      posthog?.capture("booking_submission_failed", { platform: "mobile", failure_code: "booking_request_failed" });
       setError(caught instanceof Error ? caught.message : "We could not start checkout. Please try again.");
     } finally {
       setBusy(false);
@@ -204,6 +209,22 @@ export default function BookingScreen() {
         <Text style={styles.title}>Sign in to book a pickup.</Text>
         <Text style={styles.body}>Your booking is attached to your customer account so you can view its status after payment.</Text>
         <Link href="/account" asChild><Pressable style={styles.primaryButton}><Text style={styles.primaryButtonText}>Sign in or create account</Text></Pressable></Link>
+      </View>
+    );
+  }
+
+  if (submittedOrderNumber) {
+    return (
+      <View style={styles.centerPage}>
+        <Text style={styles.kicker}>REQUEST SUBMITTED</Text>
+        <Text style={styles.title}>Your pickup request is in the WashMate queue.</Text>
+        <Text style={styles.cardTitle}>Order #{submittedOrderNumber}</Text>
+        {submittedAmountCents != null ? <Text style={styles.amount}>Estimated total: {money(submittedAmountCents)}</Text> : null}
+        <Text style={styles.body}>No charge has been made yet. After a washer claims your request, WashMate will email you a secure Stripe checkout link. Your order is confirmed after you complete payment.</Text>
+        <Link href="/orders" asChild><Pressable style={styles.primaryButton}><Text style={styles.primaryButtonText}>View my orders</Text></Pressable></Link>
+        <Pressable onPress={() => { setSubmittedOrderNumber(null); setSubmittedAmountCents(null); setMessage(""); setError(""); }} style={styles.secondaryButton}>
+          <Text style={styles.secondaryButtonText}>Start another booking</Text>
+        </Pressable>
       </View>
     );
   }
@@ -268,7 +289,7 @@ export default function BookingScreen() {
               </Pressable>
             ))}
           </View>
-          <Field label="NUMBER OF BAGS (1–20)" value={bagCount} onChangeText={(value) => setBagCount(value.replace(/\D/g, "").slice(0, 2))} placeholder="1" keyboardType="number-pad" autoCapitalize="none" />
+          <Field label="NUMBER OF BAGS (1–3)" value={bagCount} onChangeText={(value) => setBagCount(value.replace(/\D/g, "").slice(0, 2))} placeholder="1" keyboardType="number-pad" autoCapitalize="none" />
           <View style={styles.checkRow}>
             <Pressable onPress={() => setIncludesBedding((value) => !value)} style={[styles.check, includesBedding && styles.checkActive]}><Text style={styles.checkText}>{includesBedding ? "✓" : ""}</Text></Pressable>
             <Text style={styles.body}>Includes bedding or large blankets</Text>
@@ -283,16 +304,16 @@ export default function BookingScreen() {
             <Text style={styles.estimateValue}>{estimatedWeight.toFixed(1)} lb</Text>
             <Text style={styles.estimateLabel}>ESTIMATED SUBTOTAL + STARTING PICKUP FEE</Text>
             <Text style={styles.estimateValue}>{"$" + estimatedTotal.toFixed(2)} + applicable tax</Text>
-            <Text style={styles.helper}>Wash & fold starts at $1.89/lb with a $25 laundry minimum. The pickup fee starts at $7.99. The final checkout total is calculated by WashMate and displayed in Square before payment.</Text>
+            <Text style={styles.helper}>Current staging estimate: 1 bag $25, 2 bags $35, or 3 bags $45, plus a $5.99 distance fee. The final amount is confirmed in Stripe after a washer claims your request.</Text>
           </View>
         </View>
 
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {!!message && <Text accessibilityRole="summary" style={styles.success}>{message}</Text>}
         <Pressable onPress={() => void startCheckout()} disabled={busy} style={[styles.primaryButton, busy && styles.disabled]}>
-          {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Continue to secure checkout</Text>}
+          {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Submit booking request</Text>}
         </Pressable>
-        <Text style={styles.helper}>Your card details are entered only on Square’s secure checkout page. WashMate never asks for your full card number in this app.</Text>
+        <Text style={styles.helper}>You are not charged when you submit this request. After a washer claims it, WashMate emails a secure Stripe checkout link. Your card details are entered only on Stripe.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -328,4 +349,8 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   error: { color: "#A12C25", fontSize: 13, lineHeight: 19 },
   success: { color: "#24634B", fontSize: 13, lineHeight: 19 },
+  amount: { color: "#142A43", fontSize: 20, fontWeight: "800" },
+  cardTitle: { color: "#142A43", fontSize: 17, fontWeight: "800" },
+  secondaryButton: { borderWidth: 1, borderColor: "#DCE4EB", paddingVertical: 13, borderRadius: 11, alignItems: "center" },
+  secondaryButtonText: { color: "#2878C8", fontSize: 13, fontWeight: "800" },
 });
