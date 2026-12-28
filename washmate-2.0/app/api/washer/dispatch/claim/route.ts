@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWashMateEmail } from "@/lib/resend";
+import { getSquarePlatformAccessToken } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,19 +38,41 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order. WashMate support must prepare customer checkout before work begins." });
   }
 
+  const squareEnvironment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
+  if (squareEnvironment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
+    return NextResponse.json({
+      ok: true, assigned: true, checkoutReady: false,
+      message: "You claimed this order. WashMate live checkout is not enabled yet; support will prepare the customer payment link.",
+    });
+  }
+  if (squareEnvironment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED !== "true") {
+    return NextResponse.json({
+      ok: true, assigned: true, checkoutReady: false,
+      message: "You claimed this order. WashMate checkout is waiting for tax configuration verification; support will prepare the customer payment link.",
+    });
+  }
+  try {
+    await getSquarePlatformAccessToken();
+  } catch {
+    return NextResponse.json({
+      ok: true, assigned: true, checkoutReady: false,
+      message: "You claimed this order. WashMate's company checkout is temporarily unavailable; support will prepare the customer payment link.",
+    });
+  }
+
   const checkoutToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
   await db.from("square_checkout_sessions").update({ expires_at: new Date().toISOString() })
     .eq("order_id", orderId).is("used_at", null);
-  const { error: tokenError } = await db.from("square_checkout_sessions").insert({
-    token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt,
-  });
+  const { error: tokenError } = await db.from("square_checkout_sessions").upsert({
+    token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt, used_at: null,
+  }, { onConflict: "order_id" });
   if (tokenError) {
     return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order. Checkout preparation needs administrator review." });
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+  const baseUrl = new URL(request.url).origin;
   const checkoutUrl = new URL("/checkout/square", baseUrl);
   checkoutUrl.searchParams.set("token", checkoutToken);
   const booking = (order.booking_details ?? {}) as Record<string, unknown>;

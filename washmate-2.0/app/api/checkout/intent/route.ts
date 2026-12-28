@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getSquarePlatformAccessToken } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
   }
 
   const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
-    admin.from("orders").select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,commission_cents,commission_rate_bps,booking_details,pickup_address")
+    admin.from("orders").select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,booking_details,pickup_address")
       .eq("id", session.order_id).eq("customer_id", session.customer_id).maybeSingle(),
     admin.from("payments").select("id,status,provider_id,payment_provider")
       .eq("order_id", session.order_id).eq("customer_id", session.customer_id).maybeSingle(),
@@ -25,10 +26,24 @@ export async function GET(request: Request) {
   if (orderError || paymentError || !order || !payment || order.status !== "pending_payment" || !order.provider_id || payment.status !== "pending" || payment.payment_provider !== "square" || payment.provider_id !== order.provider_id) {
     return NextResponse.json({ error: "This booking is no longer ready for payment. Please contact WashMate." }, { status: 409 });
   }
-  const { data: seller, error: sellerError } = await admin.from("square_seller_connections")
-    .select("location_id,connection_status").eq("provider_id", order.provider_id).maybeSingle();
-  if (sellerError || !seller || seller.connection_status !== "active") {
-    return NextResponse.json({ error: "The assigned washer's Square connection needs attention. Please contact WashMate." }, { status: 409 });
+  const squareEnvironment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
+  if (squareEnvironment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
+    return NextResponse.json({ error: "WashMate is not accepting live payments yet." }, { status: 503 });
+  }
+  if (squareEnvironment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED !== "true") {
+    return NextResponse.json({ error: "WashMate checkout is waiting for tax configuration verification." }, { status: 503 });
+  }
+
+  let platformSquare: Awaited<ReturnType<typeof getSquarePlatformAccessToken>>;
+  try {
+    platformSquare = await getSquarePlatformAccessToken();
+  } catch {
+    return NextResponse.json({ error: "WashMate's secure Square checkout is not configured. Please contact WashMate." }, { status: 503 });
+  }
+
+  const squareApplicationId = process.env.SQUARE_APPLICATION_ID?.trim();
+  if (!squareApplicationId) {
+    return NextResponse.json({ error: "WashMate's Square application is not configured. Please contact WashMate." }, { status: 503 });
   }
 
   const details = (order.booking_details ?? {}) as { contact?: Record<string, unknown> };
@@ -40,10 +55,8 @@ export async function GET(request: Request) {
     paymentId: payment.id,
     amountCents: order.total_cents,
     serviceSubtotalCents: order.subtotal_cents,
-    commissionCents: order.commission_cents,
-    commissionRateBps: order.commission_rate_bps,
-    squareApplicationId: process.env.SQUARE_APPLICATION_ID ?? "",
-    squareLocationId: seller.location_id,
+    squareApplicationId,
+    squareLocationId: platformSquare.locationId,
     squareEnvironment: process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox",
     billing: {
       firstName: String(contact.firstName ?? ""),

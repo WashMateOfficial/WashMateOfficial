@@ -9,8 +9,6 @@ type Intent = {
   paymentId: string;
   amountCents: number;
   serviceSubtotalCents: number;
-  commissionCents: number;
-  commissionRateBps: number;
   squareApplicationId: string;
   squareLocationId: string;
   squareEnvironment: "sandbox" | "production";

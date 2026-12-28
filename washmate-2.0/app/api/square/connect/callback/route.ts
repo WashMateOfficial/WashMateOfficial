@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   // Keep the OAuth return inside the same environment that received the callback.
   // NEXT_PUBLIC_SITE_URL may intentionally point at the customer-facing production site.
   const base = new URL(request.url).origin;
-  let redirectPath = "/washer/payouts";
+  let redirectPath = "/admin/square";
   const fail = (reason: string) => NextResponse.redirect(new URL(`${redirectPath}?connection=${reason}`, base));
   try {
     const url = new URL(request.url);
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     const { data: ownerProfile } = await admin.from("profiles").select("role").eq("id", stateRow.provider_id).maybeSingle();
     if (ownerProfile?.role !== "admin" && ownerProfile?.role !== "provider") return fail("unauthorized");
     const isPlatformAccount = ownerProfile.role === "admin";
-    redirectPath = isPlatformAccount ? "/admin/dispatch" : "/washer/payouts";
+    redirectPath = isPlatformAccount ? "/admin/square" : "/washer/payouts";
     const { data: consumed, error: consumeError } = await admin.from("square_oauth_states")
       .update({ used_at: new Date().toISOString() }).eq("state_hash", stateHash).is("used_at", null)
       .select("provider_id").maybeSingle();
@@ -89,6 +89,7 @@ export async function GET(request: Request) {
 
     const { error: saveError } = await admin.from("square_seller_connections").upsert({
       provider_id: consumed.provider_id,
+      connection_kind: isPlatformAccount ? "washmate" : "washer",
       merchant_id: merchantId,
       location_id: location.id,
       access_token_ciphertext: encryptSquareSecret(token.access_token),

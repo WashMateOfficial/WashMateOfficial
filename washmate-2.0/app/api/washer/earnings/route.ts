@@ -11,45 +11,53 @@ export async function GET(request: Request) {
   if (profile?.role !== "provider") return NextResponse.json({ error: "Washer access required." }, { status: 403 });
 
   const admin = createAdminClient();
-  const { data: orders, error: orderError } = await admin.from("orders")
-    .select("id,order_number,status,customer_id,subtotal_cents,distance_fee_cents,commission_cents,washer_share_cents,created_at")
-    .eq("provider_id", user.id).order("created_at", { ascending: false }).limit(50);
-  if (orderError) return NextResponse.json({ error: "Washer earnings could not be loaded." }, { status: 500 });
-  const ids = (orders ?? []).map((order) => order.id);
-  if (!ids.length) return NextResponse.json({ orders: [] });
-  const customerIds = [...new Set((orders ?? []).map((order) => order.customer_id))];
-  const [{ data: payments, error: paymentError }, { data: customers, error: customerError }] = await Promise.all([
-    admin.from("payments").select("order_id,status,square_processing_fee_cents,square_seller_proceeds_cents,square_payment_id").in("order_id", ids),
-    admin.from("profiles").select("id,full_name").in("id", customerIds),
-  ]);
-  if (paymentError || customerError) return NextResponse.json({ error: "Washer order history could not be loaded." }, { status: 500 });
-  const paymentByOrder = new Map((payments ?? []).map((payment) => [payment.order_id, payment]));
+  const { data: earnings, error } = await admin.from("contractor_earnings")
+    .select("id,order_id,amount_cents,status,pricing_version,payout_reference,approved_at,scheduled_at,paid_at,held_reason,created_at,orders!inner(order_number,status,customer_id)")
+    .eq("contractor_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) return NextResponse.json({ error: "Contractor earnings could not be loaded." }, { status: 500 });
+
+  const customerIds = [...new Set((earnings ?? []).map((earning) => {
+    const order = earning.orders as { customer_id?: string } | null;
+    return order?.customer_id;
+  }).filter((id): id is string => Boolean(id)))];
+
+  const { data: customers, error: customerError } = customerIds.length
+    ? await admin.from("profiles").select("id,full_name").in("id", customerIds)
+    : { data: [], error: null };
+  if (customerError) return NextResponse.json({ error: "Customer labels could not be loaded." }, { status: 500 });
+
   const customerById = new Map((customers ?? []).map((customer) => [customer.id, customer.full_name]));
-  const customerLabel = (value: string | null) => {
-    const parts = String(value ?? "").trim().split(/\s+/).filter(Boolean);
-    if (!parts.length) return "Customer";
-    return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0];
-  };
+  const rows = (earnings ?? []).map((earning) => {
+    const order = earning.orders as { order_number: number; status: string; customer_id: string } | null;
+    const name = String(customerById.get(order?.customer_id ?? "") ?? "").trim().split(/\s+/).filter(Boolean);
+    const customerLabel = !name.length ? "Customer" : name.length > 1 ? `${name[0]} ${name[name.length - 1][0].toUpperCase()}.` : name[0];
+    return {
+      earningId: earning.id,
+      orderId: earning.order_id,
+      orderNumber: order?.order_number ?? null,
+      orderStatus: order?.status ?? "unknown",
+      customerLabel,
+      amountCents: earning.amount_cents,
+      status: earning.status,
+      pricingVersion: earning.pricing_version,
+      payoutReference: earning.payout_reference,
+      approvedAt: earning.approved_at,
+      scheduledAt: earning.scheduled_at,
+      paidAt: earning.paid_at,
+      heldReason: earning.held_reason,
+      createdAt: earning.created_at,
+    };
+  });
+
   return NextResponse.json({
-    orders: (orders ?? []).map((order) => {
-      const payment = paymentByOrder.get(order.id);
-      const grossWasherShareCents = Number(order.washer_share_cents);
-      const distanceFeeCents = Number(order.distance_fee_cents);
-      const serviceShareCents = Math.max(0, grossWasherShareCents - distanceFeeCents);
-      return {
-        orderId: order.id,
-        orderNumber: order.order_number,
-        customerLabel: customerLabel(customerById.get(order.customer_id) ?? null),
-        status: order.status,
-        createdAt: order.created_at,
-        serviceShareCents,
-        distanceFeeCents,
-        grossWasherShareCents,
-        processingFeeCents: payment?.square_processing_fee_cents ?? null,
-        sellerProceedsCents: payment?.square_seller_proceeds_cents ?? null,
-        paymentStatus: payment?.status ?? "pending",
-        paid: payment?.status === "succeeded" || payment?.status === "refunded",
-      };
-    }),
+    earnings: rows,
+    totals: {
+      pendingCents: rows.filter((row) => row.status === "pending").reduce((sum, row) => sum + row.amountCents, 0),
+      approvedCents: rows.filter((row) => row.status === "approved" || row.status === "scheduled").reduce((sum, row) => sum + row.amountCents, 0),
+      paidCents: rows.filter((row) => row.status === "paid").reduce((sum, row) => sum + row.amountCents, 0),
+      heldCents: rows.filter((row) => row.status === "held").reduce((sum, row) => sum + row.amountCents, 0),
+    },
   });
 }

@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   if (!orderIds.length) return NextResponse.json({ orders: [], distanceAvailable: Boolean(locations?.some((x) => x.latitude != null && x.longitude != null)) });
 
   const { data: orders, error: orderError } = await db.from("orders")
-    .select("id,total_cents,washer_share_cents,distance_fee_cents,pickup_latitude,pickup_longitude")
+    .select("id,total_cents,subtotal_cents,distance_fee_cents,pickup_latitude,pickup_longitude")
     .in("id", orderIds);
   if (orderError) return NextResponse.json({ error: "Order details could not be loaded." }, { status: 500 });
 
@@ -56,7 +56,7 @@ export async function GET(request: Request) {
       ...broadcast,
       orderTotalCents: order?.total_cents ?? null,
       washerPayoutCents: order
-        ? (order.washer_share_cents ?? 0) + (order.distance_fee_cents ?? 0)
+        ? Math.round((order.subtotal_cents ?? 0) * 0.65) + (order.distance_fee_cents ?? 0)
         : null,
       distanceMiles: distanceMiles === null ? null : Math.round(distanceMiles * 10) / 10,
     };

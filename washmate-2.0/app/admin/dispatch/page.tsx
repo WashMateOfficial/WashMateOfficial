@@ -24,5 +24,5 @@ export default async function AdminDispatchPage() {
     </section></main>;
   }
 
-  return <><div className="wrap" style={{ paddingTop: 18 }}><Link className="booking-back" href="/admin/payout-settings">Commission and payout settings →</Link></div><DispatchDashboard adminName={profile.full_name ?? "WashMate admin"} /></>;
+  return <><div className="wrap" style={{ paddingTop: 18 }}><div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}><Link className="booking-back" href="/admin/payout-settings">Contractor compensation →</Link><Link className="booking-back" href="/admin/square">Company Square account →</Link></div></div><DispatchDashboard adminName={profile.full_name ?? "WashMate admin"} /></>;
 }
