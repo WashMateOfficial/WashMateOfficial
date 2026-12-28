@@ -165,6 +165,7 @@ export async function POST(request: Request) {
       await db.from("payments").update({
         stripe_checkout_session_id: null,
         amount_cents: payment.amount_cents,
+        stripe_processing_fee_estimated_cents: Math.round(Number(payment.amount_cents) * 0.029) + 30,
         tip_cents: payment.tip_cents ?? 0,
         updated_at: new Date().toISOString(),
       }).eq("id", payment.id).eq("status", "pending");
