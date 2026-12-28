@@ -10,7 +10,7 @@ The consent flow is implemented in code but deliberately **inactive by default**
 2. Replace the draft pages at `/policies/terms`, `/policies/privacy`, and `/policies/refunds` with the complete approved documents.
 3. Update `CURRENT_POLICY_VERSIONS` in `lib/policy-consent.ts` to the approved, immutable version identifiers.
 4. Apply migration `20261229110000_washmate_policy_consent_audit.sql` to the intended Supabase environment after review. This migration has **not** been applied by this code change.
-5. Confirm the policy-consent table is accessible only to trusted server-side service-role code; do not add client grants or public RLS policies.
+5. Confirm the policy-consent table is accessible only to trusted server-side service-role code; do not add client grants or public RLS policies. The migration also revokes direct client writes to the legacy `provider_applications` table so the application route cannot be bypassed.
 6. Set both deployment environment variables to the exact string `true`:
    - `WASHMATE_POLICY_DOCUMENTS_PUBLISHED=true`
    - `WASHMATE_POLICY_CONSENT_ENABLED=true`
