@@ -8,8 +8,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function createWasherAccountLink(request: Request) {
-  if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
-    throw new Error("Stripe Connect staging is paused until the WashMate platform owner accepts the Connect loss-liability terms in the Stripe sandbox Dashboard.");
+  if (process.env.STRIPE_CONNECT_ONBOARDING_ENABLED !== "true") {
+    throw new Error("Stripe Connect onboarding is paused until the WashMate platform owner enables sandbox onboarding.");
   }
   const { user, error: authError } = await createRequestClient(request);
   if (authError || !user) throw new Error("Sign in to set up washer payouts.");
