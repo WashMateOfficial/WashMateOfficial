@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
+import { checkWashMateServiceArea } from "@/lib/service-area";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ export async function POST(request: Request) {
   if (!recipient_name || !address_line1 || !city || !["MO","KS"].includes(state) || !/^\d{5}$/.test(postal_code)) {
     return NextResponse.json({ error: "Enter a name, street, city, Missouri or Kansas, and a five-digit ZIP code." }, { status: 400 });
   }
+  const serviceArea = checkWashMateServiceArea(postal_code);
+  if (!serviceArea.ok) return NextResponse.json({ error: serviceArea.reason === "configuration_missing" ? "WashMate service-area ZIP codes are not configured yet." : "WashMate is not serving that ZIP code yet.", code: serviceArea.reason }, { status: serviceArea.reason === "configuration_missing" ? 503 : 422 });
   const is_default = body.is_default === true;
   if (is_default) {
     const { error: clearError } = await supabase.from("customer_addresses").update({ is_default: false }).eq("customer_id", user.id);
@@ -55,6 +58,10 @@ export async function PATCH(request: Request) {
   }
   if (updates.state !== undefined && !["MO","KS"].includes(String(updates.state))) return NextResponse.json({ error: "State must be Missouri or Kansas." }, { status: 400 });
   if (updates.postal_code !== undefined && !/^\d{5}$/.test(String(updates.postal_code))) return NextResponse.json({ error: "ZIP code must contain five digits." }, { status: 400 });
+  if (updates.postal_code !== undefined) {
+    const serviceArea = checkWashMateServiceArea(updates.postal_code);
+    if (!serviceArea.ok) return NextResponse.json({ error: serviceArea.reason === "configuration_missing" ? "WashMate service-area ZIP codes are not configured yet." : "WashMate is not serving that ZIP code yet.", code: serviceArea.reason }, { status: serviceArea.reason === "configuration_missing" ? 503 : 422 });
+  }
   const { error: updateError } = await supabase.from("customer_addresses").update(updates).eq("id", id).eq("customer_id", user.id);
   if (updateError) return NextResponse.json({ error: "We couldn't update that address." }, { status: 500 });
   return NextResponse.json({ ok: true });

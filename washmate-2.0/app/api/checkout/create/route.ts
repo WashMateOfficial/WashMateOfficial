@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkWashMateServiceArea } from "@/lib/service-area";
 
 export const runtime = "nodejs";
 
@@ -86,6 +87,11 @@ export async function POST(request: Request) {
     };
     if (!pickup.address || !pickup.city || !pickup.state || !/^\d{5}$/.test(pickup.zip)) {
       return fail("Enter the complete pickup address: street, city, state, and five-digit ZIP code.");
+    }
+
+    const serviceArea = checkWashMateServiceArea(pickup.zip);
+    if (!serviceArea.ok) {
+      return fail(serviceArea.reason === "configuration_missing" ? "WashMate service-area ZIP codes are not configured yet. Please contact WashMate before placing an order." : "WashMate is not serving that pickup ZIP code yet.", serviceArea.reason === "configuration_missing" ? 503 : 422, serviceArea.reason);
     }
 
     const admin = createAdminClient();
