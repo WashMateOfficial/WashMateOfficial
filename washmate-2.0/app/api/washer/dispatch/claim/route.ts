@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWashMateEmail } from "@/lib/resend";
+import { getSquarePlatformAccessToken } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +36,15 @@ export async function POST(request: Request) {
   if (orderError || paymentError) return NextResponse.json({ error: "The washer assignment was saved, but checkout preparation needs administrator review." }, { status: 500 });
   if (!order || !payment || payment.status !== "pending" || payment.provider_id !== user.id || payment.payment_provider !== "square") {
     return NextResponse.json({ ok: true, assigned: true, checkoutReady: false, message: "You claimed this order. WashMate support must prepare customer checkout before work begins." });
+  }
+
+  try {
+    await getSquarePlatformAccessToken();
+  } catch {
+    return NextResponse.json({
+      ok: true, assigned: true, checkoutReady: false,
+      message: "You claimed this order. WashMate's company checkout is temporarily unavailable; support will prepare the customer payment link.",
+    });
   }
 
   const checkoutToken = randomBytes(32).toString("hex");
