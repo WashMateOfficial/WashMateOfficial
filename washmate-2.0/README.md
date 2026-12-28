@@ -69,13 +69,13 @@ Required server-side preview variables:
 - STRIPE_ENVIRONMENT=sandbox
 - STRIPE_SECRET_KEY — test key beginning with sk_test_
 - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is optional; hosted Checkout does not use Stripe.js or require a publishable key.
-- STRIPE_WEBHOOK_SECRET — signing secret for the test-mode webhook endpoint
+- STRIPE_WEBHOOK_SECRET — signing secret for `/api/stripe/webhook`\n- STRIPE_CONNECT_WEBHOOK_SECRET — separate signing secret for `/api/stripe/connect-webhook`
 
 The customer booking API fails closed until all required Stripe staging configuration is present. Keep all secret keys and webhook signing secrets server-side; never place them in browser or mobile environment variables.
 
 Before creating washer connected accounts, switch the Stripe Dashboard to test mode, enable Radar for Platforms, and accept the platform loss-liability terms. WashMate's selected separate-charges-and-transfers configuration makes WashMate responsible for processor fees, refunds, disputes, and negative balances.
 
-The Stripe webhook endpoint is /api/stripe/webhook. It verifies Stripe signatures and accepts only sandbox events. Subscribe to Checkout completion/expiration/async outcomes, payment_intent.succeeded, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.updated, and transfer.reversed. The handler also supports transfer.reversal.failed if Stripe enables that event for the sandbox account.
+The Stripe webhook endpoint is /api/stripe/webhook. It verifies Stripe signatures and accepts only sandbox events. The separate Accounts v2 thin-event endpoint is /api/stripe/connect-webhook and uses STRIPE_CONNECT_WEBHOOK_SECRET (with STRIPE_CONNECT_WEBHOOK_SECRET_PREVIOUS optional during rotation). Subscribe to Checkout completion/expiration/async outcomes, payment_intent.succeeded, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.updated, and transfer.reversed. The handler also supports transfer.reversal.failed if Stripe enables that event for the sandbox account.
 
 Legacy processor checkout, seller connections, webhook handlers, refund issuance, and environment configuration have been removed from the active application. Historical provider records are archived by the forward-only cleanup migration.
 
@@ -96,7 +96,7 @@ Do not alter legacy Vercel hosting, production DNS, production payment settings,
 
 ## Production blockers
 
-- Stripe test secret and publishable keys are not yet configured on the Render preview service. The staging mode flag is set, but checkout remains fail-closed until the required credentials and webhook signing secret are present.
+- The Render preview still needs a verified Stripe test secret key (STRIPE_SECRET_KEY=sk_test_...), checkout webhook signing secret (STRIPE_WEBHOOK_SECRET=whsec_...), and the separate Connect webhook signing secret (STRIPE_CONNECT_WEBHOOK_SECRET=whsec_...). NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is optional because Checkout is Stripe-hosted. Booking remains fail-closed until the required server-side credentials are present.
 - Accept the platform loss-liability terms and enable Radar for Platforms in the Stripe test-mode Dashboard before creating connected washer accounts. Then set STRIPE_CONNECT_ENABLED=true on the Render preview service; the API defaults to blocked until this owner approval gate is explicitly enabled.
 - Verify delivery to the registered Stripe sandbox webhook endpoint; the sandbox account did not permit subscribing to transfer.reversal.failed.
 - Complete at least one end-to-end Sandbox order with a customer, an assigned washer, a successful Checkout payment, webhook confirmation, the 80/20 earnings ledger, a Connect transfer, and refund/dispute reconciliation.
