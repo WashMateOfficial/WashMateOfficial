@@ -28,25 +28,21 @@ async function createDashboardLink(request: Request, userId: string) {
 
   const baseUrl = new URL(request.url).origin;
   const refreshUrl = new URL("/api/washer/stripe/dashboard-link?refresh=1", baseUrl).toString();
-  const returnUrl = new URL("/washer/payouts?stripe_dashboard=returned", baseUrl).toString();
-  // Accounts v2 uses JSON Account Links with the documented account_update use case.
-  // This provides a secure hosted fallback for editing payout details when needed.
+  // Accounts v2 Express Dashboard access uses the account_dashboard use case.
+  // Washers can view earnings and update payout bank details in their dashboard.
   const link = await stripeRequest<{ url?: string }>("/v2/core/account_links", {
     method: "POST",
     json: {
       account: connected.stripe_account_id,
       use_case: {
-        type: "account_update",
-        account_update: {
-          refresh_url: refreshUrl,
-          return_url: returnUrl,
-        },
+        type: "account_dashboard",
+        account_dashboard: { refresh_url: refreshUrl },
       },
     },
     apiVersion: STRIPE_V2_API_VERSION,
     idempotencyKey: `washmate-payout-account-update-${userId}-${randomUUID()}`,
   });
-  if (!link.url) throw new Error("Stripe did not return an account update link.");
+  if (!link.url) throw new Error("Stripe did not return an Express Dashboard link.");
   return link.url;
 }
 
