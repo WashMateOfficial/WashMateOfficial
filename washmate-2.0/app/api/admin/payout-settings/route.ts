@@ -15,11 +15,14 @@ async function adminContext(request: Request) {
 export async function GET(request: Request) {
   const context = await adminContext(request);
   if ("error" in context) return context.error;
-  const admin = createAdminClient();
-  const { data, error } = await admin.from("square_commission_settings")
-    .select("commission_rate_bps,version,updated_at").eq("singleton", true).maybeSingle();
-  if (error || !data) return NextResponse.json({ error: "Commission settings are unavailable." }, { status: 500 });
-  return NextResponse.json({ commissionRateBps: data.commission_rate_bps, version: data.version, updatedAt: data.updated_at });
+  return NextResponse.json({
+    commissionRateBps: 3500,
+    washMateGrossShareBps: 3500,
+    contractorShareBps: 6500,
+    pickupFeeCents: 599,
+    pricingVersion: "washfold_bag_tiers_25_35_45_pickup_5_99_v3",
+    message: "Fixed bag pricing is active. WashMate retains 35% of the laundry subtotal; the contractor receives 65% plus the full $5.99 pickup/delivery fee.",
+  });
 }
 
 export async function PUT(request: Request) {
