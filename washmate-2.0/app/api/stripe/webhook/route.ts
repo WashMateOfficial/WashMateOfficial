@@ -38,7 +38,7 @@ async function getPaymentForCharge(db: ReturnType<typeof createAdminClient>, cha
   if (data) return data;
   if (paymentIntentId) {
     const fallback = await db.from("payments")
-      .select("id,order_id,customer_id,provider_id,amount_cents,status,stripe_transfer_group")
+      .select("id,order_id,customer_id,provider_id,amount_cents,status,stripe_transfer_group,is_test")
       .eq("stripe_payment_intent_id", paymentIntentId).eq("payment_provider", "stripe").maybeSingle();
     if (fallback.error) throw fallback.error;
     return fallback.data;
@@ -111,7 +111,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   const paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : "";
   if (!sessionId || !orderId || !paymentIntentId || session.payment_status !== "paid") return;
   const { data: payment, error: paymentError } = await db.from("payments")
-    .select("id,order_id,customer_id,provider_id,status,payment_provider,amount_cents")
+    .select("id,order_id,customer_id,provider_id,status,payment_provider,amount_cents,is_test")
     .eq("stripe_checkout_session_id", sessionId).maybeSingle();
   if (paymentError) throw paymentError;
   if (!payment || payment.order_id !== orderId || payment.payment_provider !== "stripe") throw new Error("Stripe Checkout Session does not match a WashMate payment record.");
@@ -354,6 +354,7 @@ async function processDispute(db: ReturnType<typeof createAdminClient>, dispute:
   const paymentIntentId = typeof dispute.payment_intent === "string" ? dispute.payment_intent : undefined;
   const payment = await getPaymentForCharge(db, chargeId, paymentIntentId);
   if (!payment) throw new Error("Stripe dispute event arrived before its WashMate payment reference was recorded; retry required.");
+  if (payment.is_test) return;
   const { data: earning, error } = await db.from("contractor_earnings")
     .select("id,amount_cents,status,held_reason,stripe_transfer_id,stripe_reversed_cents")
     .eq("order_id", payment.order_id).eq("contractor_id", payment.provider_id).is("adjustment_of", null).maybeSingle();
