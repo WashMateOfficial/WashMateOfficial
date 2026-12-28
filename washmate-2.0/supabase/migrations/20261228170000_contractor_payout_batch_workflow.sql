@@ -298,6 +298,7 @@ declare
   v_scheduled integer;
   v_paid integer;
   v_failed integer;
+  v_held integer;
   v_next_batch_status text;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
@@ -361,13 +362,15 @@ begin
   select
     count(*) filter (where status = 'scheduled'),
     count(*) filter (where status = 'paid'),
-    count(*) filter (where status = 'failed')
-  into v_scheduled, v_paid, v_failed
+    count(*) filter (where status = 'failed'),
+    count(*) filter (where status = 'held')
+  into v_scheduled, v_paid, v_failed, v_held
   from public.contractor_earnings
   where payout_batch_id = v_batch.id;
 
   if v_scheduled = 0 then
     v_next_batch_status := case
+      when v_held > 0 then 'partially_failed'
       when v_failed = 0 and v_paid > 0 then 'completed'
       when v_failed > 0 and v_paid > 0 then 'partially_failed'
       when v_failed > 0 then 'failed'
