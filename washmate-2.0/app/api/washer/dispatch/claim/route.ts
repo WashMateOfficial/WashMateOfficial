@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWashMateEmail } from "@/lib/resend";
+import { stripeRequest, STRIPE_V2_API_VERSION } from "@/lib/payments/stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +11,38 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const { supabase, user, error: authError } = await createRequestClient(request);
   if (authError || !user || !supabase) return NextResponse.json({ error: "Sign in to claim this order." }, { status: 401 });
+
+  if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
+    return NextResponse.json({ error: "Washer claims are paused until Stripe Connect payouts are enabled." }, { status: 503 });
+  }
+
+  const db = createAdminClient();
+  const { data: connected, error: connectedError } = await db.from("stripe_connected_accounts")
+    .select("stripe_account_id").eq("provider_id", user.id).maybeSingle();
+  if (connectedError) return NextResponse.json({ error: "Your Stripe payout status could not be verified." }, { status: 503 });
+  if (!connected?.stripe_account_id) {
+    return NextResponse.json({ error: "Complete Stripe payout onboarding before claiming customer orders." }, { status: 403 });
+  }
+  try {
+    const stripeAccount = await stripeRequest<{
+      configuration?: { recipient?: { capabilities?: { stripe_balance?: { stripe_transfers?: { status?: string } } } };
+    }>(`/v2/core/accounts/${connected.stripe_account_id}?include%5B%5D=configuration.recipient`, {
+      apiVersion: STRIPE_V2_API_VERSION,
+    });
+    const transfersStatus = stripeAccount.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status ?? "pending";
+    if (transfersStatus !== "active") {
+      return NextResponse.json({ error: "Stripe has not enabled transfers for your washer account yet. Finish any outstanding onboarding steps before claiming orders." }, { status: 403 });
+    }
+    const { error: syncError } = await db.from("stripe_connected_accounts").update({
+      account_status: "active",
+      transfers_status: "active",
+      last_synced_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("provider_id", user.id);
+    if (syncError) return NextResponse.json({ error: "Your Stripe payout status could not be saved." }, { status: 503 });
+  } catch (caught) {
+    return NextResponse.json({ error: caught instanceof Error ? caught.message : "Your Stripe payout status could not be verified." }, { status: 503 });
+  }
 
   const body = await request.json().catch(() => null);
   const orderId = typeof body?.orderId === "string" ? body.orderId : "";
@@ -27,7 +60,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The order claim could not be confirmed." }, { status: 409 });
   }
 
-  const db = createAdminClient();
   const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
     db.from("orders").select("id,order_number,customer_id,booking_details").eq("id", orderId).eq("provider_id", user.id).maybeSingle(),
     db.from("payments").select("id,status,provider_id,payment_provider").eq("order_id", orderId).maybeSingle(),
