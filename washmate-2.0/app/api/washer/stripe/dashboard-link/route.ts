@@ -29,22 +29,24 @@ async function createDashboardLink(request: Request, userId: string) {
   const baseUrl = new URL(request.url).origin;
   const refreshUrl = new URL("/api/washer/stripe/dashboard-link?refresh=1", baseUrl).toString();
   const returnUrl = new URL("/washer/payouts?stripe_dashboard=returned", baseUrl).toString();
-  // Accounts v2 uses JSON Account Links with the documented account_update use case.
-  // This provides a secure hosted fallback for editing payout details when needed.
+  // Express-dashboard recipient accounts use account_onboarding links for
+  // outstanding or newly required information; account_update is not supported
+  // for accounts with Stripe-hosted Dashboard access.
   const link = await stripeRequest<{ url?: string }>("/v2/core/account_links", {
     method: "POST",
     json: {
       account: connected.stripe_account_id,
       use_case: {
-        type: "account_update",
-        account_update: {
+        type: "account_onboarding",
+        account_onboarding: {
           refresh_url: refreshUrl,
           return_url: returnUrl,
+          collection_options: { fields: "currently_due" },
         },
       },
     },
     apiVersion: STRIPE_V2_API_VERSION,
-    idempotencyKey: `washmate-payout-account-update-${userId}-${randomUUID()}`,
+    idempotencyKey: `washmate-payout-account-onboarding-${userId}-${randomUUID()}`,
   });
   if (!link.url) throw new Error("Stripe did not return an account update link.");
   return link.url;
