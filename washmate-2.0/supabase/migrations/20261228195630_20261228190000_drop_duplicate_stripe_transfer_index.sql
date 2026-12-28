@@ -1,0 +1,1 @@
+drop index if exists public.contractor_earnings_stripe_transfer_id_uidx;
