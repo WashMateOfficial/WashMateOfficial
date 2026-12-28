@@ -150,9 +150,9 @@ export async function POST(request: Request) {
     const checkoutToken = randomBytes(32).toString("hex");
     const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const { error: tokenError } = await db.from("square_checkout_sessions").insert({
-      token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt,
-    });
+    const { error: tokenError } = await db.from("square_checkout_sessions").upsert({
+      token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt, used_at: null,
+    }, { onConflict: "order_id" });
     if (tokenError) throw tokenError;
 
     const checkoutUrl = new URL("/checkout/square", process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin);
