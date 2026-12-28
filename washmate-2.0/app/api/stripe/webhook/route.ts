@@ -196,7 +196,7 @@ async function processSavedCardPaymentIntentSucceeded(db: ReturnType<typeof crea
   if (paymentError || orderError || stripeCustomerError) throw paymentError ?? orderError ?? stripeCustomerError;
   if (!payment || !order || payment.order_id !== order.id || payment.customer_id !== order.customer_id
     || payment.customer_id !== authorization.customer_id || payment.provider_id !== order.provider_id
-    || String(metadata.provider_id ?? "") !== String(payment.provider_id)
+    || String(metadata.provider_id ?? "") !== String(payment.provider_id ?? "")
     || !stripeCustomer || String(intent.customer ?? "") !== stripeCustomer.stripe_customer_id
     || String(intent.payment_method ?? "") !== authorization.stripe_payment_method_id) {
     throw new Error("Stripe PaymentIntent customer, card, or order does not match WashMate's records.");
@@ -259,7 +259,7 @@ async function processSavedCardPaymentIntentSucceeded(db: ReturnType<typeof crea
     status: "confirmed", confirmed_at: now, updated_at: now,
   }).eq("order_id", order.id).eq("status", "held");
   if (holdError) throw holdError;
-  if (!payment.is_test && !order.is_test) {
+  if (payment.provider_id && order.provider_id && !payment.is_test && !order.is_test) {
     const { error: earningError } = await db.rpc("wm_create_contractor_earning_for_paid_order", { p_order_id: order.id });
     if (earningError) throw earningError;
   }
@@ -274,8 +274,8 @@ async function processSavedCardPaymentIntentSucceeded(db: ReturnType<typeof crea
     const receipt = await sendWashMateEmail({
       to: email,
       subject: `WashMate payment received — order #${order.order_number}`,
-      text: `Your Stripe payment of ${(amount / 100).toFixed(2)} was received for WashMate order #${order.order_number}. Your washer can now begin fulfillment. Your optional tip of ${(Number(authorization.tip_cents) / 100).toFixed(2)} is passed 100% to the washer.`,
-      html: `<h2>Payment received</h2><p>Your payment of <strong>${(amount / 100).toFixed(2)}</strong> was received for WashMate order #${order.order_number}.</p><p>Your washer can now begin fulfillment. Your optional tip of ${(Number(authorization.tip_cents) / 100).toFixed(2)} is passed 100% to the washer.</p>`,
+      text: `Your Stripe payment of ${(amount / 100).toFixed(2)} was received for WashMate order #${order.order_number}. WashMate will now offer your paid order to approved washers. Your optional tip of ${(Number(authorization.tip_cents) / 100).toFixed(2)} is passed 100% to the washer.`,
+      html: `<h2>Payment received</h2><p>Your payment of <strong>${(amount / 100).toFixed(2)}</strong> was received for WashMate order #${order.order_number}.</p><p>WashMate will now offer your paid order to approved washers. Your optional tip of ${(Number(authorization.tip_cents) / 100).toFixed(2)} is passed 100% to the washer.</p>`,
       idempotencyKey: `washmate-stripe-receipt-${order.id}`,
     });
     if (!receipt.ok) console.error("WashMate Stripe receipt email failed:", receipt.error);
@@ -331,7 +331,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   if (paymentError) throw paymentError;
   if (!payment || payment.order_id !== orderId || payment.payment_provider !== "stripe") throw new Error("Stripe Checkout Session does not match a WashMate payment record.");
   if (payment.status === "refunded" || payment.status === "partially_refunded") return;
-  const { data: order, error: orderError } = await db.from("orders").select("id,order_number,booking_details,customer_id,status,is_test")
+  const { data: order, error: orderError } = await db.from("orders").select("id,order_number,booking_details,customer_id,provider_id,status,is_test")
     .eq("id", orderId).maybeSingle();
   if (orderError || !order) throw orderError ?? new Error("WashMate order was not found.");
   if (Boolean(payment.is_test) !== Boolean(order.is_test)) {
@@ -395,7 +395,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
     status: "confirmed", confirmed_at: now, updated_at: now,
   }).eq("order_id", orderId).eq("status", "held");
   if (holdError) throw holdError;
-  if (!payment.is_test && !order.is_test) {
+  if (payment.provider_id && order.provider_id && !payment.is_test && !order.is_test) {
     const { error: earningError } = await db.rpc("wm_create_contractor_earning_for_paid_order", { p_order_id: orderId });
     if (earningError) throw earningError;
   }
@@ -410,8 +410,8 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
     const receipt = await sendWashMateEmail({
       to: email,
       subject: `WashMate payment received — order #${order.order_number}`,
-      text: `Your Stripe payment of $${(paidAmount / 100).toFixed(2)} was received for WashMate order #${order.order_number}. Your washer can now begin fulfillment. Your optional tip of $${(tipCents / 100).toFixed(2)} is passed 100% to the washer.`,
-      html: `<h2>Payment received</h2><p>Your payment of <strong>$${(paidAmount / 100).toFixed(2)}</strong> was received for WashMate order #${order.order_number}.</p><p>Your washer can now begin fulfillment. Your optional tip of $${(tipCents / 100).toFixed(2)} is passed 100% to the washer.</p>`,
+      text: `Your Stripe payment of ${(paidAmount / 100).toFixed(2)} was received for WashMate order #${order.order_number}. WashMate will now offer your paid order to approved washers. Your optional tip of ${(tipCents / 100).toFixed(2)} is passed 100% to the washer.`,
+      html: `<h2>Payment received</h2><p>Your payment of <strong>$${(paidAmount / 100).toFixed(2)}</strong> was received for WashMate order #${order.order_number}.</p><p>WashMate will now offer your paid order to approved washers. Your optional tip of ${(tipCents / 100).toFixed(2)} is passed 100% to the washer.</p>`,
       idempotencyKey: `washmate-stripe-receipt-${orderId}`,
     });
     if (!receipt.ok) console.error("WashMate Stripe receipt email failed:", receipt.error);
@@ -421,7 +421,7 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
     event_type: "stripe_payment_confirmed",
     message: payment.is_test || order.is_test
       ? "Stripe sandbox payment was confirmed for a test order; no revenue, washer earning, or payout was created."
-      : "Stripe confirmed customer payment; washer fulfillment is unlocked.",
+      : "Stripe confirmed customer payment; the paid order is available for washer dispatch.",
     metadata: { stripe_event_id: eventId, stripe_checkout_session_id: sessionId, stripe_payment_intent_id: paymentIntentId },
   });
   if (confirmedEventError) throw confirmedEventError;
