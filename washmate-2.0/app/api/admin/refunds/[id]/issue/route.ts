@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { POST as issueSquareRefund } from "../../square/route";
 import { POST as issueStripeRefund } from "../../stripe/route";
 
 export const runtime = "nodejs";
@@ -20,6 +19,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { data: payment, error: paymentError } = await admin.from("payments")
     .select("payment_provider").eq("id", refundRequest.payment_id).maybeSingle();
   if (paymentError || !payment) return NextResponse.json({ error: "The original payment could not be verified." }, { status: 409 });
+  if (payment.payment_provider !== "stripe") {
+    return NextResponse.json({ error: "This historical payment cannot be refunded through the current Stripe checkout. Staff review is required." }, { status: 409 });
+  }
 
   const headers = new Headers();
   for (const name of ["authorization", "cookie", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"]) {
@@ -32,7 +34,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     headers,
     body: JSON.stringify({ refundRequestId: id }),
   });
-  if (payment.payment_provider === "stripe") return issueStripeRefund(forwarded);
-  if (payment.payment_provider === "square") return issueSquareRefund(forwarded);
-  return NextResponse.json({ error: "This payment provider is not supported for refund issuance." }, { status: 409 });
+  return issueStripeRefund(forwarded);
 }

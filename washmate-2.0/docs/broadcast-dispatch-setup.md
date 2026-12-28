@@ -6,8 +6,8 @@
 - The recipient query deliberately has no online-presence, service ZIP, distance, or radius filter.
 - Each washer sees a public order summary in `/washer/dispatch`; the full street address is never copied into the broadcast table.
 - The board refreshes through Supabase Realtime and also loads persisted broadcasts when a washer signs in later.
-- `wm_claim_broadcast_order` is the atomic first-claim-wins gate. It verifies the washer is an intended broadcast recipient, assigns the order and Square payment in one transaction, and extends the pickup hold.
-- The winner receives a secure 30-minute Square checkout URL. Customer payment remains required before fulfillment begins.
+- `wm_claim_broadcast_order` is the atomic first-claim-wins gate. It verifies the washer is an intended broadcast recipient, assigns the order and Stripe payment reservation in one transaction, and extends the pickup hold.
+- The winner receives a secure 30-minute Stripe checkout URL. Customer payment remains required before fulfillment begins.
 - Email and push attempts are persisted per recipient. Failed sends can be retried; email remains pending if Resend is not configured.
 
 ## Required preview service settings
@@ -46,8 +46,8 @@ The database has a secure token registry and the fanout worker sends Expo Push n
 3. Confirm each row contains only the ZIP-level summary, not the street address.
 4. Confirm each washer can read only their own broadcast rows.
 5. Confirm two simultaneous claim requests yield exactly one successful assignment; the other returns a conflict.
-6. Confirm the Square payment row receives the winning washer ID, the pickup hold is extended, and no customer checkout is generated before a claim.
-7. Confirm the winner receives a 30-minute checkout link and Square webhook moves the paid order to `pickup_scheduled`.
+6. Confirm the Stripe payment row receives the winning washer ID, the pickup hold is extended, and no customer checkout is generated before a claim.
+7. Confirm the winner receives a 30-minute checkout link and Stripe webhook moves the paid order to `pickup_scheduled`.
 8. Confirm email retries, missing Resend configuration, and admin checkout fallback.
 
 Do not apply this migration to production or deploy the production service as part of staging validation.

@@ -14,7 +14,7 @@ Confirm these Render environment variables are present on the service that serve
 - `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` (existing project token; do not put it in source control)
 - `NEXT_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com`
 
-The app sends GA4 page views directly using the measurement ID, and also sends custom event pushes to the existing GTM dataLayer. Verified Square payment webhooks emit best-effort PostHog `purchase` and `refund` events from the server; browser confirmation pages emit a deduplicated `purchase` event to GA4 and GTM. To prevent duplicate GA4 page views or purchases, do not configure a second GA4 Google tag in GTM for the same site unless the direct GoogleAnalytics component is removed. GTM can continue to manage other marketing pixels and tags.
+The app sends GA4 page views directly using the measurement ID, and also sends custom event pushes to the existing GTM dataLayer. Verified Stripe payment webhooks emit best-effort PostHog `purchase` and `refund` events from the server; browser confirmation pages emit a deduplicated `purchase` event to GA4 and GTM. To prevent duplicate GA4 page views or purchases, do not configure a second GA4 Google tag in GTM for the same site unless the direct GoogleAnalytics component is removed. GTM can continue to manage other marketing pixels and tags.
 
 ## Mobile / EAS
 
@@ -28,7 +28,7 @@ Set them in the WashMate Expo project's EAS environment for the relevant develop
 
 ## Conversion validation
 
-Use a Square Sandbox payment before any live advertising:
+Use a Stripe sandbox payment before any live advertising:
 
 1. Visit the website with GA4 DebugView open and verify `page_view`.
 2. Start a booking and verify `booking_started`, `booking_service_selected`, `booking_details_completed`, `checkout_attempted`, and `checkout_started` in PostHog.

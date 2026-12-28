@@ -1,61 +1,68 @@
-# WashMate checkout and receipt verification
+# WashMate Stripe Checkout and Connect Verification
 
-This runbook is for the Render preview only. Use Square Sandbox credentials and synthetic customer details. Do not use live credentials or real customer data.
+This runbook is for the Render preview only. Use Stripe test-mode credentials and synthetic customer details. Do not use live credentials or real customer data.
 
-## Safety checks before testing
+## Preview configuration
 
-1. Confirm the preview service has `SQUARE_ENVIRONMENT=sandbox`, a Sandbox access token, and a Sandbox location ID.
-2. Confirm the preview host is `washmate-2-0-preview-tpt9.onrender.com`. The checkout API rejects production-mode Square configuration on this host.
-3. Use a dedicated signed-in WashMate test customer and synthetic contact details plus a synthetic Kansas City-area address in a supported county.
-4. Confirm the Square Sandbox webhook subscription points to `https://washmate-2-0-preview-tpt9.onrender.com/api/square/webhook` and subscribes to `payment.updated` and `refund.updated`.
-5. Confirm `SQUARE_WEBHOOK_NOTIFICATION_URL` exactly matches the URL configured in Square Developer Dashboard and `SQUARE_WEBHOOK_SIGNATURE_KEY` belongs to that Sandbox subscription.
-6. Confirm the Square Sandbox location has the applicable tax configuration. The checkout request asks Square to auto-apply taxes.
-7. Apply the Square checkout schema migration to the preview database only after reviewing current Supabase migration history and drift. Do not blindly replay migrations.
+1. Confirm the preview service uses \`STRIPE_ENVIRONMENT=sandbox\`.
+2. Confirm \`STRIPE_SECRET_KEY\` begins with \`sk_test_\` and \`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY\` begins with \`pk_test_\`.
+3. Confirm \`STRIPE_WEBHOOK_SECRET\` is configured for the Stripe webhook endpoint at \`/api/stripe/webhook\`.
+4. Confirm \`STRIPE_CONNECT_WEBHOOK_SECRET\` is configured for the Connect thin-event endpoint at \`/api/stripe/connect-webhook\`.
+5. Keep \`STRIPE_CONNECT_ENABLED\` disabled until the platform owner has accepted the Connect platform loss-liability terms and confirmed the sandbox account configuration.
+6. Never place secret keys in client bundles, repository files, logs, or customer-facing pages.
 
-## Successful checkout test
+## Successful customer checkout
 
-1. Open `/book` on the preview and sign in with the dedicated test customer.
-2. Enter synthetic contact and pickup details for a supported Missouri or Kansas county.
-3. Choose standard wash & fold or mixed load, select bag count/fill, and continue to the estimate.
-4. Select **Continue to secure checkout**. Confirm the browser opens a Square-hosted checkout page.
-5. Use Square's current Sandbox test values. For a standard successful Visa test, Square documents `4111 1111 1111 1111`, CVV `111`, any future expiry, and a valid US postal code.
-6. Complete the Sandbox payment and wait for the WashMate success page to confirm the payment and placed order.
-7. In Square Sandbox, verify the payment is `COMPLETED`, the webhook delivery succeeded, and the payment references the expected Square order.
-8. In Supabase, verify one matching `payments` row with `payment_provider = 'square'` and `status = 'succeeded'`, one `customer_receipts` row, and one `washmate_receipts` row for the order.
-9. Sign in as the test customer and open `/account/receipts`. Confirm receipt number, order number, itemized service, pickup/delivery fee, tax, and total paid.
-10. Sign in with an authorized admin account and open `/admin/receipts`. Confirm the internal archive record is visible to admins only.
-11. Confirm receipt files are in the private `washmate-customer-receipts` and `washmate-internal-records` buckets. Neither bucket should be public.
+1. Create a synthetic WashMate customer account and a booking in the preview.
+2. Confirm the order is saved and broadcast to approved washers without charging the customer.
+3. Have an approved test washer claim the order.
+4. Confirm the customer receives a secure Stripe checkout link and that the saved payment reservation has \`payment_provider = 'stripe'\`.
+5. Complete Stripe Checkout with a Stripe test card, such as \`4242 4242 4242 4242\`, a future expiry, any three-digit CVC, and a valid postal code.
+6. Confirm Stripe delivers a valid signed event to \`/api/stripe/webhook\`.
+7. In the preview database, verify the payment is marked succeeded, the Stripe PaymentIntent and charge IDs are saved, the pickup hold is confirmed, and the order moves into the paid fulfillment state.
+8. Verify exactly one contractor earning is created for the assigned washer and that the optional tip is fully allocated to that washer.
+9. Verify the customer receipt is created and the payment confirmation email is sent once.
 
-## Failed-payment test
+## Declined payment and retry behavior
 
-1. Start another test booking with the same dedicated test account.
-2. In Square Sandbox hosted checkout, use Square's documented declined-card test value `4000 0000 0000 0002`, with a future expiry, CVV `111`, and a valid postal code.
-3. Confirm the customer receives a clear failure/recovery message and no paid order or receipt is created.
-4. Confirm PostHog records `checkout_attempted` and `checkout_failed` with a coarse failure code only.
+1. Start a new synthetic order and claim it with a test washer.
+2. Use Stripe's declined test card \`4000 0000 0000 0002\`, with a future expiry, any three-digit CVC, and a valid postal code.
+3. Confirm the customer sees a safe payment failure and the order is not marked paid.
+4. Retry checkout only through the current WashMate secure checkout flow.
+5. Confirm duplicate requests and webhook deliveries do not create duplicate charges, receipts, or contractor earnings.
 
-## Refund test
+## Connect onboarding and washer transfer
 
-1. Use a successful Sandbox payment from the dedicated test account.
-2. Submit a refund request through WashMate support.
-3. Confirm the request remains `pending_review` until an authorized admin explicitly approves it.
-4. Use the separate admin action to submit the approved refund to Square Sandbox.
-5. Confirm the Square refund webhook updates the refund request and the payment/order totals. Do not issue live refunds during testing.
+1. Use the Stripe sandbox account only.
+2. Complete Express connected-account onboarding for a test washer.
+3. Confirm the connected account is stored in \`stripe_connected_accounts\` and the recipient transfer capability is active before attempting a transfer.
+4. Complete the order through delivery.
+5. Review the earning in the WashMate admin payout page and approve it.
+6. Use the separate administrator action to release the approved Stripe sandbox transfer.
+7. Confirm the transfer is linked to the original charge and has a durable transfer reference.
+8. Confirm no washer transfer is created at customer checkout and no transfer is released before administrator approval.
 
-## Expected checkout telemetry and logging
+## Refunds and disputes
 
-- Browser analytics: `checkout_attempted`, `checkout_started`, and `checkout_failed`.
-- Server logs: structured request ID, provider, checkout stage, coarse status, and error class only. Do not log customer PII, pickup addresses, notes, access tokens, webhook signature keys, hosted checkout URLs, or raw provider/database errors.
-- A failed attempt should retain the user's form values and show a retry path plus a link to `/help`.
+1. Create a refund request for a successful Stripe sandbox payment.
+2. Review and approve the request in WashMate.
+3. Issue the refund through the Stripe sandbox refund route.
+4. Confirm the Stripe webhook updates the refund request and payment status.
+5. Confirm a pending refund or dispute holds the associated washer earning; if a transfer already exists, verify the reversal/reconciliation path.
+6. Do not issue live refunds during staging.
 
-## Receipt record design
+## Historical payment records
 
-- `customer_receipts`: customer-visible receipt metadata protected by row-level security.
-- `washmate_receipts`: private internal financial archive with payment event/provider identifiers and immutable receipt snapshot.
-- Customer receipt HTML and internal archive HTML are stored in separate private Storage buckets.
-- Receipt creation is triggered only after a signed Square webhook confirms a completed payment and the saved WashMate order/payment references match.
-- Receipt number allocation and order-level uniqueness make webhook retries idempotent.
-- Customer access: `/account/receipts`; authorized admin access: `/admin/receipts`.
+Historical records from the retired processor are archived in the restricted \`legacy_payment_records\` table before processor-specific columns and integration tables are removed. They are not eligible for a new charge or a new Stripe refund. Do not delete or overwrite this archive as part of routine testing.
 
-## Important
+## Acceptance checklist
 
-A receipt is evidence of a successfully recorded payment, not merely a checkout attempt. No receipt should be issued for an abandoned, expired, or declined checkout. Never test this runbook with production mode or by charging a real card.
+- New orders use Stripe only.
+- Signed Stripe webhooks, not browser redirects, determine payment success.
+- Order, customer, amount, currency, and payment references match before fulfillment is unlocked.
+- Duplicate webhook delivery and checkout retries are idempotent.
+- Washers are assigned without any external payment-account dependency.
+- Washer earnings follow the 80/20 service-subtotal split, separate distance compensation, and 100% tip pass-through.
+- Stripe transfers require delivered order status, administrator approval, and active transfer capability.
+- Historical payment evidence remains archived and no longer participates in new checkout.
+- No live credentials, live charges, or production deployment are used in this test.
