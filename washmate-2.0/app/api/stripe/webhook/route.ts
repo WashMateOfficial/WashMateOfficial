@@ -227,7 +227,7 @@ async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, re
   if (error) throw error;
 }
 
-async function processStripeRefundEvent(db: ReturnType<typeof createAdminClient>, refund: Record<string, unknown>, eventId: string) {
+async function processStripeRefundEvent(db: ReturnType<typeof createAdminClient>, refund: Record<string, unknown>) {
   const refundId = typeof refund.id === "string" ? refund.id : "";
   if (!refundId) return;
   const metadata = refund.metadata as Record<string, unknown> | undefined;
