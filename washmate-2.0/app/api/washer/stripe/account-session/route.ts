@@ -37,7 +37,6 @@ export async function POST(request: Request) {
               capabilities: { stripe_balance: { stripe_transfers: { requested: true } } },
             },
           },
-          include: ["configuration.recipient", "requirements"],
         },
         idempotencyKey: `washmate-connect-account-${user.id}`,
       });
