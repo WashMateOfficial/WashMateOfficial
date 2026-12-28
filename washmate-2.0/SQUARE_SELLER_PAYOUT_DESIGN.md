@@ -1,74 +1,160 @@
-# Square Seller-Connected Payments and Washer Payout Design
+# WashMate Payments and Contractor Payout Design
 
-Status: current launch pricing is implemented on the feature branch for review; the migration has not been applied to any database and production activation remains disabled.
+**Status:** Revised architecture proposal based on the Square guidance shared by the WashMate owner on December 27, 2026. Documentation-only change. No application code, database, credentials, Square settings, or live payment configuration are changed by this document update.
 
-## Business rule
+## Decision direction
 
-- Customer laundry price: $2.79 per pound, with a $35 minimum laundry charge per order.
-- Customer pickup/delivery fee: flat $5.99 per order.
-- Washer compensation target: $27 per standard bag, including every additional standard bag in the same order, plus one $5.99 pickup/delivery payment per order.
-- The $5.99 customer pickup/delivery fee is passed through in full as the washer's order-level pickup/delivery compensation; it is not multiplied by bag count.
-- Calculate all money in integer cents. The server and database calculate the order total; client-supplied totals are never trusted.
-- Each new order snapshots the pricing version and estimated bag count. Later pricing changes must not rewrite historical orders or earnings.
-- Square processing is estimated at 2.9% + $0.30 for pre-checkout accounting. Actual processing fees are saved after capture, and any difference from the washer compensation target is recorded for reconciliation.
-- Taxes are recorded separately and are not platform revenue. Live checkout remains blocked until tax treatment and checkout tax configuration are verified.
-- The WashMate remainder after washer compensation and estimated processing is a contribution estimate, not net profit; it excludes operating costs, refunds, taxes, insurance, marketing, and other expenses.
+WashMate intends to operate as the actual customer-facing seller and provider of laundry services:
 
-Example: a one-bag order has a washer compensation target of $32.99 ($27.00 bag compensation + $5.99 pickup/delivery). A two-bag order has a target of $59.99 ($54.00 bag compensation + $5.99 pickup/delivery), before any actual Square fee variance reconciliation.
+- The customer purchases the laundry service from WashMate LLC.
+- WashMate is the merchant of record on the customer transaction and accepts the full customer payment into its own Square merchant account.
+- WashMate is responsible to the customer for fulfillment, service quality, customer support, refunds, cancellations, disputes, and chargebacks.
+- Washers are service contractors engaged by WashMate to fulfill WashMate orders. They do not sell directly to the customer, collect customer funds, or connect their own Square seller accounts as a prerequisite to receive work.
+- After the order reaches the defined completion and approval state, WashMate records the contractor amount owed and pays it separately from WashMate business funds using an approved contractor-payment method.
 
-## Checkout and dispatch sequence
+The owner shared a Square response stating that this model can operate under a standard Square merchant account without Square Marketplace Services, provided WashMate is genuinely the seller and the transactions are bona fide sales by WashMate. Treat that response as supporting guidance, not as a substitute for account-specific written underwriting/compliance confirmation. Retain the original Square conversation and request a case/reference number before live activation.
 
-1. Customer submits a booking request and sees a server-calculated quote.
-2. Before payment is enabled, the system reserves/assigns an eligible, approved washer who has completed Square seller authorization and has an active connected account.
-3. If no eligible connected washer can be assigned and reserved, do not create a payable checkout session. Offer another pickup window or a clear waitlist/support path.
-4. Persist the assigned washer, quote breakdown, commission rate/version, and calculated cents before creating checkout. These values must not be accepted from client-supplied totals.
-5. Create the payment using the assigned washer's OAuth-authorized Square seller account token. Use Square's Payments API and its application-fee field to collect the configured WashMate fee.
-6. Verify Square webhook signatures and process payment events idempotently. Only a verified successful payment may confirm the order and pickup reservation.
-7. If checkout fails or expires, release the reservation safely. Do not silently reassign a paid order; reassignment requires an explicit, audited operational workflow.
-8. Record Square payment/order identifiers, seller merchant/location identifiers, application fee, processing fee when available, seller proceeds, refund status, and webhook event IDs for reconciliation.
+## Payment and payout flow
 
-## Seller connection (Square OAuth)
+1. Customer submits a booking and receives a server-calculated quote.
+2. WashMate creates the booking and broadcasts it to all approved washers under the existing dispatch rule. The first washer to successfully claim the job receives it; the full pickup address remains restricted to the assigned washer.
+3. After a washer claims the job, WashMate creates customer checkout against WashMate's own Square merchant account. The washer's Square OAuth connection is not involved.
+4. The customer pays WashMate. The app must not mark the order paid or confirmed based only on a browser redirect; a verified, signed Square webhook/payment lookup is authoritative.
+5. The assigned washer fulfills the order and records required milestones.
+6. Once fulfillment is complete and any required admin/customer confirmation is satisfied, the system creates or releases the contractor earning as payable.
+7. WashMate pays the contractor separately using Square Payroll contractor direct deposit/check or another approved payout provider/process. A payroll or payout provider integration must be separately evaluated; do not assume Square Payroll exposes an API suitable for automatic in-app payouts.
+8. The payout result is reconciled to the exact local contractor-ledger entry. Duplicate requests, retries, refunds, reversals, and failed payouts must be idempotent and auditable.
 
-- Each washer connects their own Square seller account through Square OAuth.
-- Request only the scopes needed for the agreed payment flow, including the Square application-fee permission PAYMENTS_WRITE_ADDITIONAL_RECIPIENTS and the payment/order scopes Square requires.
-- Validate OAuth state against a server-side, one-time, expiring value to prevent CSRF.
-- Exchange the authorization code only on the server.
-- Encrypt access and refresh tokens at rest. Never expose tokens to browser/mobile clients, logs, analytics, or source control.
-- Refresh tokens securely before access-token expiry; handle revoked, expired, and insufficient-scope responses by pausing eligibility and asking the washer to reconnect.
-- Provide a washer-facing connection status and disconnect/revoke flow.
-- Store the Square merchant and location identifiers associated with the authorized seller. Never use WashMate's own personal access token to represent a washer's seller account.
+## Pricing and compensation snapshot
 
-## Money flow and seller responsibility
+Use the currently approved WashMate pricing rules recorded in the project handoff, not stale values from the former seller-connected draft:
 
-The washer's connected Square account is the seller account for the payment. Square deducts processing fees and the application fee according to its seller-connected payment flow. WashMate computes a fixed application fee in cents so the estimated seller proceeds match the washer compensation target ($27 per standard bag plus one $5.99 pickup/delivery payment per order). Actual processing fees may differ from the estimate; the payment record stores actual fees and the seller-proceeds variance for reconciliation. The washer is paid according to their own Square settlement schedule; this design does not promise an immediate bank payout.
+- Laundry subtotal: 1 bag $25; 2 bags $35; 3 bags $45; 4+ bags requires a custom quote.
+- Customer pickup/delivery fee: $5.99 per order.
+- Contractor compensation: 65% of the laundry subtotal plus the full $5.99 pickup/delivery fee.
+- WashMate gross share: 35% of the laundry subtotal, before payment-processing fees, operating expenses, refunds, applicable taxes, insurance, and other costs.
+- Do not describe WashMate's 35% share as net profit.
+- Calculate all amounts in integer cents on the server. Never trust client-supplied totals or contractor compensation.
+- Snapshot pricing version, bag count, customer charges, tax, contractor compensation, and fee treatment on each order. Later pricing changes must not rewrite historical order or earning records.
+- Record actual Square processing fees from the payment result where available; estimates are not final accounting values.
+- Taxes must be determined and recorded separately by delivery jurisdiction. Do not assume Missouri and Kansas tax treatment is identical.
 
-The application fee is the residual platform amount needed to fund the washer compensation target and estimated Square processing. It is not a separate customer surcharge or a percentage-based 20% commission. Square's application-fee cap depends on the total payment: 90% when the payment is at least USD $5, and 60% below USD $5. Validate the computed fee against the actual total payment before calling Square.
+Example for one bag before tax: customer pays $30.99 ($25.00 laundry + $5.99 pickup/delivery); contractor compensation is $22.24 ($16.25 + $5.99); WashMate gross share is $8.75 before Square processing and other costs.
 
-Because the washer is the Square seller for this payment flow, customer receipts, seller disclosures, tax reporting, cancellations, refunds, disputes, chargebacks, and service responsibility must be designed consistently with that arrangement and reviewed before launch. Do not represent WashMate as merchant of record unless a different approved payments arrangement is implemented.
+## Square integration boundary
 
-## Security and operational controls
+### Keep
 
-- All checkout creation, pricing, assignment, fee calculation, OAuth token use, and webhook handling are server-side.
-- Do not trust client-supplied washer IDs, commission percentages, amounts, payment status, or Square identifiers.
-- Enforce approved/active provider status, valid seller authorization, and service-area/availability eligibility before assignment.
-- Keep the fixed launch compensation rules server-controlled. Snapshot the pricing version, customer totals, bag count, and washer target on each order so later pricing changes do not rewrite historical earnings.
-- Use idempotency keys for Square payment creation and webhook processing.
-- Do not store card numbers or CVVs.
-- Keep sandbox credentials and sandbox seller accounts in preview only. No live checkout, production credentials, DNS, production database, or legacy production changes are part of this design approval.
+- WashMate's own Square application credentials and merchant account for customer checkout.
+- Server-side Square Payments API / checkout creation using WashMate's own merchant authorization.
+- Signed Square webhook verification, idempotent event processing, payment lookup, refunds, and reconciliation.
+- Sandbox-first configuration and the live-checkout feature flag remaining disabled until all launch gates pass.
 
-## Implementation gates
+### Remove from the active checkout/payout path after code review and migration planning
 
-1. Inspect the actual production schema and existing migrations before proposing any schema change; preserve historical Stripe/payment records for audit and refunds.
-2. Implement and test commission math (including cent rounding, zero/invalid values, refunds, and non-service fee exclusions).
-3. Implement washer Square OAuth, encrypted token storage, connection status, refresh, revoke, and reconnect handling.
-4. Implement pre-payment washer reservation and checkout against that washer's connected seller account.
-5. Implement signed webhook verification, idempotency, refund/dispute handling, and reconciliation.
-6. Add admin controls and provider earnings views with an auditable breakdown.
-7. Run unit, integration, authorization/RLS, and sandbox end-to-end tests before a separate production-readiness review.
+- Requiring every washer to connect a Square seller account.
+- Washer Square OAuth authorization as a condition of being eligible for dispatch or payout.
+- Seller-specific checkout, seller application-fee calculations, and any assumption that washer proceeds settle directly through Square.
 
-## References
+Do not immediately delete existing OAuth routes, token columns, tables, or historical records. First inspect all references, audit existing sandbox/production data, confirm no customer or accounting workflow depends on them, then deprecate in a separate reviewed change. Preserve historical payment and seller-connection records needed for audit.
 
-- Square, Collect Application Fees: https://developer.squareup.com/docs/payments-api/take-payments-and-collect-fees
-- Square, OAuth API overview: https://developer.squareup.com/docs/oauth-api/overview
-- Square, Receive Seller Authorization and Manage Seller OAuth Tokens: https://developer.squareup.com/docs/oauth-api/receive-and-manage-tokens
-- Square, Refresh, Revoke, and Limit Scope of OAuth Tokens: https://developer.squareup.com/docs/oauth-api/refresh-revoke-limit-scope
+### Credentials and environment
+
+- Keep Square credentials server-side only; never expose or commit them.
+- Keep `SQUARE_LIVE_CHECKOUT_ENABLED=false` until account profile, tax treatment, worker model, sandbox payment lifecycle, refund handling, and contractor payout reconciliation are verified.
+- Retain only environment variables required by the WashMate-owned merchant flow after a code reference audit. Do not remove `SQUARE_TOKEN_ENCRYPTION_KEY` or OAuth-related configuration until code and stored-data dependencies are understood.
+- The Square location currently discussed by the owner was entered as a test address. Do not treat it as WashMate's actual operating address. Verify and correct the Square business profile using the real registered/operating business information before live processing; do not invent or infer an address.
+
+## Contractor earnings ledger
+
+Implement or confirm a server-authoritative ledger with at least:
+
+- `pending`: order not yet fulfilled/approved; amount is not yet payable.
+- `approved`: contractor amount is approved and owed.
+- `scheduled`: included in a payout batch or payment instruction.
+- `paid`: payout provider confirms successful payment and the exact provider reference is stored.
+- `failed`: payment failed; amount remains outstanding until resolved.
+- `held`: amount is temporarily withheld for a documented dispute, refund, chargeback, or review.
+- `reversed`: a prior earning/payment adjustment has been recorded with a reason and linked reference.
+
+Each ledger entry should include contractor ID, order ID, currency, amount in cents, pricing/compensation version, status, timestamps, payout batch/reference, and an audit trail. Enforce one payable earning per order/contractor allocation unless an explicit adjustment is recorded. Never infer a payout match from amount, date, or row order alone.
+
+Admin tools should support reviewing earnings, approving batches, retrying failed payouts safely, recording external/manual payments with a reference, and exporting reconciliation records. Contractor views should show earned, pending, scheduled, paid, and adjustment amounts without exposing other contractors' or customer payment data.
+
+## Square Payroll and payout-provider evaluation
+
+Square's response shared by the owner identifies Square Payroll as a way to add contractors and pay them by direct deposit or check, with 1099-NEC support. Evaluate it as an operational payout option, subject to:
+
+- Confirming WashMate's eligibility, supported states, contractor onboarding requirements, fees, funding timing, and 1099 workflow directly with Square.
+- Confirming whether any supported API or automation exists before designing an in-app integration. Do not claim or assume an API.
+- Deciding who reviews and approves each payout batch and how the result is imported/reconciled into WashMate.
+- Comparing a separate ACH provider only if it supports the required contractor payment, identity, tax reporting, compliance, and reconciliation needs.
+
+Do not collect or store contractor bank account details in WashMate if a payroll/payout provider can securely collect and maintain them.
+
+## Legal, tax, and account-verification gates
+
+The payment processor's acceptance of WashMate as merchant of record does not decide worker classification or tax obligations. Before live checkout and payouts:
+
+1. Obtain account-specific written Square confirmation (case/reference number) that WashMate's actual service-seller arrangement and intended contractor payouts are acceptable for the WashMate merchant account.
+2. Have Missouri counsel review the WashMate LLC customer contract, contractor agreement, actual operating practices, control/independence factors, insurance, liability, and worker classification.
+3. Have counsel/tax support review Kansas operations and applicable business registration, sales-tax, and laundry-related tax/surcharge obligations for services delivered in Kansas.
+4. Confirm WashMate's real business address and legal entity details in Square. The previously discussed Kansas address was a test address and is not evidence of the actual business location.
+5. Define customer terms, refunds, cancellations, rewash/loss/damage responsibility, chargeback evidence, contractor terms, and customer disclosures consistently with WashMate being the service provider.
+6. Confirm the business bank account used for Square settlement and contractor funding. The prior connected-account lookup returned no bank-account records; that did not conclusively establish whether a settlement account is linked.
+
+## Implementation sequence
+
+1. **Read-only audit:** inspect the current WashMate 2.0 Square checkout, OAuth, webhook, database schema/migrations, order, dispatch, and payout code. Identify every washer-Square dependency and every existing payment/ledger table. Do not modify production.
+2. **Sandbox merchant checkout:** verify that customer payments are created on WashMate's own Square merchant account after the washer claims an order; verify signed webhooks, idempotency, refunds, and order state transitions.
+3. **Ledger design:** map existing tables first. Add migrations only if required, with explicit RLS policies, audit history, unique constraints, and rollback plan. Use preview/staging only.
+4. **Contractor payout operations:** evaluate Square Payroll and alternatives; initially use a controlled admin-approved payout batch if no safe supported API exists. Record exact external payment references.
+5. **Remove seller-connected dependency:** only after the new flow passes sandbox tests and existing records are reconciled, disable washer OAuth requirements in a separate code change. Preserve historical records and keep rollback possible.
+6. **End-to-end test:** customer signup → quote → booking → broadcast → first washer claim → WashMate Square sandbox checkout → verified payment → fulfillment → approved contractor earning → payout batch → exact payout reconciliation → refund/failure scenarios.
+7. **Independent launch review:** confirm Square written guidance, legal/tax review, bank settlement configuration, monitoring, support/refund procedures, and production readiness before any live activation.
+
+## Explicit non-actions and safety boundaries
+
+- No production database changes or migrations without a separate, explicit approval.
+- No live Square checkout, live charge, refund, or contractor payment during this design phase.
+- No changes to production credentials, bank accounts, business address, DNS, or Render production settings.
+- No deletion of existing seller OAuth/payment data.
+- Keep Render as the selected hosting platform; do not move this work to Vercel.
+- Preview and sandbox work must use test data and test credentials only.
+
+## Decision record
+
+This document supersedes the previous seller-connected washer payment design as the intended direction. The former design remains useful as historical context only. The new model is a proposed architecture supported by the Square guidance the owner shared; implementation and live activation remain gated by account-specific Square confirmation, legal/tax review, code/schema audit, and successful sandbox end-to-end tests.
+
+
+## Read-only code audit — current development branch
+
+The following findings are from the repository's `washmate-2.0-foundation` branch. They identify implementation work; they are not production observations and do not imply that a live payment or database has been changed.
+
+### Existing flow that can be preserved
+
+- `app/api/checkout/create/route.ts` already creates the booking, reserves a pickup window, broadcasts the order to approved washers, and returns an `awaiting_washer_claim` response without charging the customer. This matches the desired order-first, claim-first flow and should be preserved.
+- The existing dispatch/claim database functions should remain intact. The new payout model does not require changing the approved-washer broadcast or first-successful-claim rule.
+
+### Existing seller-connected assumptions that must change
+
+- `app/api/checkout/intent/route.ts` currently requires an active `square_seller_connections` row for the assigned washer and returns that washer's Square location ID to the client.
+- `app/api/checkout/pay/route.ts` currently calls `getSquareSellerAccessToken(order.provider_id)`, creates the charge using that washer's access token, and sends `app_fee_money`. It also reconciles payment proceeds against the washer target. This is the primary checkout change: the charge must use the single WashMate-owned merchant authorization, with no washer application fee or seller proceeds split.
+- `app/api/square/webhook/route.ts` currently imports `getSquareSellerAccessToken` and its `squareGet` helper fetches Square resources using the assigned provider's token. Payment and refund lookups must instead use the WashMate merchant authorization and validate the WashMate merchant/location identity.
+- `app/api/square/connect/start/route.ts`, `callback/route.ts`, `disconnect/route.ts`, and `status/route.ts` implement OAuth routes for provider/admin profiles. The provider-facing connect requirement should be removed from washer eligibility and payout UI. A single WashMate-owned merchant authorization may still be needed; `getSquarePlatformAccessToken()` already exists in `lib/payments/square.ts`, but it currently finds the one admin profile and delegates to that profile's stored Square seller connection. It is not currently used by checkout. Confirm the intended owner-account authorization and the exact merchant identity before using it.
+- `lib/payments/commission.ts` still declares a 20% default commission. Do not reuse that default for the new model. Audit all call sites and align or retire the helper so it cannot silently override the approved 65% contractor share / 35% WashMate gross share.
+- `supabase/migrations/20261227180000_approved_bag_tier_pricing_and_washer_split.sql` already snapshots the 65% contractor target plus the full $5.99 order fee and estimates processing fees. Its current comments and columns describe seller proceeds/application fees. Review the actual preview schema and existing rows before adapting this accounting to a company-revenue / contractor-liability ledger; do not blindly rename or delete columns.
+- `app/api/webhooks/square/route.ts` is a backward-compatible alias; the canonical webhook implementation is `app/api/square/webhook/route.ts`.
+
+### Required implementation changes after gates pass
+
+1. Keep booking creation, dispatch broadcast, first-claim-wins, and address privacy unchanged.
+2. Update checkout intent so it verifies the WashMate merchant configuration rather than a washer Square connection; do not expose access tokens to the browser.
+3. Update checkout payment creation to use the single WashMate merchant authorization and location. Remove `app_fee_money`, washer seller-proceeds assumptions, and per-washer token lookup. Keep server-side order total verification, idempotency, source/verification token handling, and no-charge-on-failure behavior.
+4. Update the canonical webhook to verify events against the WashMate webhook signature URL/key, resolve the WashMate merchant account, and update payment/order/refund records idempotently. Never select a seller token from `order.provider_id`.
+5. Implement the contractor ledger and admin payout batch/reconciliation workflow using a new additive migration only if the existing schema cannot safely support it. Establish RLS, audit history, unique order/contractor earning constraints, and payout provider references.
+6. Update washer earnings/payout screens to show WashMate-approved earnings and payout statuses, not instructions to connect a personal Square seller account.
+7. Remove washer Square OAuth as an eligibility or payout prerequisite. Retain existing OAuth data/routes until a separate deprecation migration and audit confirms they are no longer needed.
+8. Add sandbox tests for the entire customer payment → fulfillment → contractor earning → manual/Payroll payout → reconciliation lifecycle, including duplicate webhooks, refunds, chargebacks, failed payouts, and retry safety.
+
+The current code audit confirms that the main payment path is still seller-connected. The revised document alone does not switch the app to the new merchant-of-record model.
