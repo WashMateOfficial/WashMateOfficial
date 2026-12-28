@@ -4,7 +4,7 @@ import { Link } from "expo-router";
 import * as Linking from "expo-linking";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
-const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-2-0-preview-tpt9.onrender.com").replace(/\\/+$/, "");
+const API_BASE_URL = (process.env.EXPO_PUBLIC_WASHMATE_API_URL?.trim() || "https://washmate-2-0-preview-tpt9.onrender.com").replace(/\/+$/, "");
 
 type Order = {
   id: string;
@@ -125,11 +125,11 @@ export default function OrdersScreen() {
               ) : order.status === "pending_payment" ? (
                 <Text style={styles.body}>No charge yet. Checkout becomes available after a washer claims this request.</Text>
               ) : null}
-              {!!checkoutError && busyOrderId === null ? <Text style={styles.error}>{checkoutError}</Text> : null}
             </View>
           ))}
         </View>
       )}
+      {!!checkoutError && <Text style={styles.error}>{checkoutError}</Text>}
       <Pressable onPress={() => void loadOrders()} style={styles.secondary}><Text style={styles.secondaryText}>Refresh orders</Text></Pressable>
     </ScrollView>
   );
