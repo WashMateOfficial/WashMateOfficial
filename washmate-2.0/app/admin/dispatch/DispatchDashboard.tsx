@@ -92,6 +92,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
     <nav className="nav wrap">
       <Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link>
       <div className="dispatch-nav-links">
+        <Link className="booking-back" href="/admin/payout-settings">Contractor payouts</Link>
         <Link className="booking-back" href="/admin/square">Company Square account</Link>
         <Link className="booking-back" href="/admin/support">Customer service inbox</Link>
         <Link className="booking-back" href="/account">My account</Link>
