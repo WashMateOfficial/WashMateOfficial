@@ -76,6 +76,7 @@ export default function WasherDispatchPage() {
   useEffect(() => {
     let active = true;
     let dispatchChannel: ReturnType<typeof supabase.channel> | null = null;
+    let ordersChannel: ReturnType<typeof supabase.channel> | null = null;
     async function initialize() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!active) return;
@@ -95,6 +96,11 @@ export default function WasherDispatchPage() {
               void refresh(user.id);
             })
             .subscribe();
+          ordersChannel = supabase.channel("washer-orders-" + user.id)
+            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders", filter: "provider_id=eq." + user.id }, () => {
+              void refresh(user.id);
+            })
+            .subscribe();
         }
       }
       if (active) setLoading(false);
@@ -103,6 +109,7 @@ export default function WasherDispatchPage() {
     return () => {
       active = false;
       if (dispatchChannel) void supabase.removeChannel(dispatchChannel);
+      if (ordersChannel) void supabase.removeChannel(ordersChannel);
     };
   }, [supabase, refresh]);
 
@@ -117,9 +124,13 @@ export default function WasherDispatchPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "This order is no longer available.");
-      setNotice(result.customerNotified
-        ? `You claimed WashMate #${result.orderNumber}. The customer was emailed a secure Square checkout link.`
-        : `You claimed WashMate #${result.orderNumber}. Checkout is prepared; customer email delivery needs administrator follow-up.`);
+      if (result.checkoutReady && result.customerNotified) {
+        setNotice(`You claimed WashMate #${result.orderNumber}. The customer was sent a secure checkout link. Progress actions unlock after payment is confirmed.`);
+      } else if (result.checkoutReady) {
+        setNotice(`You claimed WashMate #${result.orderNumber}. The customer can complete checkout from their WashMate account; email delivery needs follow-up. Do not begin work until payment is confirmed.`);
+      } else {
+        setNotice(`${typeof result.message === "string" ? result.message : `You claimed WashMate #${result.orderNumber}, but customer checkout is not ready.`} Do not begin work until payment is confirmed.`);
+      }
       if (userId) await refresh(userId);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not claim this order.");
@@ -134,7 +145,7 @@ export default function WasherDispatchPage() {
     if (!userId) return;
     const rpcByStatus: Record<string, string> = {
       pickup_scheduled: "wm_mark_order_en_route_to_pickup",
-      en_route_to_pickup: "wm_mark_order_arrived_at_pickup",
+      en_route_to_pickup: "wm_mark_order_pickup_completed",
       arrived_at_pickup: "wm_mark_order_pickup_completed",
       picked_up: "wm_mark_order_processing",
       processing: "wm_mark_order_ready",
@@ -150,7 +161,7 @@ export default function WasherDispatchPage() {
     else {
       const messages: Record<string, string> = {
         pickup_scheduled: "You’re on your way. The customer has been notified.",
-        en_route_to_pickup: "Arrival recorded. The customer has been updated.",
+        en_route_to_pickup: "Pickup completed. The customer has been notified.",
         arrived_at_pickup: "Pickup completed. The customer has been notified.",
         picked_up: "Washing started. The customer has been updated.",
         processing: "Order marked ready. The customer has been updated.",
@@ -220,13 +231,13 @@ export default function WasherDispatchPage() {
                     </div>
                   </div>
                   {order.status === "pending_payment" ? (
-                    <button className="button button-light" type="button" disabled>Waiting for customer checkout</button>
+                    <div><button className="button button-light" type="button" disabled>Waiting for customer payment</button><small>Progress actions unlock automatically after the customer completes secure checkout.</small></div>
                   ) : (
                     <button className="button button-light" type="button" disabled={busy} onClick={() => void advanceOrder(order.id, order.status)}>
-                      {order.status === "pickup_scheduled" ? "I’m on my way" :
-                        order.status === "en_route_to_pickup" ? "I’ve arrived" :
-                        order.status === "arrived_at_pickup" ? "Confirm pickup completed" :
-                        order.status === "picked_up" ? "Start washing" :
+                      {order.status === "pickup_scheduled" ? "In route" :
+                        order.status === "en_route_to_pickup" ? "Pickup completed" :
+                        order.status === "arrived_at_pickup" ? "Pickup completed" :
+                        order.status === "picked_up" ? "Washing" :
                         order.status === "processing" ? "Mark ready" :
                         order.status === "ready" ? "Mark in route" : "Mark delivered"}
                     </button>

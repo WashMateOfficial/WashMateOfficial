@@ -56,7 +56,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({
       ok: true, assigned: true, checkoutReady: false,
-      message: "You claimed this order. WashMate's company checkout is temporarily unavailable; support will prepare the customer payment link.",
+      message: "You claimed this order, but WashMate's company Square checkout is not configured yet. The customer can retry checkout from their WashMate account once it is configured. Do not begin work until payment is confirmed.",
     });
   }
 
