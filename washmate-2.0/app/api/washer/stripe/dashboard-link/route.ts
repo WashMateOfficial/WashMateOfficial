@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { stripeRequest, stripeForm, STRIPE_V2_API_VERSION } from "@/lib/payments/stripe";
+import { stripeRequest, STRIPE_V2_API_VERSION } from "@/lib/payments/stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,18 +26,27 @@ async function createDashboardLink(request: Request, userId: string) {
     throw new Error("Stripe has not enabled transfers for this washer account yet.");
   }
 
-  const refreshUrl = new URL("/api/washer/stripe/dashboard-link?refresh=1", new URL(request.url).origin).toString();
+  const baseUrl = new URL(request.url).origin;
+  const refreshUrl = new URL("/api/washer/stripe/dashboard-link?refresh=1", baseUrl).toString();
+  const returnUrl = new URL("/washer/payouts?stripe_dashboard=returned", baseUrl).toString();
+  // Accounts v2 uses JSON Account Links with the documented account_update use case.
+  // This provides a secure hosted fallback for editing payout details when needed.
   const link = await stripeRequest<{ url?: string }>("/v2/core/account_links", {
     method: "POST",
-    form: stripeForm({
+    json: {
       account: connected.stripe_account_id,
-      "use_case[type]": "account_dashboard",
-      "use_case[account_dashboard][refresh_url]": refreshUrl,
-    }),
+      use_case: {
+        type: "account_update",
+        account_update: {
+          refresh_url: refreshUrl,
+          return_url: returnUrl,
+        },
+      },
+    },
     apiVersion: STRIPE_V2_API_VERSION,
-    idempotencyKey: `washmate-express-dashboard-${userId}-${randomUUID()}`,
+    idempotencyKey: `washmate-payout-account-update-${userId}-${randomUUID()}`,
   });
-  if (!link.url) throw new Error("Stripe did not return an Express Dashboard link.");
+  if (!link.url) throw new Error("Stripe did not return an account update link.");
   return link.url;
 }
 
