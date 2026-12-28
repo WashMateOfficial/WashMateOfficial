@@ -24,6 +24,10 @@ export async function POST(request: Request) {
     if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
       return fail("WashMate customer checkout and washer payouts are paused until Stripe Connect setup is approved.", 503, "stripe_connect_unavailable");
     }
+    if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
+      return fail("WashMate is finishing Stripe washer payout setup. New orders are temporarily paused so requests are not accepted before a washer can claim and receive payment.", 503, "stripe_connect_unavailable");
+    }
+
     const stripeEnvironment = process.env.STRIPE_ENVIRONMENT?.trim().toLowerCase();
     const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
     const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
