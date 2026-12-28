@@ -164,32 +164,8 @@ export async function POST(request: Request) {
 
     const order = orderRows[0];
 
-    // The database trigger has already persisted one broadcast row per fully
-    // approved washer. Deliver immediately when the worker secret is configured;
-    // pending rows remain durable for the scheduled retry worker otherwise.
-    const dispatchWorkerSecret = process.env.DISPATCH_WORKER_SECRET;
-    if (dispatchWorkerSecret && stripeEnvironment !== "sandbox") {
-      try {
-        // Call the same Render instance over its local HTTP listener. Calling
-        // request.url here sends a server-to-server request through Render's
-        // public TLS proxy and can fail with TLS "wrong version number".
-        const port = Number(process.env.PORT || 3000);
-        if (!Number.isInteger(port) || port < 1 || port > 65535) {
-          throw new Error("The application listener port is invalid.");
-        }
-        const fanoutUrl = new URL("/api/internal/dispatch/fanout", `http://127.0.0.1:${port}`);
-        const fanoutResponse = await fetch(fanoutUrl, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${dispatchWorkerSecret}` },
-          cache: "no-store",
-        });
-        if (!fanoutResponse.ok) {
-          console.error("WashMate dispatch fanout deferred:", fanoutResponse.status);
-        }
-      } catch (fanoutError) {
-        console.error("WashMate dispatch fanout deferred:", fanoutError);
-      }
-    }
+    // Broadcast rows are durable but remain dormant until Stripe confirms payment.
+    // The dispatch API and notification worker independently require a succeeded payment.
 
     return NextResponse.json({
       orderId: order.order_id,
@@ -199,10 +175,10 @@ export async function POST(request: Request) {
       pickupDate,
       pickupWindowStart: reservedWindow?.window_start.slice(0, 5),
       pickupWindowEnd: reservedWindow?.window_end.slice(0, 5),
-      status: "awaiting_washer_claim",
-      awaitingWasherClaim: true,
-      paymentRequired: false,
-      message: "Your sandbox test request is saved without notifying washers. No customer has been charged; use an assigned test fixture for checkout acceptance testing.",
+      status: "pending_payment",
+      awaitingWasherClaim: false,
+      paymentRequired: true,
+      message: "Your order and pickup window are reserved. Complete secure Stripe payment before the order is offered to washers.",
     });
   } catch (error) {
     console.error(JSON.stringify({
