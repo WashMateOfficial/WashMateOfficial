@@ -260,6 +260,37 @@ async function processTransferReversed(db: ReturnType<typeof createAdminClient>,
   if (eventInsertError && eventInsertError.code !== "23505") throw eventInsertError;
 }
 
+async function processTransferReversalFailed(db: ReturnType<typeof createAdminClient>, reversal: Record<string, unknown>, eventId: string) {
+  const transferId = typeof reversal.transfer === "string"
+    ? reversal.transfer
+    : String((reversal.transfer as Record<string, unknown> | undefined)?.id ?? "");
+  if (!transferId) return;
+  const { data: earning, error } = await db.from("contractor_earnings")
+    .select("id,status,amount_cents,stripe_reversed_cents")
+    .eq("stripe_transfer_id", transferId).maybeSingle();
+  if (error) throw error;
+  if (!earning) return;
+  const { error: holdError } = await db.from("contractor_earnings").update({
+    status: "held",
+    held_reason: "Stripe could not complete a transfer reversal. Manual payout and refund reconciliation is required.",
+    failure_reason: String(reversal.failure_reason ?? "Stripe transfer reversal failed.").slice(0, 500),
+    updated_at: new Date().toISOString(),
+  }).eq("id", earning.id);
+  if (holdError) throw holdError;
+  const { error: eventError } = await db.from("contractor_earning_events").insert({
+    earning_id: earning.id,
+    event_type: "stripe_transfer_reversal_failed",
+    from_status: earning.status,
+    to_status: "held",
+    amount_cents: Number(reversal.amount ?? 0),
+    reason: "Stripe reported that a transfer reversal failed; manual reconciliation is required.",
+    provider_reference: String(reversal.id ?? transferId),
+    idempotency_key: `stripe-transfer-reversal-failed:${eventId}`,
+    metadata: { stripe_transfer_id: transferId, failure_reason: reversal.failure_reason ?? null },
+  });
+  if (eventError && eventError.code !== "23505") throw eventError;
+}
+
 async function processDispute(db: ReturnType<typeof createAdminClient>, dispute: Record<string, unknown>, eventType: string, eventId: string) {
   const chargeId = typeof dispute.charge === "string" ? dispute.charge : String((dispute.charge as Record<string, unknown> | undefined)?.id ?? "");
   if (!chargeId) return;
@@ -376,6 +407,8 @@ export async function POST(request: Request) {
       await processChargeRefund(db, object as StripeCharge, event.id);
     } else if (event.type === "transfer.reversed") {
       await processTransferReversed(db, object, event.id);
+    } else if (event.type === "transfer.reversal.failed") {
+      await processTransferReversalFailed(db, object, event.id);
     } else if (event.type === "charge.dispute.created" || event.type === "charge.dispute.closed") {
       await processDispute(db, object, event.type, event.id);
     }
