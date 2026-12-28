@@ -17,8 +17,7 @@ type CheckoutStatus = {
 };
 
 export default function CheckoutSuccessScreen() {
-  const params = useLocalSearchParams<{ session_id?: string | string[]; order_id?: string | string[] }>();
-  const sessionId = Array.isArray(params.session_id) ? params.session_id[0] : params.session_id;
+  const params = useLocalSearchParams<{ order_id?: string | string[] }>();
   const orderId = Array.isArray(params.order_id) ? params.order_id[0] : params.order_id;
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<CheckoutStatus | null>(null);
@@ -29,7 +28,7 @@ export default function CheckoutSuccessScreen() {
     let active = true;
     const verify = async () => {
       try {
-        if (!sessionId && !orderId) throw new Error("The Stripe order reference was not included in the return link.");
+        if (!orderId) throw new Error("The Stripe order reference was not included in the return link.");
         if (!supabase) throw new Error("WashMate account connection is not configured.");
         const { data: { session }, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
@@ -37,7 +36,7 @@ export default function CheckoutSuccessScreen() {
 
         let lastStatus: CheckoutStatus | null = null;
         for (let attempt = 0; attempt < 8 && active; attempt += 1) {
-          const statusUrl = orderId ? "/api/checkout/status?order_id=" + encodeURIComponent(orderId) : "/api/checkout/status?session_id=" + encodeURIComponent(sessionId ?? "");
+          const statusUrl = "/api/checkout/status?order_id=" + encodeURIComponent(orderId);
           const response = await fetch(API_BASE_URL + statusUrl, {
             cache: "no-store",
             headers: { Authorization: "Bearer " + session.access_token },
@@ -69,7 +68,7 @@ export default function CheckoutSuccessScreen() {
     };
     void verify();
     return () => { active = false; };
-  }, [sessionId, orderId]);
+  }, [orderId]);
 
   const confirmed = status?.confirmed === true;
   return (
