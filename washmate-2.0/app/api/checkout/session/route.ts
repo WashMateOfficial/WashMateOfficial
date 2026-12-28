@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
     admin.from("orders").select("id,order_number,customer_id,provider_id,status,total_cents")
       .eq("id", orderId).eq("customer_id", user.id).maybeSingle(),
-    admin.from("payments").select("id,status,provider_id,payment_provider,amount_cents")
+    admin.from("payments").select("id,status,provider_id,payment_provider,amount_cents,tip_cents")
       .eq("order_id", orderId).eq("customer_id", user.id).maybeSingle(),
   ]);
 
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "This order is not yet assigned and ready for customer payment." }, { status: 409 });
   }
   if (!payment || payment.status !== "pending" || payment.provider_id !== order.provider_id
-    || payment.payment_provider !== "stripe" || payment.amount_cents !== order.total_cents) {
+    || payment.payment_provider !== "stripe" || payment.amount_cents !== order.total_cents + Number(payment.tip_cents ?? 0)) {
     return NextResponse.json({ error: "The secure Stripe payment reservation is not ready. Please contact WashMate support." }, { status: 409 });
   }
 
