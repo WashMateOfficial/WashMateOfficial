@@ -8,6 +8,13 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    if (process.env.STRIPE_CONNECT_ENABLED !== "true") {
+      return NextResponse.json({ error: "Stripe Connect staging is paused until the WashMate platform owner accepts the Connect loss-liability terms in the Stripe sandbox Dashboard." }, { status: 503 });
+    }
+    const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
+    if (!publishableKey?.startsWith("pk_test_")) {
+      return NextResponse.json({ error: "WashMate staging Stripe publishable key is not configured." }, { status: 503 });
+    }
     const { user, error: authError } = await createRequestClient(request);
     if (authError || !user) return NextResponse.json({ error: "Sign in to set up washer payouts." }, { status: 401 });
     const db = createAdminClient();
