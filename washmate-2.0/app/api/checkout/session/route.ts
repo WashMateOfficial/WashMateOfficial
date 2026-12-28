@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 
   const checkoutToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
-  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + 35 * 60 * 1000).toISOString();
 
   const { error: expireError } = await admin.from("payment_checkout_sessions").update({
     expires_at: new Date().toISOString(),
