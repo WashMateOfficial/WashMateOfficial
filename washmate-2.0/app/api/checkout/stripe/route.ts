@@ -13,14 +13,14 @@ function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-async function getCheckoutContext(token: string) {
+async function getCheckoutContext(token: string, allowCompleted = false) {
   if (!/^[0-9a-f]{64}$/i.test(token)) throw new Error("This checkout link is invalid.");
   const db = createAdminClient();
   const { data: link, error: linkError } = await db.from("payment_checkout_sessions")
     .select("order_id,customer_id,expires_at,used_at")
     .eq("token_hash", hashToken(token)).maybeSingle();
   if (linkError || !link || new Date(link.expires_at).getTime() <= Date.now()) throw new Error("This checkout link has expired.");
-  if (link.used_at) throw new Error("This checkout link has already been used.");
+  if (link.used_at && !allowCompleted) throw new Error("This checkout link has already been used.");
   const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
     db.from("orders").select("id,order_number,customer_id,provider_id,status,subtotal_cents,distance_fee_cents,tax_cents,total_cents,tip_cents,booking_details,is_test")
       .eq("id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
@@ -28,7 +28,10 @@ async function getCheckoutContext(token: string) {
       .eq("order_id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
   ]);
   if (orderError || paymentError || !order || !payment) throw new Error("The order could not be found.");
-  if (order.status !== "pending_payment" || !order.provider_id || payment.provider_id !== order.provider_id || payment.status !== "pending" || payment.payment_provider !== "stripe") {
+  const alreadyPaid = payment.status === "succeeded" && ["pickup_scheduled", "washer_assigned", "washer_picked_up", "washing", "ready_for_delivery", "out_for_delivery", "delivered"].includes(order.status);
+  if (!order.provider_id || payment.provider_id !== order.provider_id || payment.payment_provider !== "stripe"
+    || (!alreadyPaid && (order.status !== "pending_payment" || payment.status !== "pending"))
+    || (link.used_at && !alreadyPaid)) {
     throw new Error("This order is not ready for Stripe checkout.");
   }
   if (Boolean(order.is_test) !== Boolean(payment.is_test)) throw new Error("This order has a test-payment classification mismatch. Checkout is blocked.");
@@ -73,7 +76,7 @@ async function getOrCreateStripeCustomer(db: ReturnType<typeof createAdminClient
 export async function GET(request: Request) {
   try {
     const token = new URL(request.url).searchParams.get("token") ?? "";
-    const { db, link, order } = await getCheckoutContext(token);
+    const { db, link, order, payment } = await getCheckoutContext(token, true);
     const [{ data: customer, error: customerError }, { data: paymentMethod, error: methodError }] = await Promise.all([
       db.from("stripe_customers").select("stripe_customer_id").eq("customer_id", link.customer_id).maybeSingle(),
       db.from("stripe_payment_methods").select("stripe_payment_method_id,brand,last4,exp_month,exp_year")
@@ -92,6 +95,8 @@ export async function GET(request: Request) {
         percent,
         amountCents: percent === 0 ? 0 : Math.round(subtotalCents * percent / 100),
       })),
+      paymentStatus: payment.status,
+      orderStatus: order.status,
       paymentMethod: paymentMethod ? {
         id: paymentMethod.stripe_payment_method_id,
         brand: paymentMethod.brand,
@@ -275,6 +280,28 @@ export async function POST(request: Request) {
     const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
     if (!publishableKey?.startsWith("pk_test_")) {
       return NextResponse.json({ error: "Stripe sandbox card verification is not configured yet. Please try again later." }, { status: 503 });
+    }
+
+    if (payment.stripe_payment_intent_id && !existingAuthorization) {
+      const previousIntent = await stripeRequest<{
+        id: string; status: string; amount?: number; metadata?: Record<string, string>;
+      }>(`/v1/payment_intents/${payment.stripe_payment_intent_id}`);
+      const previousAuthorizationId = previousIntent.metadata?.payment_authorization_id;
+      if (!previousAuthorizationId) {
+        return NextResponse.json({ error: "A prior Stripe checkout is still associated with this order. Contact WashMate support before retrying so you are not charged twice." }, { status: 409 });
+      }
+      if (["succeeded", "processing"].includes(previousIntent.status)) {
+        return NextResponse.json({ error: "A payment for this order has already been submitted or completed. Please wait for WashMate to update your order; do not authorize another charge." }, { status: 409 });
+      }
+      if (["requires_action", "requires_confirmation", "requires_payment_method"].includes(previousIntent.status)) {
+        await stripeRequest(`/v1/payment_intents/${previousIntent.id}/cancel`, {
+          method: "POST",
+          form: new URLSearchParams(),
+          idempotencyKey: `washmate-cancel-prior-intent-${previousIntent.id}`,
+        });
+      }
+      await db.from("stripe_payment_authorizations").update({ status: "failed", updated_at: new Date().toISOString() })
+        .eq("authorization_id", previousAuthorizationId);
     }
 
     const transferGroup = `washmate_order_${order.id}`;
