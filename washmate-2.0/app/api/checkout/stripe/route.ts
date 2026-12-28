@@ -156,7 +156,7 @@ export async function POST(request: Request) {
       const setupForm = stripeForm({
         mode: "setup",
         customer: stripeCustomerId,
-        "payment_method_types[0]": "card",
+        "allowed_payment_method_types[0]": "card",
         success_url: `${baseUrl}/checkout/stripe?token=${encodeURIComponent(token)}&setup=success`,
         cancel_url: `${baseUrl}/checkout/stripe?token=${encodeURIComponent(token)}&setup=cancelled`,
         "metadata[order_id]": order.id,
@@ -320,7 +320,7 @@ export async function POST(request: Request) {
       confirm: true,
       off_session: false,
       return_url: `${baseUrl}/checkout/stripe?token=${encodeURIComponent(token)}&payment=return`,
-      "payment_method_types[0]": "card",
+      "allowed_payment_method_types[0]": "card",
       transfer_group: transferGroup,
       "metadata[order_id]": order.id,
       "metadata[customer_id]": link.customer_id,
