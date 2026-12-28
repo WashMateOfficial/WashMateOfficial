@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSquareSellerAccessToken, squareApiBase } from "@/lib/payments/square";
+import { getSquarePlatformAccessToken, squareApiBase } from "@/lib/payments/square";
 
 export const runtime = "nodejs";
 
@@ -51,14 +51,14 @@ export async function POST(request: Request) {
     }
 
     const { data: order, error: orderError } = await admin.from("orders")
-      .select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,commission_cents,commission_rate_bps,washer_share_cents,provider_assigned_at,requested_pickup_window_start,requested_pickup_window_end")
+      .select("id,order_number,customer_id,provider_id,status,total_cents,subtotal_cents,tax_cents,distance_fee_cents,provider_assigned_at,requested_pickup_window_start,requested_pickup_window_end")
       .eq("id", orderId).eq("customer_id", customerId).maybeSingle();
     if (orderError || !order) return fail("We could not find this booking.", 404);
     if (order.status !== "pending_payment" || !order.provider_id || !order.provider_assigned_at) {
       return fail("This booking is not ready for payment. Please start a new booking.", 409);
     }
     const { data: payment, error: paymentError } = await admin.from("payments")
-      .select("id,status,amount_cents,provider_id,payment_provider,square_payment_id,square_processing_fee_estimated_cents,washer_target_cents")
+      .select("id,status,amount_cents,provider_id,payment_provider,square_payment_id")
       .eq("order_id", orderId).eq("customer_id", customerId).maybeSingle();
     if (paymentError || !payment || payment.provider_id !== order.provider_id || payment.payment_provider !== "square") {
       return fail("The secure payment record could not be verified.", 409);
@@ -70,18 +70,23 @@ export async function POST(request: Request) {
 
 
 
-    const seller = await getSquareSellerAccessToken(order.provider_id);
+    let platformSquare: Awaited<ReturnType<typeof getSquarePlatformAccessToken>>;
+    try {
+      platformSquare = await getSquarePlatformAccessToken();
+    } catch {
+      return fail("WashMate's secure Square merchant account is not configured. No payment was taken.", 503);
+    }
+
     const totalCents = Number(order.total_cents);
-    const commissionCents = Number(order.commission_cents);
-    const washerTargetCents = Number(order.washer_share_cents);
-    const estimatedProcessingFeeCents = Number(payment.square_processing_fee_estimated_cents);
-    if (order.washer_share_cents == null || payment.washer_target_cents == null || payment.square_processing_fee_estimated_cents == null
-      || ![totalCents, commissionCents, washerTargetCents, estimatedProcessingFeeCents].every(Number.isSafeInteger)
-      || totalCents < 1 || commissionCents < 0 || washerTargetCents < 0 || estimatedProcessingFeeCents < 0
-      || totalCents !== commissionCents + washerTargetCents + estimatedProcessingFeeCents
-      || Number(payment.washer_target_cents) !== washerTargetCents
+    const subtotalCents = Number(order.subtotal_cents);
+    const taxCents = Number(order.tax_cents ?? 0);
+    const distanceFeeCents = Number(order.distance_fee_cents ?? 0);
+    const expectedWasherEarningCents = Math.round(subtotalCents * 0.65) + distanceFeeCents;
+    if (![totalCents, subtotalCents, taxCents, distanceFeeCents, expectedWasherEarningCents].every(Number.isSafeInteger)
+      || totalCents < 1 || subtotalCents < 0 || taxCents < 0 || distanceFeeCents < 0
+      || totalCents !== subtotalCents + taxCents + distanceFeeCents
       || Number(payment.amount_cents) !== totalCents) {
-      return fail("The saved WashMate order accounting is invalid. No payment was taken.", 500);
+      return fail("The saved WashMate order total is invalid. No payment was taken.", 500);
     }
 
     if (checkoutTokenHash) {
@@ -97,7 +102,7 @@ export async function POST(request: Request) {
       paymentResponse = await fetch(`${squareApiBase()}/v2/payments`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${seller.accessToken}`,
+          Authorization: `Bearer ${platformSquare.accessToken}`,
           "Square-Version": "2026-11-18",
           "Content-Type": "application/json",
         },
@@ -105,8 +110,7 @@ export async function POST(request: Request) {
           source_id: sourceId,
           idempotency_key: "wm-" + payment.id,
           amount_money: { amount: totalCents, currency: "USD" },
-          app_fee_money: { amount: commissionCents, currency: "USD" },
-          location_id: seller.locationId,
+          location_id: platformSquare.locationId,
           reference_id: payment.id,
           buyer_email_address: user?.email ?? undefined,
           autocomplete: true,
@@ -137,17 +141,13 @@ export async function POST(request: Request) {
     const squarePayment = result.payment;
     const processingFeeCents = (squarePayment.processing_fee ?? [])
       .reduce((sum, fee) => sum + Number(fee.amount_money?.amount ?? 0), 0);
-    const sellerProceedsCents = totalCents - commissionCents - processingFeeCents;
-    const sellerProceedsVarianceCents = sellerProceedsCents - washerTargetCents;
     const completed = squarePayment.status === "COMPLETED";
     const { error: saveError } = await admin.from("payments").update({
       square_payment_id: squarePayment.id,
-      square_merchant_id: seller.merchantId,
-      square_location_id: seller.locationId,
-      square_application_fee_cents: commissionCents,
+      square_merchant_id: platformSquare.merchantId,
+      square_location_id: platformSquare.locationId,
+      square_application_fee_cents: 0,
       square_processing_fee_cents: processingFeeCents,
-      square_seller_proceeds_cents: sellerProceedsCents,
-      square_seller_proceeds_variance_cents: sellerProceedsVarianceCents,
       status: completed ? "succeeded" : "pending",
       updated_at: new Date().toISOString(),
     }).eq("id", payment.id);
