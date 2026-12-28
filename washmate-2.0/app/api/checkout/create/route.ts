@@ -26,10 +26,9 @@ export async function POST(request: Request) {
     }
     const stripeEnvironment = process.env.STRIPE_ENVIRONMENT?.trim().toLowerCase();
     const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
-    const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim();
     const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
     if (stripeEnvironment !== "sandbox" || !stripeSecretKey?.startsWith("sk_test_") ||
-        !stripePublishableKey?.startsWith("pk_test_") || !stripeWebhookSecret?.startsWith("whsec_")) {
+        !stripeWebhookSecret?.startsWith("whsec_")) {
       return fail("Stripe sandbox checkout is not fully configured yet. Please try again later.", 503, "stripe_environment_unavailable");
     }
 
