@@ -145,6 +145,7 @@ export async function POST(request: Request) {
       stripe_checkout_session_id: session.id,
       stripe_transfer_group: transferGroup,
       amount_cents: totalCents,
+      stripe_processing_fee_estimated_cents: Math.round(totalCents * 0.029) + 30,
       tip_cents: tipCents,
       updated_at: new Date().toISOString(),
     }).eq("id", payment.id).eq("status", "pending");
