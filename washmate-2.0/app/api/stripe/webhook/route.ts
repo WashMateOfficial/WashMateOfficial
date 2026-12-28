@@ -368,18 +368,29 @@ export async function POST(request: Request) {
     if (insertError.code !== "23505") return NextResponse.json({ error: "Webhook event could not be recorded." }, { status: 500 });
     const { data: existing, error: existingError } = await db.from("payment_webhook_events")
       .select("processing_status,processing_started_at,attempts").eq("stripe_event_id", event.id).maybeSingle();
-    if (existingError) return NextResponse.json({ error: "Webhook retry state could not be loaded." }, { status: 500 });
-    if (existing?.processing_status === "processed") return NextResponse.json({ received: true, duplicate: true });
-    const startedAt = existing?.processing_started_at ? new Date(existing.processing_started_at).getTime() : 0;
-    const processingIsRecent = existing?.processing_status === "processing" && Date.now() - startedAt < 5 * 60 * 1000;
+    if (existingError || !existing) return NextResponse.json({ error: "Webhook retry state could not be loaded." }, { status: 500 });
+    if (existing.processing_status === "processed") return NextResponse.json({ received: true, duplicate: true });
+    const startedAt = existing.processing_started_at ? new Date(existing.processing_started_at).getTime() : 0;
+    const processingIsRecent = existing.processing_status === "processing" && Date.now() - startedAt < 5 * 60 * 1000;
     if (processingIsRecent) return NextResponse.json({ received: true, duplicate: true });
-    const { error: retryLeaseError } = await db.from("payment_webhook_events").update({
+
+    // Compare-and-set the stale/failed event lease so only one concurrent retry
+    // can take ownership of this Stripe event.
+    let retryLeaseQuery = db.from("payment_webhook_events").update({
       processing_status: "processing",
       processing_started_at: new Date().toISOString(),
-      attempts: Number(existing?.attempts ?? 0) + 1,
+      attempts: Number(existing.attempts ?? 0) + 1,
       error_message: null,
-    }).eq("stripe_event_id", event.id);
+    }).eq("stripe_event_id", event.id).eq("processing_status", existing.processing_status);
+    if (existing.processing_started_at) {
+      retryLeaseQuery = retryLeaseQuery.eq("processing_started_at", existing.processing_started_at);
+    } else {
+      retryLeaseQuery = retryLeaseQuery.is("processing_started_at", null);
+    }
+    const { data: retryLease, error: retryLeaseError } = await retryLeaseQuery
+      .select("stripe_event_id").maybeSingle();
     if (retryLeaseError) return NextResponse.json({ error: "Webhook retry lease could not be acquired." }, { status: 500 });
+    if (!retryLease) return NextResponse.json({ received: true, duplicate: true });
   }
 
   try {
