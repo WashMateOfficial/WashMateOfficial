@@ -116,7 +116,6 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   const { data: order, error: orderError } = await db.from("orders").select("id,order_number,booking_details,customer_id,status")
     .eq("id", orderId).maybeSingle();
   if (orderError || !order) throw orderError ?? new Error("WashMate order was not found.");
-  if (payment.status === "succeeded" && order.status !== "pending_payment") return;
 
   const intent = await stripeRequest<StripePaymentIntent>(`/v1/payment_intents/${paymentIntentId}?expand%5B%5D=latest_charge`);
   const chargeId = typeof intent.latest_charge === "string" ? intent.latest_charge : intent.latest_charge?.id ?? "";
