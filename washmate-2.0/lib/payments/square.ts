@@ -64,7 +64,7 @@ export async function getSquareSellerAccessToken(providerId: string): Promise<{
     .select("merchant_id,location_id,access_token_ciphertext,refresh_token_ciphertext,token_expires_at,connection_status,scopes")
     .eq("provider_id", providerId).maybeSingle();
   if (error || !connection || connection.connection_status !== "active") {
-    throw new Error("This washer has not connected an active Square seller account.");
+    throw new Error("This WashMate account has not connected an active Square account.");
   }
 
   const expiresAt = new Date(connection.token_expires_at).getTime();
