@@ -105,9 +105,7 @@ export async function POST(request: Request) {
         updated_at: now,
       }).eq("id", earning.id).eq("status", "scheduled").is("held_reason", null)
         .select("id").maybeSingle();
-      if (updateError) throw updateError;
-
-      if (!paidRow) {
+      if (updateError || !paidRow) {
         // A refund/dispute or other hold won the race. Reverse the just-created transfer
         // instead of paying a washer after the earning was blocked.
         try {
