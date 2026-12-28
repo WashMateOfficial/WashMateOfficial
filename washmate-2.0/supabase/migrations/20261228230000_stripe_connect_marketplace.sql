@@ -120,7 +120,7 @@ begin
   v_weight := p_bag_count * v_pounds_per_bag;
   v_laundry_cents := case p_bag_count when 1 then 2500 when 2 then 3500 when 3 then 4500 else null end;
   v_total_cents := v_laundry_cents + v_distance_cents;
-  v_load_category := case when p_includes_comforter then 'comforter' when p_includes_bedding then 'bedding' else 'standard' end;
+  v_load_category := case when p_includes_comforter then 'comforter' when p_includes_bedding then 'bulky_bedding' else 'standard' end;
   v_washmate_share := round(v_laundry_cents * 0.20)::integer;
   v_washer_share := round(v_laundry_cents * 0.80)::integer + v_distance_cents;
   v_estimated_stripe_fee := round(v_total_cents * 0.029)::integer + 30;
