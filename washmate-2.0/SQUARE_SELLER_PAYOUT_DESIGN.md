@@ -1,6 +1,6 @@
 # WashMate Payments and Contractor Payout Design
 
-**Status:** Revised architecture proposal based on the Square guidance shared by the WashMate owner on December 27, 2026. Documentation-only change. No application code, database, credentials, Square settings, or live payment configuration are changed by this document update.
+**Status:** Implementation in progress on `feat/washmate-merchant-checkout-contractor-ledger`, based on the Square guidance shared by the WashMate owner on December 27, 2026. Changes remain isolated from the Render deployment branch. No database migration has been applied and no live payment configuration has been changed.
 
 ## Decision direction
 
@@ -158,3 +158,30 @@ The following findings are from the repository's `washmate-2.0-foundation` branc
 8. Add sandbox tests for the entire customer payment → fulfillment → contractor earning → manual/Payroll payout → reconciliation lifecycle, including duplicate webhooks, refunds, chargebacks, failed payouts, and retry safety.
 
 The current code audit confirms that the main payment path is still seller-connected. The revised document alone does not switch the app to the new merchant-of-record model.
+
+
+## Implementation branch progress — December 28, 2026
+
+The following work has been committed to `feat/washmate-merchant-checkout-contractor-ledger`, which remains 30 commits ahead of and zero commits behind the Render-connected `washmate-2.0-foundation` branch at the time of the latest comparison. The work has not been merged or deployed.
+
+### Implemented in the branch
+
+- Corrected the contractor ledger's ordinary-earning uniqueness rule with a partial unique index on `(order_id, contractor_id)` where `adjustment_of is null`.
+- Added an idempotency key to contractor earning events and a server-only RPC that creates one pending earning after a verified Square payment. The amount is 65% of the laundry subtotal plus the full order pickup/delivery fee.
+- Added an atomic Square webhook claim function with a five-minute processing lease and retry handling.
+- Switched checkout intent, payment creation, Square payment lookup, and customer refund creation to WashMate's administrator-owned Square merchant authorization. Customer charges no longer send `app_fee_money`.
+- Added merchant/location identity checks using `SQUARE_PLATFORM_MERCHANT_ID` and `SQUARE_PLATFORM_LOCATION_ID`. Missing or mismatched values fail closed.
+- Added refund reconciliation against the Square refund ledger and placed unpaid contractor earnings on hold while a customer refund is pending or completed.
+- Removed washer Square OAuth as a dispatch/claim eligibility requirement while preserving washer approval, training, screening, active-service, and first-claim-wins checks.
+- Replaced the washer Square seller-connection screen with a contractor earnings ledger view and added an administrator company-Square connection page.
+- Added database guards for contractor earning status transitions, immutable paid/reversed rows, payout-batch transitions, and audit events.
+
+### Still required before merge
+
+1. Run TypeScript, ESLint, production build, and SQL migration validation. No GitHub Actions workflow run was returned for the branch commit, and this environment could not run the repository build locally.
+2. Review and test the full refund lifecycle, including the race between Square refund creation and webhook reconciliation.
+3. Implement the admin workflow to review/approve earnings, create and approve payout batches, record external/manual payments, and safely retry failed payouts.
+4. Complete refund-to-contractor adjustment rules for earnings already paid. The current implementation holds unpaid earnings; it does not silently rewrite paid earnings.
+5. Review the remaining legacy seller-connected tables, routes, and helper references. Historical records must be retained; only washer-facing connection requirements should be retired.
+6. Apply migrations to preview/staging only after SQL review and explicit approval, then run end-to-end Sandbox tests. Production remains disabled.
+
