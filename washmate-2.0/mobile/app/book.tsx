@@ -132,7 +132,7 @@ export default function BookingScreen() {
       return;
     }
     if (!fulfillmentDelayAccepted) {
-      setError("Please acknowledge the launch-period fulfillment notice before checkout.");
+      setError("Please acknowledge the launch-period fulfillment notice before submitting your booking.");
       return;
     }
     if (includesBedding || includesComforter) {
@@ -185,7 +185,7 @@ export default function BookingScreen() {
       posthog?.capture("booking_submitted", { platform: "mobile", payment_provider: "stripe" });
     } catch (caught) {
       posthog?.capture("booking_submission_failed", { platform: "mobile", failure_code: "booking_request_failed" });
-      setError(caught instanceof Error ? caught.message : "We could not start checkout. Please try again.");
+      setError(caught instanceof Error ? caught.message : "We could not submit your booking. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -207,7 +207,7 @@ export default function BookingScreen() {
       <View style={styles.centerPage}>
         <Text style={styles.kicker}>WASHMATE CUSTOMER BOOKING</Text>
         <Text style={styles.title}>Sign in to book a pickup.</Text>
-        <Text style={styles.body}>Your booking is attached to your customer account so you can view its status after payment.</Text>
+        <Text style={styles.body}>Your booking is attached to your customer account so you can track washer claim and Stripe payment status.</Text>
         <Link href="/account" asChild><Pressable style={styles.primaryButton}><Text style={styles.primaryButtonText}>Sign in or create account</Text></Pressable></Link>
       </View>
     );
