@@ -1,19 +1,39 @@
 import { NextResponse } from "next/server";
 import { createRequestClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkWashMateServiceArea } from "@/lib/service-area";
 import { PolicyConsentRequiredError, requireCurrentPolicyConsent } from "@/lib/policy-consent";
 
 export const runtime = "nodejs";
 
-function normalizeUsState(value: unknown): "MO" | "KS" | "" {
-  const state = String(value ?? "").trim().toUpperCase();
-  if (state === "MISSOURI" || state === "MO") return "MO";
-  if (state === "KANSAS" || state === "KS") return "KS";
-  return "";
+const US_STATE_ENTRIES = [
+  ["AL", "ALABAMA"], ["AK", "ALASKA"], ["AZ", "ARIZONA"], ["AR", "ARKANSAS"],
+  ["CA", "CALIFORNIA"], ["CO", "COLORADO"], ["CT", "CONNECTICUT"], ["DE", "DELAWARE"],
+  ["DC", "DISTRICT OF COLUMBIA"], ["FL", "FLORIDA"], ["GA", "GEORGIA"], ["HI", "HAWAII"],
+  ["ID", "IDAHO"], ["IL", "ILLINOIS"], ["IN", "INDIANA"], ["IA", "IOWA"],
+  ["KS", "KANSAS"], ["KY", "KENTUCKY"], ["LA", "LOUISIANA"], ["ME", "MAINE"],
+  ["MD", "MARYLAND"], ["MA", "MASSACHUSETTS"], ["MI", "MICHIGAN"], ["MN", "MINNESOTA"],
+  ["MS", "MISSISSIPPI"], ["MO", "MISSOURI"], ["MT", "MONTANA"], ["NE", "NEBRASKA"],
+  ["NV", "NEVADA"], ["NH", "NEW HAMPSHIRE"], ["NJ", "NEW JERSEY"], ["NM", "NEW MEXICO"],
+  ["NY", "NEW YORK"], ["NC", "NORTH CAROLINA"], ["ND", "NORTH DAKOTA"], ["OH", "OHIO"],
+  ["OK", "OKLAHOMA"], ["OR", "OREGON"], ["PA", "PENNSYLVANIA"], ["RI", "RHODE ISLAND"],
+  ["SC", "SOUTH CAROLINA"], ["SD", "SOUTH DAKOTA"], ["TN", "TENNESSEE"], ["TX", "TEXAS"],
+  ["UT", "UTAH"], ["VT", "VERMONT"], ["VA", "VIRGINIA"], ["WA", "WASHINGTON"],
+  ["WV", "WEST VIRGINIA"], ["WI", "WISCONSIN"], ["WY", "WYOMING"],
+] as const;
+const US_STATE_CODES = new Map<string, string>(
+  US_STATE_ENTRIES.flatMap(([code, name]) => [[code, code], [name, code]]),
+);
+
+function normalizeUsState(value: unknown): string {
+  return US_STATE_CODES.get(String(value ?? "").trim().toUpperCase()) ?? "";
 }
 
-type PickupWindow = { window_start: string; window_end: string; available: boolean };
+type PickupWindow = {
+  window_start: string;
+  window_end: string;
+  available: boolean;
+  eligible_washer_count: number;
+};
 type CreatedOrder = { order_id: string; order_number: number; amount_cents: number; estimated_weight_lbs: number };
 
 export async function POST(request: Request) {
@@ -89,7 +109,7 @@ export async function POST(request: Request) {
       city: String(body.pickup?.city ?? "").trim().slice(0, 100),
       state: stateCode,
       stateCode,
-      zip: String(body.pickup?.zip ?? "").trim().slice(0, 5),
+      zip: String(body.pickup?.zip ?? "").trim(),
       country: "US",
       addressSource: "manual",
       addressSelectionStatus: "customer_entered",
@@ -98,27 +118,39 @@ export async function POST(request: Request) {
       return fail("Enter the complete pickup address: street, city, state, and five-digit ZIP code.");
     }
 
-    const serviceArea = checkWashMateServiceArea(pickup.zip);
-    if (!serviceArea.ok) {
-      return fail(serviceArea.reason === "configuration_missing" ? "WashMate service-area ZIP codes are not configured yet. Please contact WashMate before placing an order." : "WashMate is not serving that pickup ZIP code yet.", serviceArea.reason === "configuration_missing" ? 503 : 422, serviceArea.reason);
+    if (!pickup.address || !pickup.city || !pickup.state || !/^\\d{5}$/.test(pickup.zip)) {
+      return fail("Enter a valid U.S. pickup address with a five-digit ZIP code.");
+    }
+
+    const requestedWindowStart = String(body.pickupWindowStart ?? "").trim();
+    if (!/^(08|10|12|14|16):00$/.test(requestedWindowStart)) {
+      return fail("Choose one of the available two-hour pickup windows.");
     }
 
     const admin = createAdminClient();
-    const { data: availability, error: availabilityError } = await admin.rpc("wm_get_pickup_window_availability", {
+    const { data: availability, error: availabilityError } = await admin.rpc("wm_get_pickup_window_availability_for_request", {
       p_pickup_date: pickupDate,
+      p_postal_code: pickup.zip,
+      p_service_type: serviceType,
+      p_is_test: true,
     });
     if (availabilityError) {
-      console.error("WashMate pickup availability lookup failed:", availabilityError.code);
+      console.error("WashMate request-specific pickup availability lookup failed:", availabilityError.code);
       return fail("Pickup availability is temporarily unavailable. Please try again.", 503, "pickup_availability_unavailable");
     }
 
-    const availableWindows = ((availability ?? []) as PickupWindow[])
-      .filter((slot) => slot.available)
-      .sort((a, b) => a.window_start.localeCompare(b.window_start));
-
-    if (availableWindows.length === 0) {
-      return fail("There are no pickup appointments left on that date. Please choose another date.", 409, "pickup_capacity_unavailable");
+    const pickupWindows = (availability ?? []) as PickupWindow[];
+    const requestedWindow = pickupWindows.find((slot) => slot.window_start.slice(0, 5) === requestedWindowStart);
+    if (!requestedWindow) {
+      return fail("Choose one of the five supported two-hour pickup windows.");
     }
+    if (requestedWindow.eligible_washer_count < 1) {
+      return fail("No test washer is currently available for this ZIP code, service, and pickup window. Please choose another time or ZIP.", 422, "no_eligible_washer");
+    }
+    if (!requestedWindow.available) {
+      return fail("That pickup window is full. Please choose another time.", 409, "pickup_capacity_unavailable");
+    }
+    const reservedWindow = requestedWindow;
 
     const orderArgs = {
       p_customer_id: user.id,
@@ -138,19 +170,6 @@ export async function POST(request: Request) {
       p_includes_comforter: false,
       p_pickup_date: pickupDate,
     };
-
-    // Honor the exact two-hour window selected by the customer. Never silently
-    // substitute an earlier slot when the requested slot is full or unavailable.
-    const requestedWindowStart = String(body.pickupWindowStart ?? "").trim();
-    if (!/^(08|10|12|14|16):00$/.test(requestedWindowStart)) {
-      return fail("Choose one of the available two-hour pickup windows.");
-    }
-    const reservedWindow = availableWindows.find(
-      (slot) => slot.window_start.slice(0, 5) === requestedWindowStart,
-    );
-    if (!reservedWindow) {
-      return fail("That pickup window is no longer available. Please choose another time.", 409, "pickup_window_unavailable");
-    }
 
     const { data: orderData, error: reservationError } = await admin.rpc("wm_create_test_checkout_order_with_pickup", {
       ...orderArgs,
