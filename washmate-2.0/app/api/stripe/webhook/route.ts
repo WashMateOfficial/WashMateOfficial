@@ -82,6 +82,221 @@ async function reverseEarningTransfer(db: ReturnType<typeof createAdminClient>, 
   return { reversed: amount, transferReversalId: reversal.id };
 }
 
+
+async function processSavedPaymentMethodSetup(db: ReturnType<typeof createAdminClient>, setupIntent: Record<string, unknown>) {
+  const metadata = (setupIntent.metadata ?? {}) as Record<string, unknown>;
+  const customerId = String(metadata.customer_id ?? "");
+  const orderId = String(metadata.order_id ?? "");
+  const paymentMethodId = typeof setupIntent.payment_method === "string"
+    ? setupIntent.payment_method
+    : String((setupIntent.payment_method as Record<string, unknown> | undefined)?.id ?? "");
+  const stripeCustomerId = typeof setupIntent.customer === "string"
+    ? setupIntent.customer
+    : String((setupIntent.customer as Record<string, unknown> | undefined)?.id ?? "");
+  if (!customerId || !paymentMethodId || !stripeCustomerId) throw new Error("Stripe SetupIntent is missing its WashMate customer or payment method reference.");
+
+  const { data: customer, error: customerError } = await db.from("stripe_customers")
+    .select("stripe_customer_id").eq("customer_id", customerId).maybeSingle();
+  if (customerError) throw customerError;
+  if (!customer || customer.stripe_customer_id !== stripeCustomerId) throw new Error("Stripe SetupIntent customer does not match the WashMate customer mapping.");
+
+  const method = await stripeRequest<{
+    id: string; type?: string; customer?: string | { id?: string };
+    card?: { brand?: string; last4?: string; exp_month?: number; exp_year?: number };
+  }>(`/v1/payment_methods/${encodeURIComponent(paymentMethodId)}`);
+  const attachedCustomer = typeof method.customer === "string" ? method.customer : method.customer?.id;
+  if (method.id !== paymentMethodId || method.type !== "card" || attachedCustomer !== stripeCustomerId
+    || !method.card?.brand || !method.card.last4 || !method.card.exp_month || !method.card.exp_year) {
+    throw new Error("Stripe returned a payment method that could not be safely verified.");
+  }
+
+  if (orderId) {
+    const { data: order, error: orderError } = await db.from("orders")
+      .select("id,is_test").eq("id", orderId).eq("customer_id", customerId).maybeSingle();
+    if (orderError) throw orderError;
+    if (!order || Boolean(order.is_test) !== (String(metadata.is_test) === "true")) {
+      throw new Error("Saved-card setup does not match the WashMate order's test classification.");
+    }
+  }
+
+  const { error: unsetDefaultError } = await db.from("stripe_payment_methods")
+    .update({ is_default: false, updated_at: new Date().toISOString() })
+    .eq("customer_id", customerId).eq("is_default", true);
+  if (unsetDefaultError) throw unsetDefaultError;
+
+  const consentedAt = typeof metadata.consented_at === "string" ? metadata.consented_at : new Date().toISOString();
+  const consentVersion = typeof metadata.consent_version === "string" ? metadata.consent_version : "washmate-card-on-file-on-session-v1";
+  const { error: upsertError } = await db.from("stripe_payment_methods").upsert({
+    stripe_payment_method_id: paymentMethodId,
+    customer_id: customerId,
+    brand: method.card.brand,
+    last4: method.card.last4,
+    exp_month: method.card.exp_month,
+    exp_year: method.card.exp_year,
+    is_default: true,
+    consent_version: consentVersion,
+    consented_at: consentedAt,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "stripe_payment_method_id" });
+  if (upsertError) throw upsertError;
+
+  if (orderId) {
+    const { error: eventError } = await db.from("order_events").insert({
+      order_id: orderId,
+      actor_id: customerId,
+      event_type: "customer_payment_method_saved",
+      message: `Customer saved a ${method.card.brand} card ending in ${method.card.last4} to their WashMate account.`,
+      metadata: {
+        stripe_setup_intent_id: setupIntent.id,
+        stripe_payment_method_id: paymentMethodId,
+        card_brand: method.card.brand,
+        card_last4: method.card.last4,
+        consent_version: consentVersion,
+        consented_at: consentedAt,
+        usage: "on_session",
+        is_test: String(metadata.is_test) === "true",
+      },
+    });
+    if (eventError) throw eventError;
+  }
+}
+
+async function processSavedCardPaymentIntentSucceeded(db: ReturnType<typeof createAdminClient>, intent: Record<string, unknown>, eventId: string) {
+  const metadata = (intent.metadata ?? {}) as Record<string, unknown>;
+  const authorizationId = String(metadata.payment_authorization_id ?? "");
+  if (!authorizationId) return false;
+
+  const { data: authorization, error: authorizationError } = await db.from("stripe_payment_authorizations")
+    .select("authorization_id,order_id,payment_id,customer_id,stripe_payment_method_id,amount_cents,tip_cents,is_test,status")
+    .eq("authorization_id", authorizationId).maybeSingle();
+  if (authorizationError) throw authorizationError;
+  if (!authorization) throw new Error("Saved-card payment authorization was not found.");
+  const intentId = String(intent.id ?? "");
+  const amount = Number(intent.amount_received ?? intent.amount ?? 0);
+  const currency = String(intent.currency ?? "").toLowerCase();
+  if (!intentId || amount !== Number(authorization.amount_cents) || currency !== "usd"
+    || String(metadata.order_id ?? "") !== authorization.order_id
+    || String(metadata.customer_id ?? "") !== authorization.customer_id
+    || String(metadata.tip_cents ?? "0") !== String(authorization.tip_cents)) {
+    throw new Error("Stripe PaymentIntent does not match the customer's exact-total authorization.");
+  }
+
+  const [{ data: payment, error: paymentError }, { data: order, error: orderError }, { data: stripeCustomer, error: stripeCustomerError }] = await Promise.all([
+    db.from("payments").select("id,order_id,customer_id,provider_id,status,amount_cents,is_test")
+      .eq("id", authorization.payment_id).maybeSingle(),
+    db.from("orders").select("id,order_number,booking_details,customer_id,status,is_test")
+      .eq("id", authorization.order_id).maybeSingle(),
+    db.from("stripe_customers").select("stripe_customer_id").eq("customer_id", authorization.customer_id).maybeSingle(),
+  ]);
+  if (paymentError || orderError || stripeCustomerError) throw paymentError ?? orderError ?? stripeCustomerError;
+  if (!payment || !order || payment.order_id !== order.id || payment.customer_id !== order.customer_id
+    || payment.customer_id !== authorization.customer_id || !stripeCustomer
+    || String(intent.customer ?? "") !== stripeCustomer.stripe_customer_id
+    || String(intent.payment_method ?? "") !== authorization.stripe_payment_method_id) {
+    throw new Error("Stripe PaymentIntent customer, card, or order does not match WashMate's records.");
+  }
+  if (Boolean(payment.is_test) !== Boolean(order.is_test) || Boolean(order.is_test) !== Boolean(authorization.is_test)) {
+    throw new Error("WashMate test-payment classification mismatch; payment fulfillment is blocked.");
+  }
+
+  const latestCharge = intent.latest_charge;
+  const chargeId = typeof latestCharge === "string" ? latestCharge : String((latestCharge as Record<string, unknown> | null)?.id ?? "");
+  if (!chargeId) throw new Error("Stripe PaymentIntent succeeded without a charge reference.");
+  const charge = await stripeRequest<StripeCharge>(`/v1/charges/${chargeId}?expand%5B%5D=balance_transaction`);
+  const processingFee = typeof charge.balance_transaction === "object" ? Number(charge.balance_transaction.fee ?? 0) : null;
+  const now = new Date().toISOString();
+
+  if (payment.status === "succeeded") {
+    await db.from("stripe_payment_authorizations").update({ status: "succeeded", stripe_payment_intent_id: intentId, updated_at: now })
+      .eq("authorization_id", authorizationId);
+    return true;
+  }
+
+  const { error: paymentUpdateError } = await db.from("payments").update({
+    status: "succeeded",
+    amount_cents: amount,
+    tip_cents: Number(authorization.tip_cents),
+    stripe_payment_intent_id: intentId,
+    stripe_charge_id: chargeId,
+    stripe_processing_fee_actual_cents: processingFee,
+    updated_at: now,
+  }).eq("id", payment.id).eq("status", "pending");
+  if (paymentUpdateError) throw paymentUpdateError;
+  const { error: authorizationUpdateError } = await db.from("stripe_payment_authorizations").update({
+    status: "succeeded", stripe_payment_intent_id: intentId, updated_at: now,
+  }).eq("authorization_id", authorizationId);
+  if (authorizationUpdateError) throw authorizationUpdateError;
+
+  if (["cancelled", "refunded"].includes(String(order.status))) {
+    const { error: lateEventError } = await db.from("order_events").insert({
+      order_id: order.id,
+      event_type: "stripe_payment_after_cancel",
+      message: "Stripe confirmed a saved-card payment after the WashMate order was cancelled or refunded; staff review is required.",
+      metadata: { stripe_event_id: eventId, stripe_payment_intent_id: intentId, authorization_id: authorizationId },
+    });
+    if (lateEventError) throw lateEventError;
+    return true;
+  }
+
+  if (order.status === "pending_payment") {
+    const { data: updatedOrder, error: orderUpdateError } = await db.from("orders").update({
+      status: "pickup_scheduled",
+      total_cents: amount,
+      tip_cents: Number(authorization.tip_cents),
+      updated_at: now,
+    }).eq("id", order.id).eq("status", "pending_payment").select("id").maybeSingle();
+    if (orderUpdateError) throw orderUpdateError;
+    if (!updatedOrder) {
+      const { data: currentOrder, error: currentOrderError } = await db.from("orders").select("status").eq("id", order.id).maybeSingle();
+      if (currentOrderError) throw currentOrderError;
+      if (currentOrder?.status !== "pickup_scheduled") throw new Error("Saved-card payment succeeded, but the order changed before fulfillment could be unlocked.");
+    }
+  } else if (order.status !== "pickup_scheduled") {
+    throw new Error(`Saved-card payment succeeded while WashMate order was in unexpected status: ${order.status}. Manual review is required.`);
+  }
+
+  const { error: holdError } = await db.from("pickup_window_holds").update({
+    status: "confirmed", confirmed_at: now, updated_at: now,
+  }).eq("order_id", order.id).eq("status", "held");
+  if (holdError) throw holdError;
+  if (!payment.is_test && !order.is_test) {
+    const { error: earningError } = await db.rpc("wm_create_contractor_earning_for_paid_order", { p_order_id: order.id });
+    if (earningError) throw earningError;
+  }
+  const { error: tokenError } = await db.from("payment_checkout_sessions").update({ used_at: now })
+    .eq("order_id", order.id).is("used_at", null);
+  if (tokenError) throw tokenError;
+
+  const booking = (order.booking_details ?? {}) as Record<string, unknown>;
+  const contact = (booking.contact ?? {}) as Record<string, unknown>;
+  const email = typeof contact.email === "string" ? contact.email : "";
+  if (email && !payment.is_test && !order.is_test) {
+    const receipt = await sendWashMateEmail({
+      to: email,
+      subject: `WashMate payment received — order #${order.order_number}`,
+      text: `Your Stripe payment of ${(amount / 100).toFixed(2)} was received for WashMate order #${order.order_number}. Your washer can now begin fulfillment. Your optional tip of ${(Number(authorization.tip_cents) / 100).toFixed(2)} is passed 100% to the washer.`,
+      html: `<h2>Payment received</h2><p>Your payment of <strong>${(amount / 100).toFixed(2)}</strong> was received for WashMate order #${order.order_number}.</p><p>Your washer can now begin fulfillment. Your optional tip of ${(Number(authorization.tip_cents) / 100).toFixed(2)} is passed 100% to the washer.</p>`,
+      idempotencyKey: `washmate-stripe-receipt-${order.id}`,
+    });
+    if (!receipt.ok) console.error("WashMate Stripe receipt email failed:", receipt.error);
+  }
+  const { error: eventError } = await db.from("order_events").insert({
+    order_id: order.id,
+    event_type: "stripe_payment_confirmed",
+    message: payment.is_test || order.is_test
+      ? "Stripe sandbox saved-card payment was confirmed for a test order; no revenue, washer earning, or payout was created."
+      : "Stripe confirmed the customer's explicitly authorized saved-card payment; washer fulfillment is unlocked.",
+    metadata: {
+      stripe_event_id: eventId,
+      stripe_payment_intent_id: intentId,
+      authorization_id: authorizationId,
+      authorized_amount_cents: amount,
+    },
+  });
+  if (eventError) throw eventError;
+  return true;
+}
+
 async function processPaymentIntentSucceeded(db: ReturnType<typeof createAdminClient>, intent: Record<string, unknown>) {
   const intentId = String(intent.id ?? "");
   const metadata = (intent.metadata ?? {}) as Record<string, unknown>;
@@ -453,8 +668,11 @@ export async function POST(request: Request) {
 
   try {
     const object = event.data?.object ?? {};
-    if (event.type === "payment_intent.succeeded") {
-      await processPaymentIntentSucceeded(db, object);
+    if (event.type === "setup_intent.succeeded") {
+      await processSavedPaymentMethodSetup(db, object);
+    } else if (event.type === "payment_intent.succeeded") {
+      const savedCardHandled = await processSavedCardPaymentIntentSucceeded(db, object, event.id);
+      if (!savedCardHandled) await processPaymentIntentSucceeded(db, object);
     } else if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       await processPaidCheckout(db, object, event.id);
     } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
