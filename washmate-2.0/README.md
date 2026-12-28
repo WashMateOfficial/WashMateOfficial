@@ -91,7 +91,7 @@ Do not alter legacy Vercel hosting, production DNS, production payment settings,
 - The transfer amount includes 80% of the service subtotal, the full distance fee, and the full optional tip. WashMate retains 20% of the service subtotal before platform-paid processing costs.
 - The application fee parameter is not used with this separate-charges-and-transfers design.
 - Actual Stripe processing fees are recorded from the charge balance transaction.
-- Refunds and disputes place washer earnings on hold. Full refunds after a washer transfer trigger a transfer reversal; partial refunds require manual payout reconciliation.
+- Admin refunds require human approval and route to the original payment provider (Stripe for new orders; Square only for historical Square payments). Stripe refund.created, refund.updated, refund.failed, and charge.refunded webhooks reconcile the refund queue. Refunds and disputes hold washer earnings; full refunds after a Stripe transfer trigger a separate transfer reversal, while partial refunds after payout require manual reconciliation. The Stripe refund flow does not use reverse_transfer.
 - Washer onboarding uses Stripe Connect embedded onboarding for recipient accounts. The Express dashboard shortcut uses the Accounts v2 Account Links API and is available once Stripe enables the washer's transfers capability.
 
 ## Production blockers
