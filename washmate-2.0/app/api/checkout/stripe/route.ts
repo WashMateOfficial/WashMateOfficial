@@ -19,7 +19,7 @@ async function getCheckoutContext(token: string) {
   if (linkError || !link || new Date(link.expires_at).getTime() <= Date.now()) throw new Error("This checkout link has expired.");
   if (link.used_at) throw new Error("This checkout link has already been used.");
   const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
-    db.from("orders").select("id,order_number,customer_id,provider_id,status,subtotal_cents,distance_fee_cents,tax_cents,total_cents,tip_cents")
+    db.from("orders").select("id,order_number,customer_id,provider_id,status,subtotal_cents,distance_fee_cents,tax_cents,total_cents,tip_cents,booking_details")
       .eq("id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
     db.from("payments").select("id,status,provider_id,payment_provider,amount_cents,stripe_checkout_session_id")
       .eq("order_id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
@@ -93,11 +93,15 @@ export async function POST(request: Request) {
     if (order.tax_cents > 0) throw new Error("Stripe tax collection is not enabled for this staging checkout yet.");
     const totalCents = order.total_cents + tipCents;
     const transferGroup = `washmate_order_${order.id}`;
+    const booking = (order.booking_details ?? {}) as Record<string, unknown>;
+    const contact = (booking.contact ?? {}) as Record<string, unknown>;
+    const customerEmail = typeof contact.email === "string" ? contact.email : "";
     const form = stripeForm({
       mode: "payment",
       success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}&order_id=${order.id}&checkout_token=${token}`,
       cancel_url: `${baseUrl}/checkout/stripe?token=${token}&cancelled=1`,
       client_reference_id: order.id,
+      customer_email: customerEmail || undefined,
       "payment_method_types[0]": "card",
       "line_items[0][price_data][currency]": "usd",
       "line_items[0][price_data][unit_amount]": order.subtotal_cents,
