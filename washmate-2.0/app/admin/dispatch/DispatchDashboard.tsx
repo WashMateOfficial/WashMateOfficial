@@ -93,7 +93,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
       <Link className="brand" href="/"><span className="brand-mark">w</span><span>WashMate</span></Link>
       <div className="dispatch-nav-links">
         <Link className="booking-back" href="/admin/payout-settings">Contractor payouts</Link>
-        <Link className="booking-back" href="/admin/square">Company Square account</Link>
+        <Link className="booking-back" href="/admin/stripe">Stripe Connect</Link>
         <Link className="booking-back" href="/admin/support">Customer service inbox</Link>
         <Link className="booking-back" href="/account">My account</Link>
       </div>
@@ -110,7 +110,7 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
           <button className="button button-light" type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>
         </div>
         <p className="dispatch-help" style={{ marginBottom: 18 }}>
-          Washer eligibility does not depend on being online, a usual service area, or having a personal Square account.
+          Washer eligibility does not depend on being online, a usual service area, or having a personal payment-processor account.
           The system sends the same order notification to all approved washers and uses a database-enforced first-claim-wins assignment.
         </p>
         <div className="equipment-grid" style={{ marginBottom: 20 }}>
@@ -167,8 +167,8 @@ export default function DispatchDashboard({ adminName }: { adminName: string }) 
           <li>Every approved washer receives the same order notification, regardless of online status or usual service area.</li>
           <li>The first washer to successfully claim the order wins. The database prevents a second washer from claiming it.</li>
           <li>Full pickup address is visible only to the assigned washer.</li>
-          <li>After the claim, WashMate collects the customer&apos;s full payment through the company Square merchant account.</li>
-          <li>A verified Square payment event confirms the order and creates the contractor earning ledger entry.</li>
+          <li>After the claim, WashMate collects the customer&apos;s full payment through WashMate's Stripe checkout.</li>
+          <li>A signed Stripe payment event confirms the order and creates the contractor earning ledger entry.</li>
         </ol>
       </aside>
     </section>
