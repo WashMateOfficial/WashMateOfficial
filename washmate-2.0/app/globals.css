@@ -268,3 +268,5 @@
 .form-fieldset{border:0;min-width:0;margin:0}
 .form-fieldset>legend{padding:0;margin:0 0 8px;font-size:9px;letter-spacing:1px;font-weight:700;color:#61736a}
 .review-close:focus-visible{outline-offset:2px}
+
+.choice-card:has(input:focus-visible),.load-card:has(input:focus-visible){outline:3px solid #2f6d50;outline-offset:3px}
