@@ -42,23 +42,33 @@ export async function POST(request: Request) {
     // reviewed adjustment; this route does not silently claw back contractor pay.
     const { data: earning, error: earningLookupError } = await admin.from("contractor_earnings")
       .select("id,status").eq("order_id", refundRequest.order_id).maybeSingle();
-    if (earningLookupError || !earning) {
-      return NextResponse.json({ error: "The contractor earning record is not available. Staff must reconcile the order before issuing this refund." }, { status: 409 });
+    if (earningLookupError) {
+      return NextResponse.json({ error: "The contractor earning record could not be checked. Staff must reconcile the order before issuing this refund." }, { status: 409 });
     }
-    if (earning.status === "paid" || earning.status === "reversed") {
-      return NextResponse.json({ error: "This order has a paid or reversed contractor earning. A staff-reviewed adjustment is required before the refund can be issued." }, { status: 409 });
-    }
-    if (earning.status !== "held") {
-      if (!["pending", "approved", "scheduled", "failed"].includes(earning.status)) {
-        return NextResponse.json({ error: "The contractor earning is in an unsupported state. Staff reconciliation is required before issuing this refund." }, { status: 409 });
+    if (!earning) {
+      const { data: orderForRefund, error: orderLookupError } = await admin.from("orders")
+        .select("status").eq("id", refundRequest.order_id).maybeSingle();
+      if (orderLookupError || !orderForRefund || !["cancelled", "refunded"].includes(orderForRefund.status)) {
+        return NextResponse.json({ error: "The contractor earning record is not available. Staff must reconcile the order before issuing this refund." }, { status: 409 });
       }
-      const { data: heldEarning, error: holdError } = await admin.from("contractor_earnings").update({
-        status: "held",
-        held_reason: "Customer refund is approved or being issued; staff reconciliation required before contractor payout.",
-        updated_at: new Date().toISOString(),
-      }).eq("id", earning.id).eq("status", earning.status).select("id").maybeSingle();
-      if (holdError || !heldEarning) {
-        return NextResponse.json({ error: "The contractor earning could not be secured against payout. No customer refund was issued." }, { status: 409 });
+      // A late Square capture after cancellation intentionally creates no contractor
+      // earning; the customer refund can proceed because there is no contractor balance.
+    } else {
+      if (earning.status === "paid" || earning.status === "reversed") {
+        return NextResponse.json({ error: "This order has a paid or reversed contractor earning. A staff-reviewed adjustment is required before the refund can be issued." }, { status: 409 });
+      }
+      if (earning.status !== "held") {
+        if (!["pending", "approved", "scheduled", "failed"].includes(earning.status)) {
+          return NextResponse.json({ error: "The contractor earning is in an unsupported state. Staff reconciliation is required before issuing this refund." }, { status: 409 });
+        }
+        const { data: heldEarning, error: holdError } = await admin.from("contractor_earnings").update({
+          status: "held",
+          held_reason: "Customer refund is approved or being issued; staff reconciliation required before contractor payout.",
+          updated_at: new Date().toISOString(),
+        }).eq("id", earning.id).eq("status", earning.status).select("id").maybeSingle();
+        if (holdError || !heldEarning) {
+          return NextResponse.json({ error: "The contractor earning could not be secured against payout. No customer refund was issued." }, { status: 409 });
+        }
       }
     }
 
