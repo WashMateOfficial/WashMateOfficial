@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 import { createRequestClient } from "../../../../lib/supabase/server";
 import { createAdminClient } from "../../../../lib/supabase/admin";
-import { getSquarePlatformAccessToken } from "../../../../lib/payments/square";
+import { sendWashMateEmail } from "../../../../lib/resend";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -98,67 +98,84 @@ export async function POST(request: Request) {
   try {
     const auth = await authorize(request);
     if ("response" in auth) return auth.response;
-    const environment = process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox";
-    const host = new URL(request.url).hostname;
-    if (host === "washmate-2-0-preview-tpt9.onrender.com" && environment !== "sandbox") {
-      return NextResponse.json({ error: "The WashMate preview can issue Sandbox checkout links only." }, { status: 503 });
-    }
-    if (environment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
-      return NextResponse.json({ error: "Live Square checkout is disabled. No live checkout link was created." }, { status: 503 });
-    }
-    if (environment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED !== "true") {
-      return NextResponse.json({ error: "Live Square checkout is blocked until WashMate's tax treatment and checkout tax configuration are verified. No checkout link was created." }, { status: 503 });
+
+    if (process.env.STRIPE_ENVIRONMENT?.trim().toLowerCase() !== "sandbox"
+      || !process.env.STRIPE_SECRET_KEY?.trim().startsWith("sk_test_")
+      || !process.env.STRIPE_WEBHOOK_SECRET?.trim().startsWith("whsec_")) {
+      return NextResponse.json({ error: "Stripe sandbox checkout is not fully configured. No payment link was created." }, { status: 503 });
     }
 
     const body = await request.json().catch(() => null);
     const orderId = typeof body?.orderId === "string" ? body.orderId : "";
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     if (body?.action !== "create_checkout_link" || !uuid.test(orderId)) {
-      return NextResponse.json({ error: "Only a valid assigned order can receive a secure checkout link. Washer assignment is handled by the broadcast first-claim workflow." }, { status: 409 });
-    }
-
-    try {
-      await getSquarePlatformAccessToken();
-    } catch {
-      return NextResponse.json({ error: "WashMate's company Square merchant account is not configured. No checkout link was created." }, { status: 503 });
+      return NextResponse.json({ error: "Provide a valid assigned order to prepare its secure Stripe checkout link." }, { status: 400 });
     }
 
     const db = createAdminClient();
     const [{ data: order, error: orderError }, { data: payment, error: paymentError }, { data: pickupHold, error: holdError }] = await Promise.all([
-      db.from("orders").select("id,order_number,customer_id,provider_id,status").eq("id", orderId).maybeSingle(),
-      db.from("payments").select("id,status,provider_id,payment_provider").eq("order_id", orderId).maybeSingle(),
-      db.from("pickup_window_holds").select("status,expires_at").eq("order_id", orderId).maybeSingle(),
+      db.from("orders").select("id,order_number,customer_id,provider_id,status,booking_details")
+        .eq("id", orderId).maybeSingle(),
+      db.from("payments").select("id,status,provider_id,payment_provider")
+        .eq("order_id", orderId).maybeSingle(),
+      db.from("pickup_window_holds").select("status,expires_at")
+        .eq("order_id", orderId).maybeSingle(),
     ]);
-    if (orderError || paymentError || holdError) throw orderError || paymentError || holdError;
+    if (orderError || paymentError || holdError) throw orderError ?? paymentError ?? holdError;
     if (!order || order.status !== "pending_payment" || !order.provider_id || !payment
       || payment.status !== "pending" || payment.provider_id !== order.provider_id
-      || payment.payment_provider !== "square") {
-      return NextResponse.json({ error: "This order is not assigned and awaiting customer payment." }, { status: 409 });
+      || payment.payment_provider !== "stripe") {
+      return NextResponse.json({ error: "This order is not assigned and awaiting Stripe customer payment." }, { status: 409 });
     }
     if (!pickupHold || pickupHold.status !== "held" || new Date(pickupHold.expires_at).getTime() <= Date.now()) {
       return NextResponse.json({ error: "The pickup reservation has expired. The customer must submit a new request with a fresh pickup window." }, { status: 409 });
     }
 
-    await db.from("square_checkout_sessions").update({ expires_at: new Date().toISOString() })
-      .eq("order_id", orderId).is("used_at", null);
-    const holdExpiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const { error: holdExtendError } = await db.from("pickup_window_holds")
-      .update({ expires_at: holdExpiry, updated_at: new Date().toISOString() })
-      .eq("order_id", orderId).eq("status", "held");
-    if (holdExtendError) throw holdExtendError;
+    const now = new Date();
+    const holdExpiry = new Date(now.getTime() + 40 * 60 * 1000).toISOString();
+    const { data: renewedHold, error: renewError } = await db.from("pickup_window_holds")
+      .update({ expires_at: holdExpiry, updated_at: now.toISOString() })
+      .eq("order_id", orderId).eq("status", "held").gt("expires_at", now.toISOString())
+      .select("order_id").maybeSingle();
+    if (renewError || !renewedHold) throw renewError ?? new Error("The pickup reservation expired before checkout could be prepared.");
 
     const checkoutToken = randomBytes(32).toString("hex");
     const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    const { error: tokenError } = await db.from("square_checkout_sessions").upsert({
-      token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt, used_at: null,
+    const expiresAt = new Date(now.getTime() + 35 * 60 * 1000).toISOString();
+    const { error: expireError } = await db.from("payment_checkout_sessions").update({
+      expires_at: now.toISOString(),
+    }).eq("order_id", orderId).is("used_at", null);
+    if (expireError) throw expireError;
+    const { error: tokenError } = await db.from("payment_checkout_sessions").upsert({
+      token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id,
+      expires_at: expiresAt, used_at: null,
     }, { onConflict: "order_id" });
     if (tokenError) throw tokenError;
 
-    const checkoutUrl = new URL("/checkout/square", new URL(request.url).origin);
+    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+    const checkoutUrl = new URL("/checkout/stripe", baseUrl);
     checkoutUrl.searchParams.set("token", checkoutToken);
-    return NextResponse.json({ ok: true, orderNumber: order.order_number, checkoutUrl: checkoutUrl.toString(), checkoutExpiresInMinutes: 30 });
+    const booking = (order.booking_details ?? {}) as Record<string, unknown>;
+    const contact = (booking.contact ?? {}) as Record<string, unknown>;
+    const customerEmail = typeof contact.email === "string" ? contact.email : "";
+    let customerNotified = false;
+    if (customerEmail) {
+      const emailResult = await sendWashMateEmail({
+        to: customerEmail,
+        subject: `Your WashMate order #${order.order_number} is ready for secure payment`,
+        text: `Your washer has been assigned. Complete your secure Stripe checkout within 35 minutes: ${checkoutUrl.toString()}\\n\\nYou have not been charged yet.`,
+        html: `<h2>Your WashMate order is ready</h2><p>Your washer has been assigned. Complete secure Stripe checkout within 35 minutes.</p><p><a href="${checkoutUrl.toString()}">Continue to Stripe checkout</a></p><p>You have not been charged yet.</p>`,
+        idempotencyKey: `admin-stripe-checkout-ready/${orderId}`,
+      });
+      customerNotified = emailResult.ok;
+      if (!emailResult.ok) console.error("WashMate admin Stripe checkout email failed:", emailResult.error);
+    }
+
+    return NextResponse.json({
+      ok: true, orderNumber: order.order_number, checkoutUrl: checkoutUrl.toString(),
+      checkoutExpiresAt: expiresAt, customerNotified,
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Checkout link creation failed." }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Stripe checkout link creation failed." }, { status: 500 });
   }
 }

@@ -451,18 +451,23 @@ export async function POST(request: Request) {
       await processPaidCheckout(db, object, event.id);
     } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
       const sessionId = String(object.id ?? "");
-      const { data: payment } = await db.from("payments").select("id,order_id").eq("stripe_checkout_session_id", sessionId).maybeSingle();
-      if (payment) {
+      // A customer may change the tip or retry checkout, causing an older
+      // Checkout Session to be expired. Only clear the reservation if this
+      // event still refers to the session currently attached to the payment.
+      // Keep the order and payment pending so a fresh Stripe session can be
+      // created while the pickup hold remains valid.
+      const { data: payment, error: paymentLookupError } = await db.from("payments")
+        .select("id,stripe_checkout_session_id,status")
+        .eq("stripe_checkout_session_id", sessionId)
+        .eq("payment_provider", "stripe")
+        .maybeSingle();
+      if (paymentLookupError) throw paymentLookupError;
+      if (payment && payment.status === "pending" && payment.stripe_checkout_session_id === sessionId) {
         const { error: paymentUpdateError } = await db.from("payments").update({
-          status: "failed", updated_at: new Date().toISOString(),
-        }).eq("id", payment.id).eq("status", "pending");
+          stripe_checkout_session_id: null,
+          updated_at: new Date().toISOString(),
+        }).eq("id", payment.id).eq("status", "pending").eq("stripe_checkout_session_id", sessionId);
         if (paymentUpdateError) throw paymentUpdateError;
-        const { error: orderUpdateError } = await db.from("orders").update({
-          status: "cancelled", updated_at: new Date().toISOString(),
-        }).eq("id", payment.order_id).eq("status", "pending_payment");
-        if (orderUpdateError) throw orderUpdateError;
-        const { error: releaseError } = await db.rpc("wm_release_pickup_window_hold", { p_order_id: payment.order_id });
-        if (releaseError) throw releaseError;
       }
     } else if (event.type === "charge.refunded") {
       await processChargeRefund(db, object as StripeCharge, event.id);
