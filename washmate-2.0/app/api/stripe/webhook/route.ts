@@ -205,15 +205,14 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
     .eq("order_id", payment.order_id).eq("contractor_id", payment.provider_id).is("adjustment_of", null).maybeSingle();
   if (earningError) throw earningError;
   if (!earning) return;
-  const proportionalTarget = Math.round(Number(earning.amount_cents) * refunded / chargeAmount);
-  const alreadyReversed = Number(earning.stripe_reversed_cents ?? 0);
-  const reversalDelta = Math.max(0, proportionalTarget - alreadyReversed);
-  if (earning.stripe_transfer_id) {
-    await reverseEarningTransfer(db, earning as Record<string, unknown>, reversalDelta, `washmate-refund-reversal-${eventId}`);
+  if (fullRefund && earning.stripe_transfer_id) {
+    await reverseEarningTransfer(db, earning as Record<string, unknown>, Number(earning.amount_cents), `washmate-refund-reversal-${eventId}`);
   } else {
     await db.from("contractor_earnings").update({
       status: "held",
-      held_reason: fullRefund ? "Customer payment was fully refunded; washer transfer blocked." : "Customer payment was partially refunded; washer transfer held for reconciliation.",
+      held_reason: fullRefund
+        ? "Customer payment was fully refunded; washer transfer blocked pending reconciliation."
+        : "Customer payment was partially refunded; manual allocation and payout reconciliation are required.",
       updated_at: new Date().toISOString(),
     }).eq("id", earning.id);
   }
