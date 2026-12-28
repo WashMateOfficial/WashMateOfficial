@@ -87,6 +87,25 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Review the exact total and explicitly authorize this payment before continuing." }, { status: 428 });
     }
 
+    const authorizationTime = new Date().toISOString();
+    const { error: authorizationEventError } = await db.from("order_events").insert({
+      order_id: order.id,
+      actor_id: link.customer_id,
+      event_type: "customer_payment_authorized",
+      message: `Customer explicitly authorized Stripe checkout for ${(totalCents / 100).toFixed(2)}. This records authorization to proceed; payment is not yet captured.`,
+      metadata: {
+        authorization_version: "washmate-checkout-authorization-v1",
+        authorized_at: authorizationTime,
+        authorized_amount_cents: totalCents,
+        currency: "usd",
+        tip_cents: tipCents,
+        stripe_checkout_session_id: payment.stripe_checkout_session_id,
+        is_test: Boolean(order.is_test),
+      },
+      created_at: authorizationTime,
+    });
+    if (authorizationEventError) throw authorizationEventError;
+
     // A unique key per request avoids reusing an idempotency key whose prior
     // Checkout Session may have expired after a failed database reservation.
     const checkoutAttemptKey = randomUUID();
@@ -102,7 +121,7 @@ export async function POST(request: Request) {
         if (oldSession.status === "complete") {
           return NextResponse.json({ error: "Stripe has already completed this checkout. Wait for WashMate to confirm the order; do not pay again." }, { status: 409 });
         }
-        if (oldSession.status === "open" && Number(oldSession.metadata?.tip_cents ?? 0) === tipCents && oldSession.url) {
+        if (oldSession.status === "open" && oldSession.metadata?.order_id === order.id\n          && Number(oldSession.metadata?.tip_cents ?? 0) === tipCents\n          && Number(oldSession.amount_total) === totalCents && oldSession.url) {
           return NextResponse.json({ url: oldSession.url, sessionId: oldSession.id, totalCents: order.total_cents + tipCents }, { headers: { "Cache-Control": "no-store" } });
         }
         if (oldSession.status === "open") {
@@ -170,28 +189,6 @@ export async function POST(request: Request) {
       idempotencyKey: `washmate-checkout-${order.id}-${checkoutAttemptKey}`,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout URL.");
-
-    const authorizationTime = new Date().toISOString();
-    const { error: authorizationEventError } = await db.from("order_events").insert({
-      order_id: order.id,
-      actor_id: link.customer_id,
-      event_type: "customer_payment_authorized",
-      message: `Customer explicitly authorized Stripe checkout for ${(totalCents / 100).toFixed(2)}. This records authorization to proceed; payment is not yet captured.`,
-      metadata: {
-        authorization_version: "washmate-checkout-authorization-v1",
-        authorized_at: authorizationTime,
-        authorized_amount_cents: totalCents,
-        currency: "usd",
-        tip_cents: tipCents,
-        stripe_checkout_session_id: session.id,
-        is_test: Boolean(order.is_test),
-      },
-      created_at: authorizationTime,
-    });
-    if (authorizationEventError) {
-      await stripeRequest(`/v1/checkout/sessions/${session.id}/expire`, { method: "POST", form: new URLSearchParams(), idempotencyKey: `washmate-expire-unlogged-authorization-${session.id}` });
-      throw authorizationEventError;
-    }
 
     const expireCreatedSession = async () => {
       try {
