@@ -139,30 +139,27 @@ export async function POST(request: Request) {
       p_pickup_date: pickupDate,
     };
 
-    // Reserve the earliest available two-hour slot. If another customer takes
-    // it between the availability read and reservation, try the next slot.
-    let orderRows: CreatedOrder[] | null = null;
-    let reservedWindow: PickupWindow | null = null;
-    let lastReservationError: { code?: string; message?: string } | null = null;
-    for (const slot of availableWindows) {
-      const { data, error } = await admin.rpc("wm_create_checkout_order_with_pickup", {
-        ...orderArgs,
-        p_window_start: slot.window_start,
-      });
-      const rows = data as unknown as CreatedOrder[] | null;
-      if (!error && rows && rows.length > 0) {
-        orderRows = rows;
-        reservedWindow = slot;
-        break;
-      }
-      lastReservationError = error ?? { message: "No order was returned." };
-      const capacityRace = /filled|capacity|available pickup window/i.test(error?.message ?? "");
-      if (!capacityRace) break;
+    // Honor the exact two-hour window selected by the customer. Never silently
+    // substitute an earlier slot when the requested slot is full or unavailable.
+    const requestedWindowStart = String(body.pickupWindowStart ?? "").trim();
+    if (!/^(08|10|12|14|16):00$/.test(requestedWindowStart)) {
+      return fail("Choose one of the available two-hour pickup windows.");
+    }
+    const reservedWindow = availableWindows.find(
+      (slot) => slot.window_start.slice(0, 5) === requestedWindowStart,
+    );
+    if (!reservedWindow) {
+      return fail("That pickup window is no longer available. Please choose another time.", 409, "pickup_window_unavailable");
     }
 
-    if (!orderRows || orderRows.length === 0) {
-      if (lastReservationError) console.error("WashMate pickup reservation failed:", lastReservationError.code ?? "unknown");
-      return fail("We couldn't reserve a pickup appointment for that date. Please choose another date or try again.", 409, "pickup_reservation_conflict");
+    const { data: orderData, error: reservationError } = await admin.rpc("wm_create_checkout_order_with_pickup", {
+      ...orderArgs,
+      p_window_start: reservedWindow.window_start,
+    });
+    const orderRows = orderData as unknown as CreatedOrder[] | null;
+    if (reservationError || !orderRows || orderRows.length === 0) {
+      console.error("WashMate pickup reservation failed:", reservationError?.code ?? "no_order_returned");
+      return fail("We couldn't reserve your selected pickup window. Please choose another time or try again.", 409, "pickup_reservation_conflict");
     }
 
     const order = orderRows[0];
