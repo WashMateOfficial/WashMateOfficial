@@ -20,6 +20,17 @@ export async function POST(request: Request) {
     NextResponse.json({ error: message, code, requestId }, { status });
 
   try {
+    const squareEnvironment = process.env.SQUARE_ENVIRONMENT?.trim().toLowerCase();
+    if (squareEnvironment !== "sandbox" && squareEnvironment !== "production") {
+      return fail("Online checkout is temporarily unavailable while WashMate configures its payment environment.", 503, "checkout_environment_unavailable");
+    }
+    if (squareEnvironment === "production" && process.env.SQUARE_LIVE_CHECKOUT_ENABLED !== "true") {
+      return fail("WashMate is not accepting live orders yet. Please try again later.", 503, "live_checkout_disabled");
+    }
+    if (squareEnvironment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED !== "true") {
+      return fail("WashMate checkout is temporarily unavailable while tax configuration is verified.", 503, "tax_configuration_pending");
+    }
+
     const { user, error: authError } = await createRequestClient(request);
     if (authError || !user) return fail("Please sign in or create a WashMate account before submitting your order.", 401, "authentication_required");
 
