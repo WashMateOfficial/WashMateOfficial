@@ -203,6 +203,35 @@ async function processPaidCheckout(db: ReturnType<typeof createAdminClient>, ses
   if (confirmedEventError) throw confirmedEventError;
 }
 
+async function processRefundUpdated(db: ReturnType<typeof createAdminClient>, refund: Record<string, unknown>, eventId: string) {
+  const refundId = String(refund.id ?? "");
+  if (!refundId) return;
+  const metadata = (refund.metadata ?? {}) as Record<string, unknown>;
+  const requestId = String(metadata.washmate_refund_request_id ?? "");
+  const stripeStatus = String(refund.status ?? "");
+  const requestStatus = stripeStatus === "succeeded"
+    ? "succeeded"
+    : ["failed", "canceled"].includes(stripeStatus) ? "failed" : "processing";
+
+  let update = db.from("refund_requests").update({
+    stripe_refund_id: refundId,
+    status: requestStatus,
+    updated_at: new Date().toISOString(),
+  });
+  if (requestId) {
+    update = update.eq("id", requestId).in("status", ["approved", "processing", "failed", "succeeded"]);
+  } else {
+    update = update.eq("stripe_refund_id", refundId).in("status", ["approved", "processing", "failed", "succeeded"]);
+  }
+  const { error } = await update;
+  if (error) throw error;
+
+  const { error: eventError } = await db.from("payment_webhook_events").update({
+    error_message: null,
+  }).eq("stripe_event_id", eventId);
+  if (eventError) throw eventError;
+}
+
 async function processChargeRefund(db: ReturnType<typeof createAdminClient>, charge: StripeCharge, eventId: string) {
   const paymentIntentId = typeof (charge as Record<string, unknown>).payment_intent === "string" ? String((charge as Record<string, unknown>).payment_intent) : undefined;
   const payment = await getPaymentForCharge(db, charge.id, paymentIntentId);
@@ -440,6 +469,8 @@ export async function POST(request: Request) {
       }
     } else if (event.type === "charge.refunded") {
       await processChargeRefund(db, object as StripeCharge, event.id);
+    } else if (event.type === "refund.updated") {
+      await processRefundUpdated(db, object, event.id);
     } else if (event.type === "transfer.reversed") {
       await processTransferReversed(db, object, event.id);
     } else if (event.type === "transfer.reversal.failed") {
