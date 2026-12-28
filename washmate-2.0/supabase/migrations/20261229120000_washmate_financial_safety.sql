@@ -152,7 +152,8 @@ where p.is_test = false and o.is_test = false;
 create or replace view public.wm_production_orders as
 select o.*
 from public.orders o
-where o.is_test = false;
+where o.is_test = false
+  and not exists (select 1 from public.payments p where p.order_id = o.id and p.is_test);
 
 create or replace view public.wm_production_contractor_earnings as
 select e.*
