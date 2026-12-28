@@ -222,10 +222,10 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
     const { data: payment, error: paymentError } = await admin.from("payments")
       .select("amount_cents,customer_id").eq("id", refundRequest.payment_id).single();
     if (paymentError) throw paymentError;
-    const { data: completed, error: completedError } = await admin.from("square_refunds")
-      .select("amount_cents").eq("payment_id", refundRequest.payment_id).eq("status", "COMPLETED");
+    const { data: completed, error: completedError } = await admin.from("refund_requests")
+      .select("requested_amount_cents").eq("payment_id", refundRequest.payment_id).eq("status", "succeeded");
     if (completedError) throw completedError;
-    const refunded = (completed ?? []).reduce((sum, row) => sum + Number(row.amount_cents), 0);
+    const refunded = (completed ?? []).reduce((sum, row) => sum + Number(row.requested_amount_cents), 0);
     const paymentStatus = refunded >= payment.amount_cents ? "refunded" : "partially_refunded";
     const { error: updateError } = await admin.from("payments").update({
       status: paymentStatus, updated_at: now,
