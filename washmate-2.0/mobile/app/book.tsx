@@ -391,7 +391,7 @@ export default function BookingScreen() {
         )}
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {!!message && <Text accessibilityRole="summary" style={styles.success}>{message}</Text>}
-        <Pressable onPress={() => void startCheckout()} disabled={busy} style={[styles.primaryButton, busy && styles.disabled]}>
+        <Pressable onPress={() => void startCheckout()} disabled={busy || policyConsentLoading || (policyConsentEnabled && !policyConsentAccepted)} style={[styles.primaryButton, (busy || policyConsentLoading || (policyConsentEnabled && !policyConsentAccepted)) && styles.disabled]}>
           {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Submit booking request</Text>}
         </Pressable>
         <Text style={styles.helper}>You are not charged when you submit this request. After a washer claims it, WashMate emails a secure Stripe checkout link. Your card details are entered only on Stripe.</Text>
