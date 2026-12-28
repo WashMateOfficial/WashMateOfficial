@@ -64,8 +64,13 @@ export default function BookingPage() {
   const formRef = useRef<HTMLFormElement>(null);
   const reviewCloseRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const restoringDraft = useRef(false);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+
+  useEffect(() => {
+    if (step === 2) stepHeadingRef.current?.focus();
+  }, [step]);
 
   useEffect(() => {
     if (!submitted) return;
@@ -420,7 +425,7 @@ export default function BookingPage() {
           </section>
 
           {step === 2 && <section className="form-section">
-            <div className="form-section-heading"><span>03</span><div><h2>Tell us about your laundry</h2><p>Choose the type of service and approximate load size.</p></div></div>
+            <div className="form-section-heading"><span>03</span><div><h2 ref={stepHeadingRef} tabIndex={-1}>Tell us about your laundry</h2><p>Choose the type of service and approximate load size.</p></div></div>
             <div className="form-field" style={{ marginTop: 20, padding: 18, border: "1px solid #dfe8df", borderRadius: 14, background: "#fbfcf8" }}>
               <span>PICKUP DATE *</span>
               <p style={{ margin: "7px 0 12px", color: "#66756c", fontSize: 13 }}>Choose your date, then select one of the five available two-hour pickup windows. Times are shown in Central Time.</p>
