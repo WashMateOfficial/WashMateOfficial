@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       }
       const [{ data: order, error: orderError }, { data: payment, error: paymentError }, { data: connected, error: connectedError }, { data: refunds, error: refundsError }] = await Promise.all([
         db.from("orders").select("id,status,provider_id,customer_id,total_cents,tip_cents,is_test").eq("id", earning.order_id).maybeSingle(),
-        db.from("payments").select("status,payment_provider,stripe_charge_id,amount_cents,currency,provider_id,customer_id,is_test,stripe_transfer_group").eq("order_id", earning.order_id).eq("payment_provider", "stripe").maybeSingle(),
+        db.from("payments").select("status,payment_provider,stripe_charge_id,amount_cents,currency,provider_id,customer_id,is_test,stripe_transfer_group,tip_cents").eq("order_id", earning.order_id).eq("payment_provider", "stripe").maybeSingle(),
         db.from("stripe_connected_accounts").select("stripe_account_id,transfers_status").eq("provider_id", earning.contractor_id).maybeSingle(),
         db.from("refund_requests").select("id,status").eq("order_id", earning.order_id).in("status", ["pending_review", "approved", "processing", "succeeded"]),
       ]);
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       }
       if (!payment || payment.status !== "succeeded" || !payment.stripe_charge_id ||
           payment.customer_id !== order.customer_id || payment.provider_id !== earning.contractor_id ||
-          payment.is_test || payment.amount_cents !== order.total_cents + Number(payment.tip_cents ?? order.tip_cents ?? 0) ||
+          payment.is_test || payment.amount_cents !== order.total_cents + Number(payment.tip_cents ?? 0) ||
           String(payment.currency ?? "").toLowerCase() !== "usd") {
         results.push({ earningId: earning.id, status: "skipped", reason: "A matching successful production Stripe charge is required before payout." });
         continue;
