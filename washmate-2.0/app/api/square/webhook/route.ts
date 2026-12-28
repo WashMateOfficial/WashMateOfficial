@@ -165,27 +165,51 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
   const squareStatus = refund.status ?? "";
   const status = squareStatus === "COMPLETED" ? "succeeded"
     : ["FAILED", "REJECTED"].includes(squareStatus) ? "failed" : "processing";
+  const now = new Date().toISOString();
+
+  const { error: squareRefundError } = await admin.from("square_refunds").update({
+    status: squareStatus,
+    updated_at: now,
+  }).eq("square_refund_id", refund.id);
+  if (squareRefundError) throw squareRefundError;
+
   const { data: refundRequest, error } = await admin.from("refund_requests").update({
     status,
     square_refund_id: refund.id,
-    updated_at: new Date().toISOString(),
+    updated_at: now,
   }).eq("square_refund_id", refund.id).select("id,payment_id,order_id,ticket_id").maybeSingle();
   if (error) throw error;
   if (!refundRequest) return;
 
+  if (status === "processing" || status === "succeeded") {
+    // Keep unpaid contractor earnings out of payout batches while a customer
+    // refund is pending or completed. Paid earnings require a separately
+    // reviewed adjustment; this handler never silently rewrites a paid ledger.
+    const { error: holdError } = await admin.from("contractor_earnings").update({
+      status: "held",
+      held_reason: "Customer refund is processing or has completed; staff reconciliation required.",
+      updated_at: now,
+    }).eq("order_id", refundRequest.order_id).in("status", ["pending", "approved", "scheduled"]);
+    if (holdError) throw holdError;
+  }
+
   if (status === "succeeded") {
-    const { data: payment, error: paymentError } = await admin.from("payments").select("amount_cents,customer_id").eq("id", refundRequest.payment_id).single();
+    const { data: payment, error: paymentError } = await admin.from("payments")
+      .select("amount_cents,customer_id").eq("id", refundRequest.payment_id).single();
     if (paymentError) throw paymentError;
-    const { data: completed, error: completedError } = await admin.from("refund_requests").select("requested_amount_cents")
-      .eq("payment_id", refundRequest.payment_id).eq("status", "succeeded");
+    const { data: completed, error: completedError } = await admin.from("square_refunds")
+      .select("amount_cents").eq("payment_id", refundRequest.payment_id).eq("status", "COMPLETED");
     if (completedError) throw completedError;
-    const refunded = (completed ?? []).reduce((sum, row) => sum + row.requested_amount_cents, 0);
+    const refunded = (completed ?? []).reduce((sum, row) => sum + Number(row.amount_cents), 0);
     const paymentStatus = refunded >= payment.amount_cents ? "refunded" : "partially_refunded";
-    const { error: updateError } = await admin.from("payments").update({ status: paymentStatus, updated_at: new Date().toISOString() }).eq("id", refundRequest.payment_id);
+    const { error: updateError } = await admin.from("payments").update({
+      status: paymentStatus, updated_at: now,
+    }).eq("id", refundRequest.payment_id);
     if (updateError) throw updateError;
     if (paymentStatus === "refunded") {
-      const { error: orderError } = await admin.from("orders").update({ status: "refunded", updated_at: new Date().toISOString() })
-        .eq("id", refundRequest.order_id).neq("status", "refunded");
+      const { error: orderError } = await admin.from("orders").update({
+        status: "refunded", updated_at: now,
+      }).eq("id", refundRequest.order_id).neq("status", "refunded");
       if (orderError) throw orderError;
     }
     await captureServerAnalyticsEvent(
@@ -201,14 +225,21 @@ async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refu
     );
   }
 
-  await admin.from("support_messages").insert({
-    ticket_id: refundRequest.ticket_id,
-    sender_type: "system",
-    body: status === "succeeded" ? "Square confirmed that your approved refund was successful."
-      : status === "failed" ? "Square could not complete your approved refund. WashMate staff will review the result."
-      : "Your approved refund is still processing with Square.",
-    metadata: { square_refund_id: refund.id, square_event_id: eventId, refund_status: status },
-  });
+  const { data: existingMessage, error: messageLookupError } = await admin.from("support_messages")
+    .select("id").eq("ticket_id", refundRequest.ticket_id)
+    .contains("metadata", { square_event_id: eventId }).maybeSingle();
+  if (messageLookupError) throw messageLookupError;
+  if (!existingMessage) {
+    const { error: messageError } = await admin.from("support_messages").insert({
+      ticket_id: refundRequest.ticket_id,
+      sender_type: "system",
+      body: status === "succeeded" ? "Square confirmed that your approved refund was successful."
+        : status === "failed" ? "Square could not complete your approved refund. WashMate staff will review the result."
+        : "Your approved refund is still processing with Square.",
+      metadata: { square_refund_id: refund.id, square_event_id: eventId, refund_status: status },
+    });
+    if (messageError) throw messageError;
+  }
 }
 
 export async function POST(request: Request) {
