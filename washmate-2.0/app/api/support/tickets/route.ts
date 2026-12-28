@@ -110,6 +110,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Your support ticket was saved, but the refund amount could not be reserved. WashMate staff will review ticket #" + ticket.ticket_number + "." , ticketNumber: ticket.ticket_number }, { status: 409 });
       }
       refundRequestId = reservedRefundId;
+      const { error: holdError } = await admin.from("contractor_earnings").update({
+        status: "held",
+        held_reason: "Customer refund request is awaiting human review.",
+        updated_at: new Date().toISOString(),
+      }).eq("order_id", order.id).in("status", ["pending", "approved", "scheduled"]);
+      if (holdError) throw holdError;
       const { error: refundMessageError } = await admin.from("support_messages").insert({
         ticket_id: ticket.id, sender_type: "system",
         body: "Refund request received. It is pending human review. No refund has been issued.",
