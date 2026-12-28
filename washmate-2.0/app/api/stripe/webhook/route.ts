@@ -253,7 +253,9 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
     status?: string;
     metadata?: Record<string, unknown>;
   }> }>(`/v1/charges/${encodeURIComponent(charge.id)}/refunds?limit=100`);
-  if (!Array.isArray(refundList.data)) throw new Error("Stripe refund list was unavailable; retry reconciliation.");
+  if (!Array.isArray(refundList.data) || refundList.data.length === 0) {
+    throw new Error("Stripe refund records were not available yet; retry reconciliation.");
+  }
 
   let succeededRefundedCents = 0;
   let hasPendingRefund = false;
