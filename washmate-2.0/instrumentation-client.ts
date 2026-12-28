@@ -11,6 +11,9 @@ if (token) {
     capture_pageview: false,
     autocapture: false,
     disable_session_recording: true,
+    // WashMate currently uses PostHog for event analytics and identity only.
+    // Do not download the optional survey renderer and its dependencies.
+    disable_surveys: true,
     capture_pageleave: true,
     debug: process.env.NODE_ENV === "development",
   });
