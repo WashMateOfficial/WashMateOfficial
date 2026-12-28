@@ -144,7 +144,32 @@ export async function POST(request: Request) {
       idempotencyKey: `washmate-checkout-${order.id}-${payment.stripe_checkout_session_id ?? "initial"}`,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout URL.");
-    const { error: paymentUpdateError } = await db.from("payments").update({
+
+    const expireCreatedSession = async () => {
+      try {
+        await stripeRequest(`/v1/checkout/sessions/${session.id}/expire`, {
+          method: "POST",
+          form: new URLSearchParams(),
+          idempotencyKey: `washmate-expire-orphan-session-${session.id}`,
+        });
+      } catch {
+        // A session can already be expired or completed; preserve the original database error.
+      }
+    };
+    const restorePaymentReservation = async () => {
+      await db.from("payments").update({
+        stripe_checkout_session_id: null,
+        amount_cents: payment.amount_cents,
+        tip_cents: payment.tip_cents ?? 0,
+        updated_at: new Date().toISOString(),
+      }).eq("id", payment.id).eq("status", "pending");
+      await db.from("orders").update({
+        tip_cents: order.tip_cents ?? 0,
+        updated_at: new Date().toISOString(),
+      }).eq("id", order.id).eq("status", "pending_payment");
+    };
+
+    const { data: paymentUpdated, error: paymentUpdateError } = await db.from("payments").update({
       payment_provider: "stripe",
       stripe_checkout_session_id: session.id,
       stripe_transfer_group: transferGroup,
@@ -152,15 +177,32 @@ export async function POST(request: Request) {
       stripe_processing_fee_estimated_cents: Math.round(totalCents * 0.029) + 30,
       tip_cents: tipCents,
       updated_at: new Date().toISOString(),
-    }).eq("id", payment.id).eq("status", "pending");
-    if (paymentUpdateError) throw paymentUpdateError;
-    const { error: orderUpdateError } = await db.from("orders").update({
+    }).eq("id", payment.id).eq("status", "pending").select("id").maybeSingle();
+    if (paymentUpdateError || !paymentUpdated) {
+      await expireCreatedSession();
+      if (paymentUpdateError) throw paymentUpdateError;
+      throw new Error("This payment reservation changed while checkout was being prepared. Refresh your order and try again.");
+    }
+
+    const { data: orderUpdated, error: orderUpdateError } = await db.from("orders").update({
       tip_cents: tipCents,
       updated_at: new Date().toISOString(),
-    }).eq("id", order.id).eq("status", "pending_payment");
-    if (orderUpdateError) throw orderUpdateError;
-    const { error: tokenExtendError } = await db.from("payment_checkout_sessions").update({ expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }).eq("order_id", order.id);
-    if (tokenExtendError) throw tokenExtendError;
+    }).eq("id", order.id).eq("status", "pending_payment").select("id").maybeSingle();
+    if (orderUpdateError || !orderUpdated) {
+      await restorePaymentReservation();
+      await expireCreatedSession();
+      if (orderUpdateError) throw orderUpdateError;
+      throw new Error("This order changed while checkout was being prepared. Refresh your order and try again.");
+    }
+
+    const { error: tokenExtendError } = await db.from("payment_checkout_sessions").update({
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    }).eq("order_id", order.id);
+    if (tokenExtendError) {
+      await restorePaymentReservation();
+      await expireCreatedSession();
+      throw tokenExtendError;
+    }
     return NextResponse.json({ url: session.url, sessionId: session.id, totalCents }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("WashMate Stripe checkout creation failed:", error);
