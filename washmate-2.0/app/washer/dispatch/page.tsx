@@ -27,6 +27,9 @@ type BroadcastOrder = {
   estimated_bag_count: number | null;
   requested_pickup_window_start: string | null;
   requested_pickup_window_end: string | null;
+  orderTotalCents: number | null;
+  washerPayoutCents: number | null;
+  distanceMiles: number | null;
 };
 
 function addressLabel(address: Record<string, unknown>) {
@@ -58,15 +61,14 @@ export default function WasherDispatchPage() {
     if (error) setNotice(error.message);
     else setClaimed((data ?? []) as ClaimedOrder[]);
 
-    const { data: broadcasts, error: broadcastError } = await supabase
-      .from("washer_order_broadcasts")
-      .select("id,order_id,pickup_zip,service_type,estimated_weight_lbs,estimated_bag_count,requested_pickup_window_start,requested_pickup_window_end")
-      .eq("washer_id", id)
-      .is("claimed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(50);
-    if (broadcastError) setNotice(broadcastError.message);
-    else setAvailable((broadcasts ?? []) as BroadcastOrder[]);
+    try {
+      const response = await fetch("/api/washer/dispatch/available", { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Available orders could not be loaded.");
+      setAvailable(Array.isArray(result.orders) ? result.orders as BroadcastOrder[] : []);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Available orders could not be loaded.");
+    }
   }, [supabase]);
 
   useEffect(() => {
@@ -184,6 +186,11 @@ export default function WasherDispatchPage() {
                   <strong>New WashMate order</strong>
                   <p>{order.pickup_zip ? `Pickup area ZIP ${order.pickup_zip}` : "Kansas City metro pickup"}</p>
                   <small>{order.estimated_bag_count ?? "—"} bags · {order.estimated_weight_lbs ? `${Number(order.estimated_weight_lbs).toFixed(1)} lb estimated` : "Weight pending"} · {order.service_type ?? "Laundry service"}</small>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "5px 12px", maxWidth: 360, marginTop: 10, fontSize: 13 }}>
+                    <span>Customer order total</span><strong>{order.orderTotalCents === null ? "Unavailable" : `${(order.orderTotalCents / 100).toFixed(2)}`}</strong>
+                    <span>Your estimated payout</span><strong>{order.washerPayoutCents === null ? "Pending" : `${(order.washerPayoutCents / 100).toFixed(2)}`}</strong>
+                    <span>Distance from your registered service address</span><strong>{order.distanceMiles === null ? "Unavailable" : `About ${order.distanceMiles.toFixed(1)} mi`}</strong>
+                  </div>
                   {order.requested_pickup_window_start ? <small>Requested pickup: {new Date(order.requested_pickup_window_start).toLocaleString("en-US", { timeZone: "America/Chicago" })}</small> : null}
                 </div>
                 <button className="button button-dark" type="button" disabled={busy} onClick={() => void claimOrder(order.order_id)}>{busy ? "Claiming…" : "Claim this order"}</button>
