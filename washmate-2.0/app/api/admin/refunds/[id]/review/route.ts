@@ -22,6 +22,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     .select("id,ticket_id,status,requested_amount_cents").maybeSingle();
   if (error) return NextResponse.json({ error: "Could not update the refund review." }, { status: 500 });
   if (!refund) return NextResponse.json({ error: "This refund is no longer awaiting review." }, { status: 409 });
+  if (decision === "approved") {
+    const { error: holdError } = await admin.from("contractor_earnings").update({
+      status: "held",
+      held_reason: "Customer refund approved for review; staff reconciliation required before contractor payout.",
+      updated_at: new Date().toISOString(),
+    }).eq("order_id", (await admin.from("refund_requests").select("order_id").eq("id", refund.id).single()).data?.order_id ?? "")
+      .in("status", ["pending", "approved", "scheduled"]);
+    if (holdError) return NextResponse.json({ error: "Refund was approved, but the contractor earning could not be placed on hold. Staff review is required." }, { status: 500 });
+  }
   await admin.from("support_messages").insert({
     ticket_id: refund.ticket_id, sender_type: "admin", sender_id: user.id,
     body: decision === "approved"
