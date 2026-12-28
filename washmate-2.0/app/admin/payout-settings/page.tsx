@@ -134,12 +134,12 @@ export default function PayoutSettingsPage() {
             <button className="button button-light" type="button" disabled={loading} onClick={() => void refresh()}>Refresh records</button>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12, marginTop: 16 }}>
-            <div><strong>Contractor share</strong><p style={{ margin: "5px 0", color: "#637168" }}>65% of laundry subtotal</p></div>
-            <div><strong>Pickup & delivery</strong><p style={{ margin: "5px 0", color: "#637168" }}>Full $5.99 fee to contractor</p></div>
-            <div><strong>WashMate gross share</strong><p style={{ margin: "5px 0", color: "#637168" }}>35% of laundry subtotal</p></div>
+            <div><strong>Contractor share</strong><p style={{ margin: "5px 0", color: "#637168" }}>80% of laundry subtotal</p></div>
+            <div><strong>Pickup & delivery</strong><p style={{ margin: "5px 0", color: "#637168" }}>Distance compensation passed through</p></div>
+            <div><strong>WashMate gross share</strong><p style={{ margin: "5px 0", color: "#637168" }}>20% of laundry subtotal</p></div>
           </div>
           <p style={{ color: "#637168", fontSize: 12, lineHeight: 1.6, marginBottom: 0 }}>
-            Processing fees, taxes, refunds and operating expenses are separate. The 35% gross share is not net profit.
+            Processing fees, taxes, refunds and operating expenses are separate. The 20% gross share is not net profit.
             Four or more bags require a custom quote.
           </p>
         </section>
