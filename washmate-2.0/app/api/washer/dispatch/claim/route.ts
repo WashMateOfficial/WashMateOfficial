@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   }
   try {
     const stripeAccount = await stripeRequest<{
-      configuration?: { recipient?: { capabilities?: { stripe_balance?: { stripe_transfers?: { status?: string } } } };
+      configuration?: { recipient?: { capabilities?: { stripe_balance?: { stripe_transfers?: { status?: string } } } } };
     }>(`/v2/core/accounts/${connected.stripe_account_id}?include%5B%5D=configuration.recipient`, {
       apiVersion: STRIPE_V2_API_VERSION,
     });
