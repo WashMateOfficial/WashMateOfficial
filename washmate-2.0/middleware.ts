@@ -32,18 +32,10 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  // Refreshes the auth token when needed. Do not remove this call.
-  try {
-    await supabase.auth.getUser();
-  } catch (error) {
-    // A revoked, expired, or otherwise missing refresh token should sign this
-    // browser out cleanly instead of turning every subsequent request into a 500.
-    // Do not hide unrelated auth/network errors.
-    const authError = error as { code?: string };
-    if (authError?.code !== "refresh_token_not_found") {
-      throw error;
-    }
-
+  // Supabase Auth normally RETURNS refresh failures in { error }; it does not
+  // necessarily throw them. Handle both forms so a stale browser session is
+  // cleared and the visitor can continue as signed out.
+  const clearStaleAuthCookies = () => {
     const projectRef = new URL(supabaseUrl).hostname.split(".")[0];
     const authCookieName = `sb-${projectRef}-auth-token`;
     const staleAuthCookies = request.cookies
@@ -59,6 +51,19 @@ export async function middleware(request: NextRequest) {
         secure: request.nextUrl.protocol === "https:",
       });
     });
+  };
+
+  try {
+    const { error } = await supabase.auth.getUser();
+    if (error?.code === "refresh_token_not_found") {
+      clearStaleAuthCookies();
+    }
+  } catch (error) {
+    const authError = error as { code?: string };
+    if (authError?.code !== "refresh_token_not_found") {
+      throw error;
+    }
+    clearStaleAuthCookies();
   }
 
   return response;
