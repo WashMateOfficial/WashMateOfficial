@@ -233,7 +233,7 @@ export async function POST(request: Request) {
       }
     } else {
       const holdNow = new Date().toISOString();
-      const holdExpiry = new Date(Date.now() + 40 * 60 * 1000).toISOString();
+      const holdExpiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
       const { data: activeHold, error: holdError } = await db.from("pickup_window_holds")
         .update({ expires_at: holdExpiry, updated_at: holdNow })
         .eq("order_id", order.id).eq("status", "held").gt("expires_at", holdNow)
