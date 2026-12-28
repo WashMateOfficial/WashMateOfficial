@@ -77,7 +77,12 @@ export default function WasherPayoutsPage() {
     setWorking(true);
     setMessage("");
     try {
-      const data = await getJson<{ authorizationUrl?: string }>("/api/square/connect/start");
+      const response = await fetch("/api/square/connect/start", { method: "POST", cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = typeof data?.error === "string" ? data.error : `Request failed (${response.status}).`;
+        throw new Error(message);
+      }
       if (!data.authorizationUrl) throw new Error("Square did not return an authorization link. Please try again.");
       window.location.assign(data.authorizationUrl);
     } catch (error) {
