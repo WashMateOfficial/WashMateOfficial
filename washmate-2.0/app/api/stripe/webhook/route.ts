@@ -210,6 +210,18 @@ async function processChargeRefund(db: ReturnType<typeof createAdminClient>, cha
   const chargeAmount = Math.max(1, Number(charge.amount ?? payment.amount_cents));
   const refunded = Math.max(0, Number(charge.amount_refunded ?? 0));
   const fullRefund = charge.refunded === true || refunded >= chargeAmount;
+
+  const refundCollection = (charge as Record<string, unknown>).refunds as { data?: Array<{ id?: string; status?: string }> } | undefined;
+  for (const refund of refundCollection?.data ?? []) {
+    if (!refund.id) continue;
+    const refundStatus = refund.status === "succeeded" ? "succeeded"
+      : ["failed", "canceled"].includes(String(refund.status)) ? "failed" : "processing";
+    const { error: refundRequestUpdateError } = await db.from("refund_requests").update({
+      status: refundStatus,
+      updated_at: new Date().toISOString(),
+    }).eq("stripe_refund_id", refund.id);
+    if (refundRequestUpdateError) throw refundRequestUpdateError;
+  }
   const { error: paymentError } = await db.from("payments").update({
     status: fullRefund ? "refunded" : "partially_refunded",
     updated_at: new Date().toISOString(),
