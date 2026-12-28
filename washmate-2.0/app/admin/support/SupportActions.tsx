@@ -33,6 +33,7 @@ export function RefundActions({ id, status, providerRefundId }: { id: string; st
   return <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
     {status === "pending_review" && <><button className="button button-dark" disabled={busy} onClick={()=>act("approve")}>Review & approve</button><button className="button button-light" disabled={busy} onClick={()=>act("reject")}>Reject</button></>}
     {(status === "approved" || (status === "failed" && !providerRefundId)) && <button className="button button-dark" disabled={busy} onClick={issue}>{status === "approved" ? "Issue approved refund" : "Retry refund submission"}</button>}
+    {providerRefundId && <small>Provider refund ID: {providerRefundId}</small>}
     {message && <small role="status">{message}</small>}
   </div>;
 }
