@@ -33,6 +33,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "WashMate's secure Square checkout is not configured. Please contact WashMate." }, { status: 503 });
   }
 
+  const squareApplicationId = process.env.SQUARE_APPLICATION_ID?.trim();
+  if (!squareApplicationId) {
+    return NextResponse.json({ error: "WashMate's Square application is not configured. Please contact WashMate." }, { status: 503 });
+  }
+
   const details = (order.booking_details ?? {}) as { contact?: Record<string, unknown> };
   const contact = details.contact ?? {};
   const pickup = (order.pickup_address ?? {}) as Record<string, unknown>;
@@ -42,7 +47,7 @@ export async function GET(request: Request) {
     paymentId: payment.id,
     amountCents: order.total_cents,
     serviceSubtotalCents: order.subtotal_cents,
-    squareApplicationId: process.env.SQUARE_APPLICATION_ID ?? "",
+    squareApplicationId,
     squareLocationId: platformSquare.locationId,
     squareEnvironment: process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox",
     billing: {
