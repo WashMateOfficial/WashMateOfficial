@@ -68,7 +68,7 @@ Required server-side preview variables:
 
 - STRIPE_ENVIRONMENT=sandbox
 - STRIPE_SECRET_KEY — test key beginning with sk_test_
-- NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY — test publishable key beginning with pk_test_
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is optional; hosted Checkout does not use Stripe.js or require a publishable key.
 - STRIPE_WEBHOOK_SECRET — signing secret for the test-mode webhook endpoint
 
 The customer booking API fails closed until all required Stripe staging configuration is present. Keep all secret keys and webhook signing secrets server-side; never place them in browser or mobile environment variables.
