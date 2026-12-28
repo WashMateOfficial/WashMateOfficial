@@ -22,7 +22,7 @@ export default async function AccountPage() {
   if (profile?.role === "admin") redirect("/admin/dispatch");
 
   const { data: pickupOrders } = await supabase.from("orders")
-    .select("id,order_number,status,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
+    .select("id,order_number,status,provider_id,pickup_window_start,pickup_window_end,delivery_window_start,delivery_window_end")
     .eq("customer_id", user.id).in("status", ["awaiting_washer_claim","pending_payment","placed","pickup_scheduled","en_route_to_pickup","arrived_at_pickup","picked_up","processing","ready","out_for_delivery","delivered"])
     .order("created_at", { ascending: false }).limit(10);
 
@@ -61,7 +61,7 @@ export default async function AccountPage() {
             {profile?.role === "admin" && <><Link className="button button-light" href="/admin/dispatch">Open dispatch center <span>→</span></Link><Link className="button button-light" href="/admin/washers">Review washer applications <span>→</span></Link><Link className="button button-light" href="/admin/reviews">Washer reviews & achievements <span>→</span></Link><Link className="button button-light" href="/admin/complaints">Customer complaints & points <span>→</span></Link><Link className="button button-light" href="/admin/support">Customer service inbox <span>→</span></Link><Link className="button button-light" href="/admin/receipts">Private receipt archive <span>→</span></Link><Link className="button button-light" href="/admin/laundromats">Review laundromat applications <span>→</span></Link></>}
           </div>
           <p style={{ fontSize: 13, color: "#69756d", marginTop: 24 }}>Paid orders appear below after Square verifies payment. Your order status and one-hour return window are shown here as your washer updates each checkpoint.</p>
-          <CustomerOrderTimeline orders={pickupOrders ?? []} initialEvents={orderEvents ?? []} />
+          <CustomerOrderTimeline customerId={user.id} orders={pickupOrders ?? []} initialEvents={orderEvents ?? []} />
           <CustomerNotifications customerId={user.id} initialNotifications={notifications ?? []} />
           <CustomerOrderReviews />
         </div>
