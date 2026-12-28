@@ -100,11 +100,6 @@ export async function POST(request: Request) {
     if ("response" in auth) return auth.response;
     const environment = process.env.SQUARE_ENVIRONMENT === "production" ? "production" : "sandbox";
     const host = new URL(request.url).hostname;
-    try {
-      await getSquarePlatformAccessToken();
-    } catch {
-      return NextResponse.json({ error: "WashMate's company Square merchant account is not configured. No checkout link was created." }, { status: 503 });
-    }
     if (host === "washmate-2-0-preview-tpt9.onrender.com" && environment !== "sandbox") {
       return NextResponse.json({ error: "The WashMate preview can issue Sandbox checkout links only." }, { status: 503 });
     }
@@ -114,14 +109,56 @@ export async function POST(request: Request) {
     if (environment === "production" && process.env.SQUARE_TAX_CONFIGURATION_VERIFIED !== "true") {
       return NextResponse.json({ error: "Live Square checkout is blocked until WashMate's tax treatment and checkout tax configuration are verified. No checkout link was created." }, { status: 503 });
     }
+
     const body = await request.json().catch(() => null);
     const orderId = typeof body?.orderId === "string" ? body.orderId : "";
-    if (body?.action !== "create_checkout_link") {
-      return NextResponse.json({ error: "Manual washer assignment is disabled. Orders are broadcast to all approved washers; the first washer to claim an order receives it." }, { status: 409 });
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (body?.action !== "create_checkout_link" || !uuid.test(orderId)) {
+      return NextResponse.json({ error: "Only a valid assigned order can receive a secure checkout link. Washer assignment is handled by the broadcast first-claim workflow." }, { status: 409 });
     }
-    const providerId = "";
-    return NextResponse.json({ error: "Manual washer assignment is disabled. Use the approved-washer broadcast and first-claim workflow." }, { status: 409 });
+
+    try {
+      await getSquarePlatformAccessToken();
+    } catch {
+      return NextResponse.json({ error: "WashMate's company Square merchant account is not configured. No checkout link was created." }, { status: 503 });
+    }
+
+    const db = createAdminClient();
+    const [{ data: order, error: orderError }, { data: payment, error: paymentError }, { data: pickupHold, error: holdError }] = await Promise.all([
+      db.from("orders").select("id,order_number,customer_id,provider_id,status").eq("id", orderId).maybeSingle(),
+      db.from("payments").select("id,status,provider_id,payment_provider").eq("order_id", orderId).maybeSingle(),
+      db.from("pickup_window_holds").select("status,expires_at").eq("order_id", orderId).maybeSingle(),
+    ]);
+    if (orderError || paymentError || holdError) throw orderError || paymentError || holdError;
+    if (!order || order.status !== "pending_payment" || !order.provider_id || !payment
+      || payment.status !== "pending" || payment.provider_id !== order.provider_id
+      || payment.payment_provider !== "square") {
+      return NextResponse.json({ error: "This order is not assigned and awaiting customer payment." }, { status: 409 });
+    }
+    if (!pickupHold || pickupHold.status !== "held" || new Date(pickupHold.expires_at).getTime() <= Date.now()) {
+      return NextResponse.json({ error: "The pickup reservation has expired. The customer must submit a new request with a fresh pickup window." }, { status: 409 });
+    }
+
+    await db.from("square_checkout_sessions").update({ expires_at: new Date().toISOString() })
+      .eq("order_id", orderId).is("used_at", null);
+    const holdExpiry = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const { error: holdExtendError } = await db.from("pickup_window_holds")
+      .update({ expires_at: holdExpiry, updated_at: new Date().toISOString() })
+      .eq("order_id", orderId).eq("status", "held");
+    if (holdExtendError) throw holdExtendError;
+
+    const checkoutToken = randomBytes(32).toString("hex");
+    const tokenHash = createHash("sha256").update(checkoutToken).digest("hex");
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const { error: tokenError } = await db.from("square_checkout_sessions").insert({
+      token_hash: tokenHash, order_id: orderId, customer_id: order.customer_id, expires_at: expiresAt,
+    });
+    if (tokenError) throw tokenError;
+
+    const checkoutUrl = new URL("/checkout/square", process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin);
+    checkoutUrl.searchParams.set("token", checkoutToken);
+    return NextResponse.json({ ok: true, orderNumber: order.order_number, checkoutUrl: checkoutUrl.toString(), checkoutExpiresInMinutes: 30 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Assignment failed." }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Checkout link creation failed." }, { status: 500 });
   }
 }
