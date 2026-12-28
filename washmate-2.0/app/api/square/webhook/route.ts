@@ -163,17 +163,16 @@ async function createReceipts(
 
 async function reconcileRefund(admin: ReturnType<typeof createAdminClient>, refund: SquareRefund | undefined, eventId: string) {
   if (!refund?.id) return;
-  const squareStatus = refund.status ?? "";
+  const now = new Date().toISOString();
+  const { data: squareRefundRecord, error: squareRefundError } = await admin.from("square_refunds")
+    .select("refund_request_id,status").eq("square_refund_id", refund.id).maybeSingle();
+  if (squareRefundError) throw squareRefundError;
+  const terminalStatuses = ["COMPLETED", "FAILED", "REJECTED"];
+  const squareStatus = squareRefundRecord?.status && terminalStatuses.includes(squareRefundRecord.status)
+    ? squareRefundRecord.status
+    : (refund.status ?? "");
   const status = squareStatus === "COMPLETED" ? "succeeded"
     : ["FAILED", "REJECTED"].includes(squareStatus) ? "failed" : "processing";
-  const now = new Date().toISOString();
-
-  const { data: squareRefundRecord, error: squareRefundError } = await admin.from("square_refunds").update({
-    status: squareStatus,
-    updated_at: now,
-  }).eq("square_refund_id", refund.id)
-    .select("refund_request_id").maybeSingle();
-  if (squareRefundError) throw squareRefundError;
 
   let refundRequest: { id: string; payment_id: string; order_id: string; ticket_id: string; requested_amount_cents: number } | null = null;
   if (squareRefundRecord?.refund_request_id) {
