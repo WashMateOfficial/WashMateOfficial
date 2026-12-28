@@ -35,14 +35,20 @@ export async function GET(request: Request) {
 
   const orderIds = [...new Set((earnings ?? []).map(row => row.order_id))];
   const contractorIds = [...new Set((earnings ?? []).map(row => row.contractor_id))];
-  const [{ data: orders, error: ordersError }, { data: contractors, error: contractorsError }] = await Promise.all([
+  const [{ data: orders, error: ordersError }, { data: contractors, error: contractorsError }, { data: refunds, error: refundsError }] = await Promise.all([
     orderIds.length ? db.from("orders").select("id,order_number,status").in("id", orderIds) : Promise.resolve({ data: [], error: null }),
     contractorIds.length ? db.from("profiles").select("id,full_name").in("id", contractorIds) : Promise.resolve({ data: [], error: null }),
+    orderIds.length ? db.from("refund_requests").select("id,order_id,status,requested_amount_cents").in("order_id", orderIds) : Promise.resolve({ data: [], error: null }),
   ]);
-  if (ordersError || contractorsError) return NextResponse.json({ error: "Contractor and order details could not be loaded." }, { status: 500 });
+  if (ordersError || contractorsError || refundsError) return NextResponse.json({ error: "Contractor, order, or refund details could not be loaded." }, { status: 500 });
 
   const orderById = new Map((orders ?? []).map(row => [row.id, row]));
   const contractorById = new Map((contractors ?? []).map(row => [row.id, row.full_name]));
+  const refundsByOrder = new Map<string, typeof refunds>();
+  for (const refund of refunds ?? []) {
+    const existing = refundsByOrder.get(refund.order_id) ?? [];
+    refundsByOrder.set(refund.order_id, [...existing, refund]);
+  }
   return NextResponse.json({
     earnings: (earnings ?? []).map(row => {
       const order = orderById.get(row.order_id);
@@ -51,6 +57,7 @@ export async function GET(request: Request) {
         order_number: order?.order_number ?? null,
         order_status: order?.status ?? "unknown",
         contractor_name: contractorById.get(row.contractor_id) || "Approved washer",
+        refunds: refundsByOrder.get(row.order_id) ?? [],
       };
     }),
     batches: batches ?? [],
