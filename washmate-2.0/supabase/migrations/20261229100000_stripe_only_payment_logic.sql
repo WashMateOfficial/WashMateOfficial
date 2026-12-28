@@ -215,3 +215,97 @@ $$;
 
 revoke all on function public.wm_reserve_refund_request(uuid,uuid,uuid,uuid,integer,text) from public, anon, authenticated;
 grant execute on function public.wm_reserve_refund_request(uuid,uuid,uuid,uuid,integer,text) to service_role;
+
+
+-- Replace legacy assignment accounting triggers with Stripe-only 80/20 accounting.
+drop trigger if exists wm_square_accounting_after_order_assignment on public.orders;
+drop trigger if exists wm_square_accounting_before_payment_assignment on public.payments;
+
+drop function if exists public.wm_square_accounting_after_order_assignment();
+drop function if exists public.wm_apply_square_accounting_for_order(uuid);
+drop function if exists public.wm_square_accounting_before_payment_assignment();
+
+create or replace function public.wm_stripe_accounting_after_order_assignment()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_washer_share integer;
+  v_washmate_share integer;
+begin
+  if old.provider_id is null and new.provider_id is not null then
+    if new.status <> 'pending_payment' or coalesce(new.estimated_bag_count,0) < 1 then
+      raise exception 'Order is not eligible for Stripe washer assignment';
+    end if;
+    v_washer_share := round(new.subtotal_cents * 0.80)::integer
+      + greatest(coalesce(new.distance_fee_cents,0),0);
+    v_washmate_share := round(new.subtotal_cents * 0.20)::integer;
+    update public.orders
+      set commission_rate_bps = 2000,
+          commission_cents = v_washmate_share,
+          washer_share_cents = v_washer_share,
+          updated_at = now()
+    where id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger wm_stripe_accounting_after_order_assignment
+after update of provider_id on public.orders
+for each row
+when (old.provider_id is null and new.provider_id is not null)
+execute function public.wm_stripe_accounting_after_order_assignment();
+
+create or replace function public.wm_stripe_accounting_before_payment_assignment()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order public.orders%rowtype;
+  v_washer_share integer;
+  v_washmate_share integer;
+  v_estimated_fee integer;
+begin
+  if old.provider_id is null and new.provider_id is not null
+     and new.payment_provider = 'stripe' and new.status = 'pending' then
+    select * into v_order from public.orders where id = new.order_id for update;
+    if not found or v_order.provider_id is distinct from new.provider_id
+       or v_order.status <> 'pending_payment'
+       or coalesce(v_order.estimated_bag_count,0) < 1 then
+      raise exception 'Stripe payment washer assignment does not match an eligible order';
+    end if;
+    v_washer_share := round(v_order.subtotal_cents * 0.80)::integer
+      + greatest(coalesce(v_order.distance_fee_cents,0),0);
+    v_washmate_share := round(v_order.subtotal_cents * 0.20)::integer;
+    v_estimated_fee := round(v_order.total_cents * 0.029)::integer + 30;
+    if v_washer_share < 0 or v_washmate_share < v_estimated_fee then
+      raise exception 'Order total is too low to cover estimated Stripe processing; checkout blocked';
+    end if;
+    update public.orders
+      set commission_rate_bps = 2000,
+          commission_cents = v_washmate_share,
+          washer_share_cents = v_washer_share,
+          updated_at = now()
+    where id = new.order_id;
+    new.platform_fee_cents := 0;
+    new.washer_target_cents := v_washer_share;
+    new.stripe_processing_fee_estimated_cents := v_estimated_fee;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger wm_stripe_accounting_before_payment_assignment
+before update of provider_id on public.payments
+for each row
+execute function public.wm_stripe_accounting_before_payment_assignment();
+
+revoke all on function public.wm_stripe_accounting_after_order_assignment() from public, anon, authenticated;
+revoke all on function public.wm_stripe_accounting_before_payment_assignment() from public, anon, authenticated;
+grant execute on function public.wm_stripe_accounting_after_order_assignment() to service_role;
+grant execute on function public.wm_stripe_accounting_before_payment_assignment() to service_role;
