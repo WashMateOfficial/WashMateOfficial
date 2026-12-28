@@ -27,8 +27,8 @@ begin
     return new;
   end if;
 
-  if new.status <> 'paid' then
-    raise exception 'A Stripe transfer reference requires the earning status to be paid';
+  if new.status not in ('paid','held','reversed') then
+    raise exception 'A Stripe transfer reference requires a paid, held, or reversed earning state';
   end if;
 
   if not exists (
@@ -49,7 +49,7 @@ begin
     raise exception 'Stripe washer transfers require a delivered, fully paid production order assigned to the earning owner';
   end if;
 
-  if exists (
+  if new.status = 'paid' and exists (
     select 1 from public.refund_requests r
     where r.order_id = new.order_id
       and r.status in ('pending_review','approved','processing','succeeded')
