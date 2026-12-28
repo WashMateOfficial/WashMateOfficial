@@ -1,0 +1,149 @@
+import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { stripeRequest, stripeForm } from "@/lib/payments/stripe";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function hashToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+async function getCheckoutContext(token: string) {
+  if (!/^[0-9a-f]{64}$/i.test(token)) throw new Error("This checkout link is invalid.");
+  const db = createAdminClient();
+  const { data: link, error: linkError } = await db.from("payment_checkout_sessions")
+    .select("order_id,customer_id,expires_at,used_at")
+    .eq("token_hash", hashToken(token)).maybeSingle();
+  if (linkError || !link || new Date(link.expires_at).getTime() <= Date.now()) throw new Error("This checkout link has expired.");
+  if (link.used_at) throw new Error("This checkout link has already been used.");
+  const [{ data: order, error: orderError }, { data: payment, error: paymentError }] = await Promise.all([
+    db.from("orders").select("id,order_number,customer_id,provider_id,status,subtotal_cents,distance_fee_cents,tax_cents,total_cents,tip_cents")
+      .eq("id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
+    db.from("payments").select("id,status,provider_id,payment_provider,amount_cents,stripe_checkout_session_id")
+      .eq("order_id", link.order_id).eq("customer_id", link.customer_id).maybeSingle(),
+  ]);
+  if (orderError || paymentError || !order || !payment) throw new Error("The order could not be found.");
+  if (order.status !== "pending_payment" || !order.provider_id || payment.provider_id !== order.provider_id || payment.status !== "pending" || payment.payment_provider !== "stripe") {
+    throw new Error("This order is not ready for Stripe checkout.");
+  }
+  return { db, link, order, payment };
+}
+
+export async function GET(request: Request) {
+  try {
+    const token = new URL(request.url).searchParams.get("token") ?? "";
+    const { order } = await getCheckoutContext(token);
+    const baseCents = Math.max(0, order.total_cents);
+    const subtotalCents = Math.max(0, order.subtotal_cents);
+    return NextResponse.json({
+      orderNumber: order.order_number,
+      subtotalCents,
+      distanceFeeCents: Math.max(0, order.distance_fee_cents ?? 0),
+      taxCents: Math.max(0, order.tax_cents ?? 0),
+      baseCents,
+      tipOptions: [0, 10, 15, 20].map((percent) => ({
+        percent,
+        amountCents: percent === 0 ? 0 : Math.round(subtotalCents * percent / 100),
+      })),
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Checkout is unavailable." }, { status: 400 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json().catch(() => null);
+    const token = typeof body?.token === "string" ? body.token : "";
+    const tipCents = Number(body?.tipCents ?? 0);
+    const { db, order, payment } = await getCheckoutContext(token);
+    const allowedTips = [0, 10, 15, 20].map((percent) => percent === 0 ? 0 : Math.round(order.subtotal_cents * percent / 100));
+    if (!Number.isInteger(tipCents) || !allowedTips.includes(tipCents)) {
+      return NextResponse.json({ error: "Choose one of the available tip amounts." }, { status: 400 });
+    }
+
+    if (payment.stripe_checkout_session_id) {
+      try {
+        const oldSession = await stripeRequest<{ id: string; status?: string }>(`/v1/checkout/sessions/${payment.stripe_checkout_session_id}`);
+        if (oldSession.status === "open") {
+          await stripeRequest(`/v1/checkout/sessions/${oldSession.id}/expire`, { method: "POST", form: new URLSearchParams() });
+        }
+      } catch {
+        // A previous session may already be complete or expired. The webhook remains authoritative.
+      }
+    }
+
+    const baseUrl = new URL(request.url).origin;
+    const totalCents = order.total_cents + tipCents;
+    const transferGroup = `washmate_order_${order.id}`;
+    const form = stripeForm({
+      mode: "payment",
+      success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}&order_id=${order.id}&checkout_token=${token}`,
+      cancel_url: `${baseUrl}/checkout/stripe?token=${token}&cancelled=1`,
+      client_reference_id: order.id,
+      "payment_method_types[0]": "card",
+      "line_items[0][price_data][currency]": "usd",
+      "line_items[0][price_data][unit_amount]": order.subtotal_cents,
+      "line_items[0][price_data][product_data][name]": "WashMate laundry service",
+      "line_items[0][quantity]": 1,
+      "metadata[order_id]": order.id,
+      "metadata[customer_id]": order.customer_id,
+      "metadata[provider_id]": order.provider_id,
+      "metadata[tip_cents]": tipCents,
+      "metadata[transfer_group]": transferGroup,
+      "payment_intent_data[transfer_group]": transferGroup,
+      "payment_intent_data[metadata][order_id]": order.id,
+      "payment_intent_data[metadata][customer_id]": order.customer_id,
+      "payment_intent_data[metadata][provider_id]": order.provider_id,
+      "payment_intent_data[metadata][tip_cents]": tipCents,
+      "expires_at": Math.floor(Date.now() / 1000) + 30 * 60,
+    });
+    let itemIndex = 1;
+    if (order.distance_fee_cents > 0) {
+      form.set(`line_items[${itemIndex}][price_data][currency]`, "usd");
+      form.set(`line_items[${itemIndex}][price_data][unit_amount]`, String(order.distance_fee_cents));
+      form.set(`line_items[${itemIndex}][price_data][product_data][name]`, "Pickup and delivery distance");
+      form.set(`line_items[${itemIndex}][quantity]`, "1");
+      itemIndex++;
+    }
+    if (order.tax_cents > 0) {
+      form.set(`line_items[${itemIndex}][price_data][currency]`, "usd");
+      form.set(`line_items[${itemIndex}][price_data][unit_amount]`, String(order.tax_cents));
+      form.set(`line_items[${itemIndex}][price_data][product_data][name]`, "Sales tax");
+      form.set(`line_items[${itemIndex}][quantity]`, "1");
+      itemIndex++;
+    }
+    if (tipCents > 0) {
+      form.set(`line_items[${itemIndex}][price_data][currency]`, "usd");
+      form.set(`line_items[${itemIndex}][price_data][unit_amount]`, String(tipCents));
+      form.set(`line_items[${itemIndex}][price_data][product_data][name]`, "Optional washer tip — 100% goes to your washer");
+      form.set(`line_items[${itemIndex}][quantity]`, "1");
+    }
+
+    const session = await stripeRequest<{ id: string; url: string }>("/v1/checkout/sessions", {
+      method: "POST",
+      form,
+      idempotencyKey: `washmate-checkout-${order.id}-${tipCents}`,
+    });
+    if (!session.url) throw new Error("Stripe did not return a checkout URL.");
+    const { error: paymentUpdateError } = await db.from("payments").update({
+      payment_provider: "stripe",
+      stripe_checkout_session_id: session.id,
+      amount_cents: totalCents,
+      tip_cents: tipCents,
+      updated_at: new Date().toISOString(),
+    }).eq("id", payment.id).eq("status", "pending");
+    if (paymentUpdateError) throw paymentUpdateError;
+    const { error: orderUpdateError } = await db.from("orders").update({
+      tip_cents: tipCents,
+      updated_at: new Date().toISOString(),
+    }).eq("id", order.id).eq("status", "pending_payment");
+    if (orderUpdateError) throw orderUpdateError;
+    return NextResponse.json({ url: session.url, sessionId: session.id, totalCents }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("WashMate Stripe checkout creation failed:", error);
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Secure checkout could not be started." }, { status: 400 });
+  }
+}
