@@ -9,14 +9,14 @@ export async function GET(request: Request) {
   const postalCode = (params.get("zip") ?? "").trim();
   const serviceType = (params.get("serviceType") ?? "").trim();
 
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return NextResponse.json({ error: "Choose a valid pickup date." }, { status: 400 });
   }
   const parsedDate = new Date(`${date}T00:00:00.000Z`);
   if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
     return NextResponse.json({ error: "Choose a valid pickup date." }, { status: 400 });
   }
-  if (!/^\\d{5}$/.test(postalCode)) {
+  if (!/^\d{5}$/.test(postalCode)) {
     return NextResponse.json({ error: "Enter a valid five-digit pickup ZIP code to check washer availability." }, { status: 400 });
   }
   if (!["wash-fold", "mixed"].includes(serviceType)) {
