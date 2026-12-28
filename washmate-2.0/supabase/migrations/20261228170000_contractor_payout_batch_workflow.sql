@@ -303,11 +303,17 @@ begin
 
   select * into v_batch from public.contractor_payout_batches
   where id = p_batch_id for update;
-  if not found or v_batch.status not in ('draft','approved') then
-    raise exception 'Only a draft or approved batch can be cancelled before external payment begins';
+  if not found or v_batch.status not in ('draft','approved','processing') then
+    raise exception 'Only a draft, approved, or processing batch can be cancelled';
+  end if;
+  if v_batch.status = 'processing' and exists (
+    select 1 from public.contractor_earnings
+    where payout_batch_id = p_batch_id and status = 'paid'
+  ) then
+    raise exception 'A batch with recorded successful payouts cannot be cancelled';
   end if;
 
-  if v_batch.status = 'approved' then
+  if v_batch.status in ('approved','processing') then
     update public.contractor_earnings
     set status = 'failed',
         failure_reason = 'Payout batch cancelled by administrator before external payment.',
