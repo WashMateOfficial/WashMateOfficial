@@ -125,12 +125,13 @@ export async function POST(request: Request) {
     const session = await stripeRequest<{ id: string; url: string }>("/v1/checkout/sessions", {
       method: "POST",
       form,
-      idempotencyKey: `washmate-checkout-${order.id}-${tipCents}`,
+      idempotencyKey: `washmate-checkout-${order.id}-${tipCents}-${Math.floor(Date.now() / 1000)}`,
     });
     if (!session.url) throw new Error("Stripe did not return a checkout URL.");
     const { error: paymentUpdateError } = await db.from("payments").update({
       payment_provider: "stripe",
       stripe_checkout_session_id: session.id,
+      stripe_transfer_group: transferGroup,
       amount_cents: totalCents,
       tip_cents: tipCents,
       updated_at: new Date().toISOString(),
@@ -141,6 +142,7 @@ export async function POST(request: Request) {
       updated_at: new Date().toISOString(),
     }).eq("id", order.id).eq("status", "pending_payment");
     if (orderUpdateError) throw orderUpdateError;
+    await db.from("payment_checkout_sessions").update({ expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }).eq("order_id", order.id);
     return NextResponse.json({ url: session.url, sessionId: session.id, totalCents }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("WashMate Stripe checkout creation failed:", error);
