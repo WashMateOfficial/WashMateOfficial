@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     const { supabase, user } = await createRequestClient(request);
     if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-    if (profile?.role !== "provider" && profile?.role !== "admin") return NextResponse.json({ error: "Only authorized WashMate accounts can connect Square." }, { status: 403 });
+    if (profile?.role !== "admin") return NextResponse.json({ error: "Only WashMate administrators can connect the company Square merchant account." }, { status: 403 });
     const clientId = process.env.SQUARE_APPLICATION_ID;
     const redirectUri = process.env.SQUARE_OAUTH_REDIRECT_URL;
     if (!clientId || !redirectUri || !process.env.SQUARE_APPLICATION_SECRET || !process.env.SQUARE_TOKEN_ENCRYPTION_KEY) {
