@@ -168,7 +168,7 @@ export async function POST(request: Request) {
     // approved washer. Deliver immediately when the worker secret is configured;
     // pending rows remain durable for the scheduled retry worker otherwise.
     const dispatchWorkerSecret = process.env.DISPATCH_WORKER_SECRET;
-    if (dispatchWorkerSecret && !order.is_test) {
+    if (dispatchWorkerSecret && stripeEnvironment !== "sandbox") {
       try {
         // Call the same Render instance over its local HTTP listener. Calling
         // request.url here sends a server-to-server request through Render's
