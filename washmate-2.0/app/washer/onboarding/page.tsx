@@ -105,6 +105,7 @@ export default function WasherOnboardingPage() {
           <span className="mini-label">YOUR APPLICATION</span>
           <h2>{data.application.first_name} {data.application.last_name}</h2>
           <p className="dispatch-help">Application status: <strong>{data.application.application_status.replaceAll("_", " ")}</strong> · Background screening: <strong>{data.application.screening_status.replaceAll("_", " ")}</strong></p>
+          <p className="dispatch-help"><strong>Payout setup comes after application approval.</strong> You do not need to connect Stripe to submit your application or receive its review. Once WashMate approves your application, you can complete payout onboarding. Paid-order claiming has separate payout eligibility checks.</p>
           <p className="dispatch-help">A separate background-check disclosure and authorization will be provided before a screening is ordered. The interest-form acknowledgment is not formal screening authorization. Do not enter a Social Security number or upload other identity numbers in this page.</p>
         </div>
 
