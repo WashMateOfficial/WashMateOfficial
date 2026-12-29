@@ -16,13 +16,14 @@ export default function Home() {
 
   return (
     <main>
-      <nav className="nav wrap">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <nav className="nav wrap" aria-label="Main navigation">
         <a className="brand" href="#" aria-label="WashMate home"><span className="brand-mark">w</span><span>WashMate</span></a>
         <div className="nav-links"><a href="#how">How it works</a><a href="#services">Services</a><a href="#providers">For providers</a><a href="/reviews">Customer reviews</a></div>
         <a className="nav-cta" href="/auth">Sign in <span>↗</span></a>
       </nav>
 
-      <section className="hero wrap">
+      <section className="hero wrap" id="main-content" tabIndex={-1}>
         <div className="hero-copy">
           <div className="eyebrow"><span className="eyebrow-dot" /> LAUNDRY DAY, MADE LIGHTER</div>
           <h1>More living.<br /><em>Less laundry.</em></h1>
@@ -53,7 +54,7 @@ export default function Home() {
       <section className="section wrap" id="services">
         <div className="section-heading"><div><span className="mini-label">A FRESH TAKE ON THE EVERYDAY</span><h2>Laundry care that<br /><em>fits your life.</em></h2></div><p>Choose what you need. We’ll help connect you with a local laundry pro who can take it from here.</p></div>
         <div className="service-grid">
-          {services.map((service) => <button className={selected === service.id ? "service-card selected" : "service-card"} key={service.id} onClick={() => { setSelected(service.id); trackAnalyticsEvent("service_interest_selected", { service_type: service.id }); }}><span className="service-icon">{service.icon}</span><span className="service-title">{service.name}</span><span className="service-detail">{service.detail}</span><span className="service-bottom"><strong>{service.price}</strong><span className="circle-arrow">↗</span></span></button>)}
+          {services.map((service) => <button type="button" aria-pressed={selected === service.id} className={selected === service.id ? "service-card selected" : "service-card"} key={service.id} onClick={() => { setSelected(service.id); trackAnalyticsEvent("service_interest_selected", { service_type: service.id }); }}><span className="service-icon">{service.icon}</span><span className="service-title">{service.name}</span><span className="service-detail">{service.detail}</span><span className="service-bottom"><strong>{service.price}</strong><span className="circle-arrow">↗</span></span></button>)}
         </div>
         <div className="selection-note"><span className="selection-check">✓</span><span><strong>{selectedService.name}</strong> selected. Final services, availability, and pricing will be confirmed before launch.</span></div><a className="button button-dark service-continue" href={`/book?service=${selected}`}>Continue with {selectedService.name} <span>→</span></a>
       </section>
