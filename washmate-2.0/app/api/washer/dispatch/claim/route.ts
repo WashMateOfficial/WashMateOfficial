@@ -95,15 +95,18 @@ export async function POST(request: Request) {
   }
 
   const [{ data: assignedOrder, error: assignedOrderError }, { data: payment, error: paymentError }] = await Promise.all([
-    db.from("orders").select("id,order_number,customer_id,provider_id,is_test")
+    db.from("orders").select("id,order_number,customer_id,provider_id,is_test,total_cents,tip_cents")
       .eq("id", orderId).eq("provider_id", user.id).maybeSingle(),
-    db.from("payments").select("id,status,provider_id,payment_provider,is_test")
+    db.from("payments").select("id,status,provider_id,payment_provider,is_test,amount_cents,tip_cents,stripe_payment_intent_id,stripe_charge_id")
       .eq("order_id", orderId).maybeSingle(),
   ]);
   if (assignedOrderError || paymentError || !assignedOrder || !payment
     || payment.status !== "succeeded" || payment.provider_id !== user.id
     || payment.payment_provider !== "stripe"
-    || Boolean(payment.is_test) !== Boolean(assignedOrder.is_test)) {
+    || Boolean(payment.is_test) !== Boolean(assignedOrder.is_test)
+    || Number(payment.amount_cents) !== Number(assignedOrder.total_cents) + Number(assignedOrder.tip_cents ?? 0)
+    || Number(payment.tip_cents ?? 0) !== Number(assignedOrder.tip_cents ?? 0)
+    || !payment.stripe_payment_intent_id || !payment.stripe_charge_id) {
     return NextResponse.json({
       ok: true, assigned: true, orderNumber: claim.order_number,
       earningsLedgerPending: true,
@@ -111,19 +114,10 @@ export async function POST(request: Request) {
     });
   }
 
-  if (!assignedOrder.is_test) {
-    const { error: earningError } = await db.rpc("wm_create_contractor_earning_for_paid_order", {
-      p_order_id: orderId,
-    });
-    if (earningError) {
-      console.error("WashMate paid-order earning creation needs review:", earningError.message);
-      return NextResponse.json({
-        ok: true, assigned: true, orderNumber: assignedOrder.order_number,
-        earningsLedgerPending: true,
-        message: "The paid order is assigned. Its washer earnings record needs administrator reconciliation before payout.",
-      });
-    }
-  }
+  // The claim RPC creates the production earning in the same database transaction
+  // as the single-winner assignment. Do not call the public compatibility RPC here:
+  // it can create a second ledger attempt and its legacy Square guard is not used by
+  // the Stripe-native private implementation invoked inside the claim transaction.
 
   return NextResponse.json({
     ok: true,
