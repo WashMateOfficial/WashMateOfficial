@@ -2,84 +2,97 @@
 
 ## Intended backend
 
-The previously identified populated WashMate backend is:
+WashMate 2.0 uses Supabase for:
 
-- **Project name:** Washmate
-- **Project ref:** `nloqshcqimmcxobrmepo`
-- **Region:** `us-west-2`
+- PostgreSQL application data.
+- Supabase Auth for customer, washer, and admin authentication.
+- Row Level Security (RLS) and database-side authorization.
+- Server-side operations that require privileged database access.
 
-A separate project named `washmate56@gmail.com's Project` with ref `tkjmgxiyajbioxgzjglp` was previously identified as an isolated test project. Confirm the current project status and intended environment in Supabase before running migrations or connecting Render. Never point a production service at an isolated test database or vice versa.
+The project has previously identified a populated WashMate Supabase project (`nloqshcqimmcxobrmepo`) and a separate isolated test project (`tkjmgxiyajbioxgzjglp`). These references are historical configuration notes, not proof of current project status. Before configuring Vercel or running database work, verify the exact project name, reference, owner, and intended environment in the Supabase dashboard. Never point a preview deployment at production data by assumption.
 
-## Application architecture
+## Application and hosting
 
-- Customer, washer, and admin authentication: Supabase Auth.
-- Application data and authorization: Supabase Postgres with Row Level Security.
-- Customer checkout and washer-connected payment processing: Square.
-- Payment confirmation, refunds, disputes, and OAuth revocation: signed Square webhooks.
-- Hosting target: Render. The currently audited Render service is a preview service, not a verified production service.
+- Application: Next.js 15 App Router in `washmate-2.0`.
+- Hosting target: a new Vercel project, not yet created.
+- Vercel application root: `washmate-2.0`.
+- Authentication and database: Supabase.
+- Payments in preview: Stripe Sandbox only.
+- Intended future customer domain: `washloop.net`; do not attach or change DNS during preparation.
 
-Clerk and Stripe instructions in older project notes are obsolete for this WashMate 2.0 branch. Do not configure Clerk or Stripe as prerequisites for this implementation unless the owner explicitly changes the architecture.
+The app directory contains its own `package.json`. The repository root is a separate pnpm workspace with a root install guard. Configure Vercel to use the app directory as its Root Directory so the root workspace install script is not invoked.
 
 ## Environment variables
 
-The Render preview has been observed with variable names for the Supabase URL and anon key. Verify the values in Render without copying secrets into chat or source control:
+Configure values in the Vercel project only after the correct preview Supabase project is confirmed. Do not paste secret values into chat, commit them, or include them in logs.
+
+Client-visible configuration:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or the appropriate Supabase publishable key supported by the project)
 
-The URL must point to the intended Supabase project. Use a publishable/anon key in browser code. The service-role key, if required by server-side admin operations, must remain server-only and must never use a `NEXT_PUBLIC_*` name.
+Server-only configuration, as required by the code paths being enabled:
 
-Square configuration is separate from Supabase. The preview uses Square Sandbox and requires the server-only application credentials, OAuth callback, webhook signature key, webhook notification URL, token encryption key, and `SQUARE_LIVE_CHECKOUT_ENABLED=false`. See `.env.example` and the root README. Never paste secret values into a repository, issue, PR, or chat.
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `STRIPE_SECRET_KEY` — test-mode key only in preview.
+- `STRIPE_WEBHOOK_SECRET` — test webhook signing secret.
+- `STRIPE_CONNECT_WEBHOOK_SECRET` — test Connect webhook signing secret.
+- `RESEND_API_KEY`
+- `DISPATCH_WORKER_SECRET`
+
+Other public configuration may include:
+
+- `NEXT_PUBLIC_SITE_URL` — use the exact Vercel preview origin during preview testing; use `https://washloop.net` only after an approved domain cutover.
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — only if the current UI requires it; use a test-mode publishable key.
+- Analytics identifiers, if analytics are intentionally enabled for the preview.
+
+Never expose the service-role key, Stripe secret keys, webhook signing secrets, Resend API keys, or dispatch secrets through a `NEXT_PUBLIC_*` variable. Keep live Stripe credentials out of preview.
 
 ## Database migration safety
 
-The repository now contains a substantial sequence of versioned marketplace, dispatch, Square checkout, accounting, review, and launch-pricing migrations. The migration files in GitHub do not prove which migrations have been applied to a particular Supabase project.
+The repository contains versioned SQL migrations, but their presence in GitHub does not prove that they have been applied to any particular Supabase project.
 
-Before applying any migration:
+Before applying a migration:
 
-1. Confirm the exact Supabase project ref and whether it is preview/test or production.
+1. Confirm the exact Supabase project reference and whether it is isolated preview/test or production.
 2. Inspect that project's migration history and current schema.
-3. Check whether the migration is already applied.
+3. Compare the recorded history with the repository; investigate missing historical migration files rather than recreating or guessing their SQL.
 4. Review the SQL for destructive operations, data changes, security-definer functions, grants, RLS policy changes, and payment/accounting effects.
-5. Apply additive migrations to the isolated preview/test database first.
-6. Verify the resulting schema, RLS policies, and role behavior before considering production.
+5. Apply only reviewed, necessary migrations to the isolated preview/test project first.
+6. Verify schema, RLS policies, and role behavior after application.
 
-Do not reapply initial schema migrations or run the full migration directory blindly. Do not modify production data or apply production migrations as part of a preview fix.
+Do not replay the full migration directory blindly. Do not change production records or apply production migrations as part of deployment preparation.
 
 ## Security requirements
 
 - Keep RLS enabled on every exposed table.
-- Authorization must use trusted database role data, not user-editable auth metadata.
+- Enforce authorization using trusted server/database role data, not user-editable auth metadata.
 - Never expose the service-role key in browser or mobile code.
-- Financial tables and webhook records must remain inaccessible to browser roles.
-- Admin workflows must enforce admin authorization in database policy/function logic.
-- Do not permit anonymous customer order insertion.
-- Validate customer, provider, and admin access with separate test accounts.
-- Preserve the broadcast dispatch policy: notify every approved washer; the first successful claim wins; reveal the full pickup address only to the assigned washer.
-- Keep Square webhook signature verification and event idempotency enabled.
+- Keep financial tables and webhook records inaccessible to browser roles.
+- Enforce admin actions in server and database authorization logic.
+- Do not allow anonymous customer order insertion.
+- Test customer, washer, and admin permissions with separate accounts.
+- Preserve the dispatch privacy rule: approved washers may receive the dispatch notification, the first successful claim wins, and the full pickup address is visible only to the assigned washer and authorized admins.
+- Verify signed webhook requests and event idempotency before enabling payment-related preview tests.
 
-## Launch blockers to verify
+## Preview acceptance checklist
 
-- Confirm the current Supabase Auth email, redirect, recovery, and leaked-password protection settings.
-- Confirm the intended Render preview points to the correct isolated test database.
-- Confirm service catalog entries, provider services, approved washers, service areas, and operating capacity in the intended test database.
-- Verify the migration history against the current repository; do not infer completion from migration files alone.
-- The booking page and checkout database function currently calculate $2.79/lb with a $35 minimum plus a $5.99 pickup/delivery fee. This conflicts with the owner's previously approved $25/$35/$45 tiered pricing. Do not enable checkout until the owner confirms how each tier maps to a load and the UI, database calculation, payment amount, and washer accounting are updated together.
-- The order creation function currently stores zero tax and marks tax treatment as `tax_configuration_pending_review`. Do not enable live checkout until applicable tax treatment and collection are reviewed and implemented.
-- Verify Square Sandbox OAuth, payment capture, signed webhook, refund, dispute, and seller proceeds reconciliation with a test washer.
-- Verify RLS and role separation using customer, washer, and admin accounts before real customer data is accepted.
+- Confirm Supabase Auth email confirmation, redirect, password recovery, and leaked-password protection settings.
+- Confirm Vercel preview environment variables point to the intended non-production Supabase project.
+- Confirm the service catalog, washer approvals, service coverage, availability, and capacity in the test environment.
+- Verify that an eligible verified/available washer is required before the customer can proceed to payment.
+- Test customer booking, washer claim, customer checkout, saved payment method behavior, webhook reconciliation, and order status progression using Stripe Sandbox.
+- Verify that the washer's 80% service share is not transferred until order completion is confirmed; validate distance-fee and tip pass-through accounting separately.
+- Verify refund, dispute, and audit behavior in sandbox.
+- Review pricing and tax handling before any live checkout.
+- Confirm no live payment key or production customer data is used in preview.
 
 ## Safe rollout sequence
 
-1. Keep preview/test Supabase credentials separate from any production credentials.
-2. Confirm Supabase Auth settings and the correct project ref in Render.
-3. Verify migration state and apply only reviewed, missing migrations to the preview/test database.
-4. Verify service catalog, provider applications, coverage, and capacity in the test environment.
-5. Confirm the exact owner-approved pricing tier mapping and update the estimate and server-side calculation consistently.
-6. Review tax treatment and implement tax calculation/collection before any live payment.
-7. Test Square Sandbox OAuth, checkout, webhook idempotency, receipt records, refunds, and washer seller proceeds.
-8. Run RLS, role, pricing, order-state, and payment integration tests.
-9. Create a separate Render production service with separately verified production environment variables and domain.
-10. Obtain explicit production cutover approval before changing customer traffic or applying production database migrations.
-
-Production DNS, the legacy Vercel application, production payment credentials, and production database records remain unchanged during preview development.
+1. Resolve Vercel team billing so a separate project can be created.
+2. Create the Vercel project connected to `WashMateOfficial/WashMateOfficial`, using `washmate-2.0` as its Root Directory.
+3. Configure only verified preview Supabase credentials and Stripe Sandbox secrets.
+4. Deploy a private preview and complete authentication, RLS, booking, dispatch, payment, and order-progression acceptance tests.
+5. Attach `washloop.net` only after preview acceptance and separate owner approval.
+6. Perform a production readiness review, including production Supabase credentials, live payment authorization, legal/tax review, and rollback planning.
+7. Obtain explicit approval before production deployment, DNS changes, production database migrations, or enabling live payments and payouts.

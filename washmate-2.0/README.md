@@ -6,15 +6,16 @@ A clean, independently maintained rebuild of WashMate.
 
 - Preserve the legacy application while the replacement is developed.
 - Keep new work on reviewed branches until reviewed and explicitly approved.
-- Render is the primary hosting and staging path; do not restore the legacy Vercel deployment unless explicitly reconsidered.
-- Use Stripe Sandbox credentials only in the preview environment.
+- **Hosting target:** Vercel, using the `washmate-2.0` application directory.
+- **Backend:** Existing WashMate Supabase backend, with a separately verified non-production project for preview testing.
+- **Payments:** Stripe Sandbox credentials only in preview. Never activate live charges or payouts as part of preview work.
 - Never commit secrets, API keys, passwords, customer data, or provider identity documents.
 
 ## Product direction
 
 WashMate is a two-sided laundry marketplace: customers place orders, independent laundry providers fulfill them, and WashMate earns configured service commissions.
 
-Initial intended market: Greater Kansas City, Missouri and Kansas. Exact launch ZIP codes must be confirmed before accepting live orders.
+The initial intended market and exact service coverage must be confirmed in the application configuration before accepting orders. A customer must not proceed to payment unless an eligible, verified, available washer can serve the requested location.
 
 ## Run locally
 
@@ -28,92 +29,76 @@ npm run dev
 
 Open http://localhost:3000.
 
-## Current status
+## Current application capabilities
 
-The development application includes a responsive Next.js customer experience, Supabase authentication and database integration, customer booking and estimate flow, washer dispatch/claim, Stripe-hosted customer Checkout, signed Stripe webhook reconciliation, Stripe Connect recipient onboarding, an admin payout release control, and an Expo customer-app foundation.
+The application includes a responsive Next.js customer experience, Supabase authentication and database integration, customer booking and estimate flow, washer dispatch/claim, Stripe Checkout, signed Stripe webhook reconciliation, Stripe Connect recipient onboarding, an admin payout release control, and an Expo customer-app foundation.
 
-Customer orders are broadcast to approved washers. The first washer to claim an order is assigned; only then does WashMate email the customer a secure Stripe Checkout link. The customer is not charged when submitting the booking request.
+The intended order lifecycle is: customer submits a booking request; approved washers receive the dispatch broadcast; the first eligible washer to claim is assigned; the customer can then complete checkout. Payment and order progression must be verified end to end in the preview environment before customer launch.
 
-New washer payouts use Stripe Connect Accounts v2 recipient accounts with the stripe_transfers capability and Stripe-hosted Accounts v2 onboarding links. WashMate charges the customer on its platform account and makes a separate transfer to the washer only after delivery and admin approval. The platform pays Stripe processing fees and is responsible for refunds, disputes, and negative balances in this selected configuration.
+The staging compensation model currently documented in the application is 80% of the laundry service subtotal to the washer and 20% gross commission to WashMate. Distance fees and optional tips are handled as separate washer pass-through amounts. The washer's 80% service share must remain on hold until order completion is confirmed. Treat the current split and displayed pricing as staging configuration, not permanent commercial terms.
 
-The current staging compensation model is 80% of the laundry service subtotal to the washer and 20% gross commission to WashMate. The distance fee is passed through to the washer separately, and 100% of optional tips are added to washer earnings. Treat the 80/20 split as a launch-testing rate, not a validated permanent rate.
-
-The current staging price function uses $25 for one bag, $35 for two bags, and $45 for three bags, plus a $5.99 distance fee. These are the values currently implemented across the booking estimate and server-side order creation; they still require owner confirmation before production. The app currently limits standard self-service orders to three bags; larger or special-care loads require a custom quote.
-
-The order creation function stores zero tax and marks tax treatment as pending review. Do not enable live checkout until applicable tax treatment and collection are reviewed and implemented.
+The order creation flow currently stores zero tax and marks tax treatment as pending review. Do not enable live checkout until applicable tax treatment and collection are reviewed and implemented.
 
 Do not promise automated post-pickup weight adjustments, recurring membership billing, or operational features beyond what is implemented and tested.
 
-## Initial MVP scope
+## Deployment configuration
 
-1. Customer account and address management.
-2. Service selection and transparent quote.
-3. Pickup/delivery scheduling and order status.
-4. Provider onboarding, availability, job acceptance, and earnings view.
-5. Admin tools for service areas, pricing, orders, providers, refunds, and support.
-6. Secure checkout and payment status handling.
-7. Operational notifications and basic audit trail.
+The new Vercel project has not yet been created because the existing Vercel team billing issue must first be resolved.
 
-## Project documents
+When creating the project:
 
-- [Product plan](PRODUCT_PLAN.md)
-- [Architecture decisions](ARCHITECTURE.md)
-- [Build milestones](MILESTONES.md)
+- Connect repository `WashMateOfficial/WashMateOfficial`.
+- Set **Root Directory** to `washmate-2.0`.
+- Use the Next.js framework preset.
+- Use the app directory's own `package.json`; do not run the root pnpm workspace install.
+- Leave the Next.js output directory at its default.
+- Configure only the verified preview Supabase project and Stripe Sandbox credentials.
+- Set `NEXT_PUBLIC_SITE_URL` to the exact preview deployment origin.
+- Do not attach `washloop.net`, change DNS, or redirect the legacy site until preview acceptance and separate approval.
 
-## Deployment and safety boundary
+The app directory currently has no committed npm or pnpm lockfile. Validate package installation and a clean production build before deployment; do not change dependency versions solely to prepare hosting.
 
-Render is the primary hosting platform for WashMate 2.0. The audited Render service is a preview service, not a verified production service. Its Stripe environment is explicitly set to sandbox; the Stripe helper rejects live secret keys.
+## Required preview variables
 
-Required server-side preview variables:
+The exact required variables depend on the enabled routes. Review `.env.example` and the server code before configuring the Vercel preview.
 
-- STRIPE_ENVIRONMENT=sandbox
-- STRIPE_SECRET_KEY — test key beginning with sk_test_
-- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is optional; hosted Checkout does not use Stripe.js or require a publishable key.
-- STRIPE_WEBHOOK_SECRET — signing secret for `/api/stripe/webhook`\n- STRIPE_CONNECT_WEBHOOK_SECRET — separate signing secret for `/api/stripe/connect-webhook`
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (server-only)
+- `STRIPE_ENVIRONMENT=sandbox`
+- `STRIPE_SECRET_KEY` (test key only)
+- `STRIPE_WEBHOOK_SECRET` (test webhook secret)
+- `STRIPE_CONNECT_WEBHOOK_SECRET` (test Connect webhook secret)
+- `NEXT_PUBLIC_SITE_URL` (preview origin)
+- `RESEND_API_KEY` (server-only, if email delivery is enabled)
+- `DISPATCH_WORKER_SECRET` (server-only, if dispatch worker routes are enabled)
 
-The customer booking API fails closed until all required Stripe staging configuration is present. Keep all secret keys and webhook signing secrets server-side; never place them in browser or mobile environment variables.
+Never place secret values in source control or expose them through `NEXT_PUBLIC_*` variables. Do not configure live Stripe credentials in preview.
 
-Before creating washer connected accounts, switch the Stripe Dashboard to test mode, enable Radar for Platforms, and accept the platform loss-liability terms. WashMate's selected separate-charges-and-transfers configuration makes WashMate responsible for processor fees, refunds, disputes, and negative balances.
+## Stripe payment and payout acceptance
 
-The Stripe webhook endpoint is /api/stripe/webhook. It verifies Stripe signatures and accepts only sandbox events. The separate Accounts v2 thin-event endpoint is /api/stripe/connect-webhook and uses STRIPE_CONNECT_WEBHOOK_SECRET (with STRIPE_CONNECT_WEBHOOK_SECRET_PREVIOUS optional during rotation). Subscribe to Checkout completion/expiration/async outcomes, payment_intent.succeeded, charge.refunded, charge.dispute.created, charge.dispute.closed, refund.updated, and transfer.reversed. The handler also supports transfer.reversal.failed if Stripe enables that event for the sandbox account.
-
-Legacy processor checkout, seller connections, webhook handlers, refund issuance, and environment configuration have been removed from the active application. Historical provider records are archived by the forward-only cleanup migration.
-
-Do not alter legacy Vercel hosting, production DNS, production payment settings, or production database records as part of preview work. Production release requires a separate production service, verified configuration, and completed end-to-end acceptance tests.
-
-## Stripe payment and payout flow
-
-- A customer submits a booking request; no payment is collected at that step.
-- Approved washers receive the dispatch broadcast; the first washer to claim is assigned.
-- The customer receives a secure Stripe Checkout link by email after the washer claim.
-- Checkout offers optional 0%, 10%, 15%, or 20% tips. The full tip is added to the washer's earnings.
-- The platform charge is created on WashMate's Stripe account. The washer transfer is separate and delayed until the order is delivered and the earning is admin-approved.
-- The transfer amount includes 80% of the service subtotal, the full distance fee, and the full optional tip. WashMate retains 20% of the service subtotal before platform-paid processing costs.
-- The application fee parameter is not used with this separate-charges-and-transfers design.
-- Actual Stripe processing fees are recorded from the charge balance transaction.
-- Admin refunds require human approval and are issued through Stripe only. Historical non-Stripe payments remain archived for audit and are not eligible for new online refund issuance. Stripe refund.created, refund.updated, refund.failed, and charge.refunded webhooks reconcile the refund queue. Refunds and disputes hold washer earnings; full refunds after a Stripe transfer trigger a separate transfer reversal, while partial refunds after payout require manual reconciliation. The Stripe refund flow does not use reverse_transfer.
-- Washer onboarding uses single-use Stripe-hosted Accounts v2 account_onboarding links. The app checks the recipient transfer capability after the washer returns; returning from onboarding alone does not mean verification is complete.
+- A customer submits a booking request; payment must not be collected at that initial step.
+- Approved washers receive the dispatch broadcast; the first successful eligible claim wins.
+- Customer checkout is available only after a washer has been assigned.
+- Checkout may offer optional tips; verify the full tip is attributed to washer earnings.
+- Verify the platform charge, payment status, webhook reconciliation, and customer order progression in Stripe Sandbox.
+- Washer transfers must remain delayed until order completion is confirmed and the required admin release is authorized.
+- Verify the 80% service share, distance-fee pass-through, and tip pass-through separately.
+- Test refunds, disputes, transfer reversals, and idempotency in sandbox.
 
 ## Production blockers
 
-- The Render preview still needs a verified Stripe test secret key (STRIPE_SECRET_KEY=sk_test_...), checkout webhook signing secret (STRIPE_WEBHOOK_SECRET=whsec_...), and the separate Connect webhook signing secret (STRIPE_CONNECT_WEBHOOK_SECRET=whsec_...). NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is optional because Checkout is Stripe-hosted. Booking remains fail-closed until the required server-side credentials are present.
-- Accept the platform loss-liability terms and enable Radar for Platforms in the Stripe test-mode Dashboard before creating connected washer accounts. Then set STRIPE_CONNECT_ENABLED=true on the Render preview service; the API defaults to blocked until this owner approval gate is explicitly enabled.
-- Verify delivery to the registered Stripe sandbox webhook endpoint; the sandbox account did not permit subscribing to transfer.reversal.failed.
-- Complete at least one end-to-end Sandbox order with a customer, an assigned washer, a successful Checkout payment, webhook confirmation, the 80/20 earnings ledger, a Connect transfer, and refund/dispute reconciliation.
-- Complete washer onboarding with an active stripe_transfers capability.
-- Confirm the $25/$35/$45 tier mapping and the 80/20 testing rate before production; do not treat either as a permanent pricing decision without owner approval.
-- Review and implement applicable tax treatment before any live checkout.
-- Verify the Supabase project URL, Auth redirect/recovery settings, database migration state, RLS policies, and customer/provider/admin permissions for the intended Render environment.
-- Create and verify a separate Render production service and production domain before directing live customer traffic to WashMate 2.0.
+- Resolve the Vercel team billing issue and create the separate Vercel project.
+- Verify the intended preview Supabase project and its Auth, RLS, and migration state.
+- Complete a clean Vercel preview build and deployment.
+- Complete end-to-end customer, washer, and admin acceptance tests.
+- Verify saved payment method behavior and order status progression after successful payment.
+- Confirm service eligibility, verified washer availability, pricing, and tax treatment.
+- Complete security and legal review.
+- Obtain separate approval before live payment activation, production deployment, DNS/domain changes, or production database changes.
 
-## Analytics setup
+## Analytics
 
-WashMate's website and Expo app include privacy-conscious PostHog instrumentation. Configure the same PostHog project token and host in the web and mobile environment variables to connect anonymous visits with authenticated Supabase user IDs. See the mobile README for the event list and privacy exclusions. Tracking is disabled until a project token is configured; session replay and autocapture are off.
+WashMate includes privacy-conscious analytics instrumentation. Configure analytics only after reviewing preview privacy settings. Do not put secrets or customer-identifying data in analytics event properties. Page views and custom events must not include customer-entered booking details.
 
 The web application build is validated by the WashMate web validation GitHub Actions workflow. The mobile project is validated by the WashMate mobile validation workflow.
-
-## Google Analytics
-
-- Google Analytics 4 uses the existing WashMate GA4 property. Set NEXT_PUBLIC_GA_MEASUREMENT_ID to that property's Measurement ID (format G-XXXXXXXXXX) in the deployment environment.
-- GA4 page views omit query strings to avoid collecting customer-entered booking data. Custom events share the privacy-filtered event taxonomy with PostHog.
-- Do not put secrets or customer-identifying data in analytics event properties.
