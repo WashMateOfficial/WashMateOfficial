@@ -4,8 +4,8 @@ A clean, independently maintained rebuild of WashMate.
 
 ## Working principles
 
-- Preserve the legacy application while the replacement is developed.
-- Keep new work on reviewed branches until reviewed and explicitly approved.
+- The original `app-main` content is preserved on `archive/app-main-before-washmate-2.0-switch-2026-12-29`.
+- The default `app-main` branch has been aligned to the reviewed WashMate 2.0 foundation commit. Continue product development on `washmate-2.0-foundation` and keep deployment changes reviewed.
 - **Hosting target:** Vercel, using the `washmate-2.0` application directory.
 - **Backend:** Use the verified non-production Supabase project for preview testing. Do not point preview at production data.
 - **Payments:** Stripe Sandbox credentials only in preview. Never activate live charges or payouts as part of preview work.
@@ -55,7 +55,7 @@ The intended source is repository `WashMateOfficial/WashMateOfficial`, branch `w
 
 - Preserve the existing Vercel project and its domain configuration while replacing the old Git source, if Vercel permits the existing project to be relinked.
 - Vercel's GitHub App must be authorized for the `WashMateOfficial/WashMateOfficial` repository.
-- Explicitly set the Vercel production branch to `washmate-2.0-foundation`. Do not rely on the repository's current default branch, `app-main`, which contains the legacy application line.
+- Explicitly set the Vercel production branch to `washmate-2.0-foundation`. The default `app-main` branch currently points to the same reviewed commit, but future development remains on `washmate-2.0-foundation`.
 - Use the Next.js framework preset and the app directory's own `package.json`; do not run the root pnpm workspace install.
 - Leave the Next.js output directory at its default.
 - Configure only the verified preview Supabase project and Stripe Sandbox credentials.
@@ -79,6 +79,8 @@ The exact required variables depend on the enabled routes. Review `.env.example`
 - `NEXT_PUBLIC_SITE_URL` (preview origin)
 - `RESEND_API_KEY` (server-only, if email delivery is enabled)
 - `DISPATCH_WORKER_SECRET` (server-only, if dispatch worker routes are enabled)
+
+The GitHub scheduled dispatch fanout is intentionally paused until the Vercel preview URL and worker secret are configured. The workflow can be run manually after those two GitHub Actions settings are populated.
 
 Never place secret values in source control or expose them through `NEXT_PUBLIC_*` variables. Do not configure live Stripe credentials in preview.
 
