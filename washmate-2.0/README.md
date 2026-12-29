@@ -45,7 +45,7 @@ Do not describe the payment flow as formal escrow. The washer's 80% service shar
 
 The staging compensation model currently documented in the application is 80% of the laundry service subtotal to the washer and 20% gross commission to WashMate. Treat the split and displayed pricing as staging configuration, not permanent commercial terms.
 
-The order creation flow currently stores zero tax and marks tax treatment as pending review. Do not enable live checkout until applicable tax treatment and collection are reviewed and implemented.
+The current checkout implementation is staging-only: order creation calls the test-order Supabase RPC, sets the test classification, and the Stripe helper/session routes require sandbox credentials. Do not switch the environment to live or assume that changing keys enables production payments. A separate production order-creation path, production database migrations, live-mode Stripe safeguards, and full end-to-end acceptance tests must be implemented and approved first.\n\nThe order creation flow currently stores zero tax and marks tax treatment as pending review. Do not enable live checkout until applicable tax treatment and collection are reviewed and implemented.
 
 Do not promise automated post-pickup weight adjustments, recurring membership billing, or operational features beyond what is implemented and tested.
 
@@ -99,6 +99,8 @@ Never place secret values in source control or expose them through `NEXT_PUBLIC_
 - Set Vercel's production branch to `washmate-2.0-foundation` and root directory to `washmate-2.0`.
 - Renew/resolve Vercel billing before production deployment.
 - Verify the intended preview Supabase project and its Auth, RLS, and migration state.
+- Implement and stage a separate production order-creation/payment path; current checkout and Stripe helpers are deliberately sandbox-only.
+- Reconcile the production Supabase schema with the newer staging schema through reviewed migrations; do not point the app at the older production candidate as-is.
 - Complete a clean Vercel preview build and deployment.
 - Complete end-to-end customer, washer, and admin acceptance tests.
 - Verify saved payment method behavior, payment-before-dispatch, order status progression, and completion-gated transfers.
