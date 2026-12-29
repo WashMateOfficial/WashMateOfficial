@@ -13,6 +13,12 @@ async function createDashboardLink(request: Request, userId: string) {
   if (profileError || profile?.role !== "provider") {
     throw new Error("Approved washer access is required.");
   }
+  const { data: application, error: applicationError } = await db.from("washer_applications")
+    .select("application_status").eq("user_id", userId).maybeSingle();
+  if (applicationError) throw applicationError;
+  if (application?.application_status !== "approved") {
+    throw new Error("Your washer application must be approved before managing payouts.");
+  }
   const { data: connected, error: connectedError } = await db.from("stripe_connected_accounts")
     .select("stripe_account_id").eq("provider_id", userId).maybeSingle();
   if (connectedError || !connected) throw new Error("Complete Stripe payout onboarding first.");
