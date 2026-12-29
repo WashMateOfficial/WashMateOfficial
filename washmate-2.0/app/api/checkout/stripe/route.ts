@@ -92,6 +92,7 @@ export async function GET(request: Request) {
       throw new Error("The order's itemized charges do not match its total. Checkout is paused until the amount is corrected.");
     }
     return NextResponse.json({
+      orderId: order.id,
       orderNumber: order.order_number,
       subtotalCents,
       distanceFeeCents,
@@ -152,11 +153,24 @@ export async function POST(request: Request) {
       });
       if (consentError) throw consentError;
 
-      const baseUrl = new URL(request.url).origin;
+      const configuredBaseUrl = process.env.RENDER_EXTERNAL_URL?.trim()
+        || process.env.WASHMATE_PUBLIC_URL?.trim()
+        || process.env.NEXT_PUBLIC_SITE_URL?.trim();
+      let baseUrl: string;
+      if (configuredBaseUrl) {
+        const parsedBaseUrl = new URL(configuredBaseUrl);
+        if (!["http:", "https:"].includes(parsedBaseUrl.protocol)) throw new Error("WashMate's public checkout URL is invalid.");
+        baseUrl = parsedBaseUrl.origin;
+      } else {
+        const requestUrl = new URL(request.url);
+        baseUrl = ["localhost", "127.0.0.1", "::1"].includes(requestUrl.hostname)
+          ? "http://localhost:3000" : requestUrl.origin;
+      }
       const setupForm = stripeForm({
         mode: "setup",
         customer: stripeCustomerId,
         "allowed_payment_method_types[0]": "card",
+        "setup_intent_data[usage]": "on_session",
         success_url: `${baseUrl}/checkout/stripe?token=${encodeURIComponent(token)}&setup=success`,
         cancel_url: `${baseUrl}/checkout/stripe?token=${encodeURIComponent(token)}&setup=cancelled`,
         "metadata[order_id]": order.id,
