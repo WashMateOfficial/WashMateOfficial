@@ -7,7 +7,7 @@ A clean, independently maintained rebuild of WashMate.
 - Preserve the legacy application while the replacement is developed.
 - Keep new work on reviewed branches until reviewed and explicitly approved.
 - **Hosting target:** Vercel, using the `washmate-2.0` application directory.
-- **Backend:** Existing WashMate Supabase backend, with a separately verified non-production project for preview testing.
+- **Backend:** Use the verified non-production Supabase project for preview testing. Do not point preview at production data.
 - **Payments:** Stripe Sandbox credentials only in preview. Never activate live charges or payouts as part of preview work.
 - Never commit secrets, API keys, passwords, customer data, or provider identity documents.
 
@@ -15,7 +15,7 @@ A clean, independently maintained rebuild of WashMate.
 
 WashMate is a two-sided laundry marketplace: customers place orders, independent laundry providers fulfill them, and WashMate earns configured service commissions.
 
-The initial intended market and exact service coverage must be confirmed in the application configuration before accepting orders. A customer must not proceed to payment unless an eligible, verified, available washer can serve the requested location.
+A customer must not proceed to payment unless an eligible, verified, available washer can serve the requested location. Nationwide address entry does not bypass the requirement for a confirmed eligible washer.
 
 ## Run locally
 
@@ -33,9 +33,17 @@ Open http://localhost:3000.
 
 The application includes a responsive Next.js customer experience, Supabase authentication and database integration, customer booking and estimate flow, washer dispatch/claim, Stripe Checkout, signed Stripe webhook reconciliation, Stripe Connect recipient onboarding, an admin payout release control, and an Expo customer-app foundation.
 
-The intended order lifecycle is: customer submits a booking request; approved washers receive the dispatch broadcast; the first eligible washer to claim is assigned; the customer can then complete checkout. Payment and order progression must be verified end to end in the preview environment before customer launch.
+**Intended paid-order lifecycle:**
 
-The staging compensation model currently documented in the application is 80% of the laundry service subtotal to the washer and 20% gross commission to WashMate. Distance fees and optional tips are handled as separate washer pass-through amounts. The washer's 80% service share must remain on hold until order completion is confirmed. Treat the current split and displayed pricing as staging configuration, not permanent commercial terms.
+1. Customer submits a booking request and confirms the full order total.
+2. Successful Stripe payment is confirmed by the server/webhook before the order enters the washer claim queue.
+3. Approved and eligible washers receive the dispatch broadcast; the first successful eligible claim wins.
+4. The assigned washer completes the service and records completion.
+5. After completion is confirmed and the required admin authorization is recorded, WashMate releases the washer transfer.
+
+Do not describe the payment flow as formal escrow. The washer's 80% service share remains on hold until completion is confirmed. Distance fees and optional tips are separate washer pass-through amounts under the current staging model.
+
+The staging compensation model currently documented in the application is 80% of the laundry service subtotal to the washer and 20% gross commission to WashMate. Treat the split and displayed pricing as staging configuration, not permanent commercial terms.
 
 The order creation flow currently stores zero tax and marks tax treatment as pending review. Do not enable live checkout until applicable tax treatment and collection are reviewed and implemented.
 
@@ -43,20 +51,19 @@ Do not promise automated post-pickup weight adjustments, recurring membership bi
 
 ## Deployment configuration
 
-The new Vercel project has not yet been created because the existing Vercel team billing issue must first be resolved.
+The intended source is repository `WashMateOfficial/WashMateOfficial`, branch `washmate-2.0-foundation`, with **Root Directory** set to `washmate-2.0`.
 
-When creating the project:
-
-- Connect repository `WashMateOfficial/WashMateOfficial`.
-- Set **Root Directory** to `washmate-2.0`.
-- Use the Next.js framework preset.
-- Use the app directory's own `package.json`; do not run the root pnpm workspace install.
+- Preserve the existing Vercel project and its domain configuration while replacing the old Git source, if Vercel permits the existing project to be relinked.
+- Vercel's GitHub App must be authorized for the `WashMateOfficial/WashMateOfficial` repository.
+- Explicitly set the Vercel production branch to `washmate-2.0-foundation`. Do not rely on the repository's current default branch, `app-main`, which contains the legacy application line.
+- Use the Next.js framework preset and the app directory's own `package.json`; do not run the root pnpm workspace install.
 - Leave the Next.js output directory at its default.
 - Configure only the verified preview Supabase project and Stripe Sandbox credentials.
 - Set `NEXT_PUBLIC_SITE_URL` to the exact preview deployment origin.
-- Do not attach `washloop.net`, change DNS, or redirect the legacy site until preview acceptance and separate approval.
+- Do not attach `washloop.net`, change DNS, or redirect the legacy site until preview acceptance and separate launch approval.
+- Do not deploy the production target or activate live payments until Vercel billing is renewed, preview acceptance is complete, and the owner explicitly approves launch.
 
-The app directory currently has no committed npm or pnpm lockfile. Validate package installation and a clean production build before deployment; do not change dependency versions solely to prepare hosting.
+The app directory currently has no committed npm or pnpm lockfile. Validate package installation and a clean production build, then commit a deterministic app lockfile before production deployment.
 
 ## Required preview variables
 
@@ -77,22 +84,22 @@ Never place secret values in source control or expose them through `NEXT_PUBLIC_
 
 ## Stripe payment and payout acceptance
 
-- A customer submits a booking request; payment must not be collected at that initial step.
-- Approved washers receive the dispatch broadcast; the first successful eligible claim wins.
-- Customer checkout is available only after a washer has been assigned.
-- Checkout may offer optional tips; verify the full tip is attributed to washer earnings.
-- Verify the platform charge, payment status, webhook reconciliation, and customer order progression in Stripe Sandbox.
-- Washer transfers must remain delayed until order completion is confirmed and the required admin release is authorized.
-- Verify the 80% service share, distance-fee pass-through, and tip pass-through separately.
-- Test refunds, disputes, transfer reversals, and idempotency in sandbox.
+- Verify a customer cannot enter the washer queue before a successful payment is confirmed.
+- Verify only eligible, approved washers can claim paid orders, with a single-winner claim.
+- Verify optional tips and distance fees are fully attributed to washer earnings.
+- Verify webhook signatures, payment reconciliation, and idempotency.
+- Verify the washer's 80% service share remains held until completion is confirmed and admin release is authorized.
+- Test refunds, disputes, transfer reversals, and payout retry behavior in sandbox.
 
 ## Production blockers
 
-- Resolve the Vercel team billing issue and create the separate Vercel project.
+- Authorize Vercel's GitHub App for the official repository and link the existing project to the correct source, or use a temporary preview project if relinking is not supported.
+- Set Vercel's production branch to `washmate-2.0-foundation` and root directory to `washmate-2.0`.
+- Renew/resolve Vercel billing before production deployment.
 - Verify the intended preview Supabase project and its Auth, RLS, and migration state.
 - Complete a clean Vercel preview build and deployment.
 - Complete end-to-end customer, washer, and admin acceptance tests.
-- Verify saved payment method behavior and order status progression after successful payment.
+- Verify saved payment method behavior, payment-before-dispatch, order status progression, and completion-gated transfers.
 - Confirm service eligibility, verified washer availability, pricing, and tax treatment.
 - Complete security and legal review.
 - Obtain separate approval before live payment activation, production deployment, DNS/domain changes, or production database changes.
