@@ -17,6 +17,12 @@ async function createWasherAccountLink(request: Request) {
   const { data: profile, error: profileError } = await db.from("profiles")
     .select("role,full_name").eq("id", user.id).maybeSingle();
   if (profileError || profile?.role !== "provider") throw new Error("Approved washer access is required.");
+  const { data: application, error: applicationError } = await db.from("washer_applications")
+    .select("application_status").eq("user_id", user.id).maybeSingle();
+  if (applicationError) throw applicationError;
+  if (application?.application_status !== "approved") {
+    throw new Error("Your washer application must be approved before connecting payouts.");
+  }
 
   const { data: existingConnected, error: lookupError } = await db.from("stripe_connected_accounts")
     .select("stripe_account_id").eq("provider_id", user.id).maybeSingle();

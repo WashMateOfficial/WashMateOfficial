@@ -89,7 +89,8 @@ export default function WasherAdminDashboard() {
         <div><span className="mini-label">WASHMATE OPERATIONS</span><h2>Washer graduation center</h2></div>
         <button className="button button-light" type="button" onClick={() => void refresh()} disabled={loading}>Refresh queue</button>
       </div>
-      <p className="dispatch-help">Track every applicant from training through final review. Use the graduation action only when the server confirms every required check; successful graduation approves the washer account for the order-taking workflow.</p>
+      <p className="dispatch-help">Track every applicant from training through final review. Use the graduation action only when the server confirms every required check; successful graduation approves the washer application for the order-taking workflow.</p>
+      <p className="dispatch-help"><strong>Approval and payouts are separate steps:</strong> Stripe payout setup is not required to approve a washer application. After approval, the washer can connect Stripe. Claiming paid customer orders remains restricted until the washer has the required active payout capability.</p>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, margin: "18px 0" }}>
         {[

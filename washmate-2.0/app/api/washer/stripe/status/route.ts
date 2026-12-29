@@ -10,8 +10,15 @@ export async function GET(request: Request) {
   const { user } = await createRequestClient(request);
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   const db = createAdminClient();
-  const { data: profile } = await db.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const { data: profile, error: profileError } = await db.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (profileError) return NextResponse.json({ error: "Washer access could not be verified." }, { status: 503 });
   if (profile?.role !== "provider") return NextResponse.json({ error: "Washer access required." }, { status: 403 });
+  const { data: application, error: applicationError } = await db.from("washer_applications")
+    .select("application_status").eq("user_id", user.id).maybeSingle();
+  if (applicationError) return NextResponse.json({ error: "Washer application status could not be verified." }, { status: 503 });
+  if (application?.application_status !== "approved") {
+    return NextResponse.json({ error: "Your washer application must be approved before viewing payout setup." }, { status: 403 });
+  }
   const { data: connected, error } = await db.from("stripe_connected_accounts")
     .select("stripe_account_id,account_status,transfers_status,last_synced_at")
     .eq("provider_id", user.id).maybeSingle();
