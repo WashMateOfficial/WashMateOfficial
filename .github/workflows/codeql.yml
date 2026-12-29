@@ -15,7 +15,7 @@ on:
   push:
     branches: [ "app-main", "washmate-2.0-foundation" ]
   pull_request:
-    branches: [ "app-main" ]
+    branches: [ "app-main", "washmate-2.0-foundation" ]
   schedule:
     - cron: '16 13 * * 3'
 
