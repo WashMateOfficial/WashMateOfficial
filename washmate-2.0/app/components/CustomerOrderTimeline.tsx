@@ -28,7 +28,7 @@ function statusLabel(status: string) {
   return status.replaceAll("_", " ");
 }
 
-function CustomerCheckoutAction({ orderId }: { orderId: string }) {
+function CustomerCheckoutAction({ orderId, washerClaimed }: { orderId: string; washerClaimed: boolean }) {
   const [checkoutUrl, setCheckoutUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,7 +63,7 @@ function CustomerCheckoutAction({ orderId }: { orderId: string }) {
           {busy ? "Preparing secure checkout…" : "Complete payment"}
         </button>
       )}
-      <small style={{ display: "block", marginTop: 8 }}>Your washer has claimed this order. It is not confirmed until payment succeeds.</small>
+      <small style={{ display: "block", marginTop: 8 }}>{washerClaimed ? "A washer has claimed this order. It is not confirmed until payment succeeds." : "Payment is required before this order is sent to approved washers. You have not been charged yet."}</small>
       {error ? <p role="alert" style={{ color: "#9b2c2c", marginTop: 8 }}>{error}</p> : null}
     </div>
   );
@@ -119,9 +119,7 @@ export default function CustomerOrderTimeline({ customerId, orders, initialEvent
               <small>Current status: {statusLabel(order.status)}</small>
             </div>
             {order.status === "pending_payment" && (
-              order.provider_id
-                ? <CustomerCheckoutAction orderId={order.id} />
-                : <p>Your request is waiting for an approved washer to claim it. You have not been charged.</p>
+              <CustomerCheckoutAction orderId={order.id} washerClaimed={Boolean(order.provider_id)} />
             )}
             {order.pickup_window_start && <p><strong>Pickup window</strong><br />{new Date(order.pickup_window_start).toLocaleString()} – {order.pickup_window_end ? new Date(order.pickup_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""}</p>}
             {order.delivery_window_start && order.delivery_window_end && <p><strong>Drop-off ETA</strong><br />{new Date(order.delivery_window_start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} – {new Date(order.delivery_window_end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>}
