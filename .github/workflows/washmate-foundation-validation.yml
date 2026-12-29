@@ -34,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Audit dependency vulnerabilities
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
       - name: Lint
         run: npm run lint
       - name: Build
