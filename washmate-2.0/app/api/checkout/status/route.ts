@@ -36,7 +36,7 @@ export async function GET(request: Request) {
         pickupWindowStart: order.requested_pickup_window_start,
         pickupWindowEnd: order.requested_pickup_window_end,
         pickupWindowStatus: hold?.status ?? null,
-        totalCents: order.total_cents,
+        totalCents: payment?.status === "succeeded" ? payment.amount_cents : order.total_cents,
         confirmed: payment?.status === "succeeded" && order.status === "pickup_scheduled" && hold?.status === "confirmed",
         manualReview: ["refunded", "partially_refunded"].includes(payment?.status ?? "") || (payment?.status === "succeeded" && ["cancelled", "refunded"].includes(order.status)),
       });
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
         pickupWindowStart: order.requested_pickup_window_start,
         pickupWindowEnd: order.requested_pickup_window_end,
         pickupWindowStatus: hold?.status ?? null,
-        totalCents: order.total_cents,
+        totalCents: payment?.status === "succeeded" ? payment.amount_cents : order.total_cents,
         confirmed: payment?.status === "succeeded" && order.status === "pickup_scheduled" && hold?.status === "confirmed",
         manualReview: ["refunded", "partially_refunded"].includes(payment?.status ?? "") || (payment?.status === "succeeded" && ["cancelled", "refunded"].includes(order.status)),
       });
