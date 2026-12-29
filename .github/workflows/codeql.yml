@@ -13,7 +13,7 @@ name: "CodeQL Advanced"
 
 on:
   push:
-    branches: [ "app-main" ]
+    branches: [ "app-main", "washmate-2.0-foundation" ]
   pull_request:
     branches: [ "app-main" ]
   schedule:
