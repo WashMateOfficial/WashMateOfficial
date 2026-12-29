@@ -146,23 +146,30 @@ async function processSavedPaymentMethodSetup(db: ReturnType<typeof createAdminC
   if (upsertError) throw upsertError;
 
   if (orderId) {
-    const { error: eventError } = await db.from("order_events").insert({
-      order_id: orderId,
-      actor_id: customerId,
-      event_type: "customer_payment_method_saved",
-      message: `Customer saved a ${method.card.brand} card ending in ${method.card.last4} to their WashMate account.`,
-      metadata: {
-        stripe_setup_intent_id: setupIntent.id,
-        stripe_payment_method_id: paymentMethodId,
-        card_brand: method.card.brand,
-        card_last4: method.card.last4,
-        consent_version: consentVersion,
-        consented_at: consentedAt,
-        usage: "on_session",
-        is_test: String(metadata.is_test) === "true",
-      },
-    });
-    if (eventError) throw eventError;
+    const setupIntentId = String(setupIntent.id ?? "");
+    const { data: existingSavedEvent, error: savedEventLookupError } = await db.from("order_events")
+      .select("id").eq("order_id", orderId).eq("event_type", "customer_payment_method_saved")
+      .contains("metadata", { stripe_setup_intent_id: setupIntentId }).maybeSingle();
+    if (savedEventLookupError) throw savedEventLookupError;
+    if (!existingSavedEvent) {
+      const { error: eventError } = await db.from("order_events").insert({
+        order_id: orderId,
+        actor_id: customerId,
+        event_type: "customer_payment_method_saved",
+        message: `Customer saved a ${method.card.brand} card ending in ${method.card.last4} to their WashMate account.`,
+        metadata: {
+          stripe_setup_intent_id: setupIntentId,
+          stripe_payment_method_id: paymentMethodId,
+          card_brand: method.card.brand,
+          card_last4: method.card.last4,
+          consent_version: consentVersion,
+          consented_at: consentedAt,
+          usage: "on_session",
+          is_test: String(metadata.is_test) === "true",
+        },
+      });
+      if (eventError) throw eventError;
+    }
   }
 }
 
@@ -683,7 +690,18 @@ export async function POST(request: Request) {
         if (authorizationError) throw authorizationError;
       }
     } else if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
-      await processPaidCheckout(db, object, event.id);
+      if (event.type === "checkout.session.completed" && object.mode === "setup") {
+        const setupIntentRef = object.setup_intent;
+        const setupIntentId = typeof setupIntentRef === "string"
+          ? setupIntentRef : String((setupIntentRef as Record<string, unknown> | null)?.id ?? "");
+        if (!setupIntentId) throw new Error("Stripe completed saved-card Checkout without a SetupIntent reference.");
+        const setupIntent = await stripeRequest<Record<string, unknown>>(
+          `/v1/setup_intents/${encodeURIComponent(setupIntentId)}`,
+        );
+        await processSavedPaymentMethodSetup(db, setupIntent);
+      } else {
+        await processPaidCheckout(db, object, event.id);
+      }
     } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
       const sessionId = String(object.id ?? "");
       // A customer may change the tip or retry checkout, causing an older
