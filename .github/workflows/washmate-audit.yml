@@ -45,8 +45,14 @@ jobs:
           cat pnpm-audit.json
           exit 0
 
-      - name: Typecheck and build all workspaces
-        run: pnpm run build
+      - name: Typecheck all workspaces
+        run: pnpm run typecheck
+
+      # The iOS Expo static-export build requires a Replit deployment domain.
+      # Mobile is validated by its dedicated workflow; keep this job focused on
+      # the server and web workspaces used by the production web deployment.
+      - name: Build web and server workspaces
+        run: pnpm -r --filter '!@workspace/washmate-ios' --if-present run build
 
       - name: Upload audit report
         if: always()
