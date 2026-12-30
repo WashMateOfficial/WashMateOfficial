@@ -33,6 +33,8 @@ jobs:
           cache-dependency-path: washmate-2.0/package.json
       - name: Install dependencies
         run: npm install
+      - name: Audit dependency vulnerabilities
+        run: npm audit --audit-level=moderate
       - name: Lint
         run: npm run lint
       - name: Build
