@@ -72,7 +72,7 @@ export async function POST(request: Request) {
       );
 
       if (sendError || !data?.id) {
-        console.error("WashMate customer checkout email was rejected by Resend:", sendError.message);
+        console.error("WashMate customer checkout email was rejected by Resend:", sendError?.message ?? "No message ID was returned.");
       } else {
         customerNotified = Boolean(data?.id);
       }
